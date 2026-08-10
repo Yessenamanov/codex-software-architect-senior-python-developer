@@ -11,6 +11,10 @@ All notable changes are documented here.
 - Rotating file logging foundation and application error taxonomy.
 - Architecture decision record and staged delivery plan.
 
+### Changed
+
+- Documented that the official OLX API cannot retrieve third-party listings and is not a valid primary source for the required market monitor.
+
 ### Deferred
 
 - All OLX-specific parsing until the real external contract and permissions are verified.

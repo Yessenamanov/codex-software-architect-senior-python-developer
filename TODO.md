@@ -2,7 +2,10 @@
 
 ## Gate 0 — mandatory product and external-contract decisions
 
-- [ ] Confirm the exact OLX country/domain, permitted access method, and compliance with its current terms/rate limits.
+- [x] Confirm target marketplace: OLX Kazakhstan (`olx.kz`).
+- [x] Verify official API scope: it cannot read other sellers' listings; unsuitable for market monitoring.
+- [ ] Request written OLX approval for a rate-limited public-listing monitoring integration or access to a partner API.
+- [ ] Record OLX-approved access method, rate limit, scope, and retention rules before implementing any collection adapter.
 - [ ] Collect anonymized real listing fixtures (search page, listing page, image variants, removal/change cases) and version their contract tests.
 - [ ] Confirm whether persistent raw text/photo evidence is permitted and define retention/deletion policy.
 - [ ] Confirm price currency/currencies, city list source, and time-zone policy.

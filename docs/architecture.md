@@ -18,7 +18,7 @@ The UI never talks to SQLite, Playwright, PaddleOCR, or Telegram directly. Use c
 | --- | --- | --- |
 | Desktop UI | PySide6 | Native-quality Windows desktop UI, tray support, background tasks, maintained Qt binding. |
 | Persistence | SQLite in WAL mode, SQLAlchemy 2 + Alembic | Local-only requirement, transactional integrity, forward migrations. |
-| Browser integration | Playwright adapter | Required by the SRS; isolated so the site contract is verified before implementation. |
+| OLX integration | Decision pending written OLX authorization | The official API cannot read other sellers' listings, so it does not satisfy market monitoring. |
 | OCR | PaddleOCR adapter | Required by the SRS; runs only after original images are obtained. |
 | Secrets | OS credential vault (`keyring`) | Telegram token and chat ID must not be in config, database dumps, or logs. |
 | Background work | One orchestrated search run; bounded worker pool | Keeps UI responsive and ensures SQLite writes remain serialized/short. |
@@ -44,6 +44,20 @@ Core tables for the first migration:
 
 Required indexes: listing ID (primary key), normalized model, CPU, city, score, last observed timestamp, price-history listing/time, and notification idempotency key. Images and OCR intermediates are not stored in SQLite by default; only retained evidence explicitly required for explainability may be stored under an application-controlled cache with retention policy.
 
+## OLX integration feasibility — verified 2026-08-11
+
+The official OLX API is not a viable primary source for this product: OLX's FAQ states that API clients cannot read other people's advertisements and can manage only advertisements belonging to the authorized account. Its Developer Portal requires a registered, approved application before client credentials are issued. The API can therefore be used only for a future owner-account feature, which is out of scope for version 1.0.
+
+Sources: [OLX API FAQ](https://developer.olx.kz/kz/articles/faq), [API access process](https://developer.olx.kz/kz/articles/getting-access-to-api), [API terms](https://developer.olx.kz/doc/regulations.kk.pdf?v49=).
+
+The correct next decision is external, not technical:
+
+1. **Recommended:** request written approval from OLX for a rate-limited public-listing monitoring integration or a suitable partner API.
+2. Build an HTML/Playwright adapter only after OLX provides that approval and its operational limits.
+3. If approval is unavailable, reduce the MVP to user-submitted listing URLs. This is compliant but does not meet the SRS's automatic-market-monitoring objective.
+
+`robots.txt` is a crawler directive, not permission to automate collection. It is not treated as authorization.
+
 ## Explicitly deferred until verified
 
-No OLX endpoint, URL, DOM selector, payload shape, browser login flow, image strategy, or rate limit is implemented. These are external contracts and must be captured from permitted, real pages and checked against OLX terms before the adapter is built.
+No OLX endpoint, DOM selector, payload shape, browser login flow, image strategy, or rate limit is implemented. These are external contracts and must be captured from permitted, real pages after OLX authorization before the adapter is built.
