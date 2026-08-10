@@ -24,6 +24,7 @@ All notable changes are documented here.
 - Serialized background scheduler with manual-run requests and isolated callback failures.
 - Deterministic listing-analysis service combining text, OCR provenance, and curated knowledge.
 - Deal economics, negotiation signals, history schema, and user-provided seed deal dataset.
+- Historical-deal storage accepts unknown sale prices and specifications without inventing values.
 
 ### Changed
 
