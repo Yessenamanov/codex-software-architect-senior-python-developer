@@ -22,6 +22,7 @@ All notable changes are documented here.
 - Local PaddleOCR 3.x adapter with validated recognition-line provenance.
 - Versioned, immutable Knowledge Base loader with duplicate-alias protection.
 - Serialized background scheduler with manual-run requests and isolated callback failures.
+- Deterministic listing-analysis service combining text, OCR provenance, and curated knowledge.
 
 ### Changed
 

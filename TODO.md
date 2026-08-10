@@ -43,6 +43,7 @@
 - [ ] Install and validate local PaddleOCR models on the target Windows hardware.
 - [x] Implement versioned, validated, read-only knowledge-base loader.
 - [ ] Curate and cite initial laptop records in the knowledge base.
+- [x] Combine listing text, local OCR evidence, and curated knowledge in one analysis service.
 - [x] Implement durable notification idempotency and delivery-state tracking.
 - [ ] Implement Windows and Telegram notification delivery adapters.
 - [ ] Implement responsive PySide6 UI and system tray lifecycle.
