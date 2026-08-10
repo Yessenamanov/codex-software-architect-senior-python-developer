@@ -36,9 +36,12 @@
 - [ ] Implement OCR adapter and evidence provenance.
 - [x] Implement deterministic evidence-first extraction of explicit CPU/RAM/SSD values.
 - [x] Implement median/IQR market-price estimation with explicit insufficient-data handling.
+- [x] Implement transparent score aggregation without embedded policy coefficients.
 - [ ] Validate comparable-listing keys and configure market-sample thresholds on real labelled data.
-- [ ] Implement OCR adapter, knowledge-base reader, and explainable scoring.
-- [ ] Implement notification idempotency and desktop channel.
+- [ ] Define Rating Policy weights/thresholds using labelled data, then connect price, analyzer, liquidity, and condition signals.
+- [ ] Implement OCR adapter and knowledge-base reader.
+- [x] Implement durable notification idempotency and delivery-state tracking.
+- [ ] Implement Windows and Telegram notification delivery adapters.
 - [ ] Implement responsive PySide6 UI and system tray lifecycle.
 
 ## Hardening

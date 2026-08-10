@@ -17,6 +17,8 @@ All notable changes are documented here.
 - Evidence-first Analyzer that preserves source provenance and flags conflicting values.
 - Median/IQR market-price estimator with explicit outlier and insufficient-data handling.
 - SQLite backup creation with integrity verification and bounded retention.
+- Idempotent, durable notification queue with explicit delivery state transitions.
+- Explainable, policy-driven score aggregation with bounded 0–100 results.
 
 ### Changed
 

@@ -48,6 +48,10 @@ Required indexes: listing ID (primary key), normalized model, CPU, city, score, 
 
 Market price is estimated only from a caller-defined set of comparable listings. The estimator uses a median and IQR outlier filter, and it returns no estimate when fewer than the caller's required number of comparable records remain. It intentionally does not label a listing as "hot"; that policy belongs to the future configured Rating Engine.
 
+## Rating safety
+
+The Rating Engine accepts named, policy-supplied adjustments rather than embedding unexplained coefficients in code. Its output always includes the starting score, every adjustment and any unknown factors. Concrete weights and notification thresholds remain a product decision that must be calibrated against labelled market outcomes.
+
 ## OLX integration feasibility — verified 2026-08-11
 
 The official OLX API is not a viable primary source for this product: OLX's FAQ states that API clients cannot read other people's advertisements and can manage only advertisements belonging to the authorized account. Its Developer Portal requires a registered, approved application before client credentials are issued. The API can therefore be used only for a future owner-account feature, which is out of scope for version 1.0.
