@@ -14,15 +14,23 @@
 
 ## Foundation completion
 
-- [ ] Add Alembic baseline migration and repository transaction boundary.
+- [x] Add baseline SQLite migration and transactional schema initialization.
+- [ ] Add repository transaction boundary for listing ingestion.
 - [ ] Add structured log redaction and operational health checks.
 - [ ] Add backup/restore with restore verification.
 - [ ] Add CI: Ruff, mypy, pytest, migration check, and packaging smoke test.
 
+## OLX browser adapter
+
+- [x] Verify the public OLX.kz category and listing-page field contract.
+- [x] Add configuration-driven, manual browser extraction for listing summaries and detail pages.
+- [ ] Record the authorized request limit and add a rate limiter before enabling scheduled collection.
+- [ ] Add approved, anonymized contract fixtures for page-change regression tests.
+
 ## MVP
 
 - [ ] Implement verified OLX adapter with cancellation, retries, rate limiting, and fixtures.
-- [ ] Implement listing ingestion/deduplication and price history.
+- [x] Implement transactional listing ingestion, deduplication, and price history.
 - [ ] Implement OCR adapter and evidence provenance.
 - [ ] Implement deterministic analyzer, knowledge-base reader, price intelligence, and explainable scoring.
 - [ ] Implement notification idempotency and desktop channel.

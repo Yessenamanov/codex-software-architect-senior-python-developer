@@ -9,6 +9,7 @@ from typing import Any
 from ai_laptop_hunter.config.models import (
     ApplicationSettings,
     LoggingSettings,
+    OlxSettings,
     SearchSettings,
     StorageSettings,
 )
@@ -28,6 +29,7 @@ def load_settings(config_path: Path) -> ApplicationSettings:
         storage = payload["storage"]
         logging = payload["logging"]
         search = payload["search"]
+        olx = payload["olx"]
         application = payload["application"]
         privacy = payload["privacy"]
         settings = ApplicationSettings(
@@ -50,6 +52,21 @@ def load_settings(config_path: Path) -> ApplicationSettings:
                 minimum_price_drop_percent=_percentage(search, "minimum_price_drop_percent"),
                 cities=tuple(_string_list(search, "cities")),
             ),
+            olx=OlxSettings(
+                enabled=_boolean(olx, "enabled"),
+                base_url=_url(olx, "base_url"),
+                laptop_category_path=_path(olx, "laptop_category_path"),
+                card_selector=_text(olx, "card_selector"),
+                card_title_selector=_text(olx, "card_title_selector"),
+                card_price_selector=_text(olx, "card_price_selector"),
+                card_location_date_selector=_text(olx, "card_location_date_selector"),
+                listing_link_selector=_text(olx, "listing_link_selector"),
+                listing_title_selector=_text(olx, "listing_title_selector"),
+                listing_price_selector=_text(olx, "listing_price_selector"),
+                listing_description_selector=_text(olx, "listing_description_selector"),
+                listing_published_at_selector=_text(olx, "listing_published_at_selector"),
+                listing_photo_selector=_text(olx, "listing_photo_selector"),
+            ),
             redacted_log_fields=tuple(_string_list(privacy, "redacted_log_fields")),
         )
     except (KeyError, TypeError, ValueError) as error:
@@ -67,6 +84,27 @@ def _text(section: dict[str, Any], key: str) -> str:
 def _positive_integer(section: dict[str, Any], key: str) -> int:
     value = section[key]
     if not isinstance(value, int) or isinstance(value, bool) or value <= 0:
+        raise ValueError(key)
+    return value
+
+
+def _boolean(section: dict[str, Any], key: str) -> bool:
+    value = section[key]
+    if not isinstance(value, bool):
+        raise ValueError(key)
+    return value
+
+
+def _url(section: dict[str, Any], key: str) -> str:
+    value = _text(section, key)
+    if not value.startswith("https://"):
+        raise ValueError(key)
+    return value.rstrip("/")
+
+
+def _path(section: dict[str, Any], key: str) -> str:
+    value = _text(section, key)
+    if not value.startswith("/") or not value.endswith("/"):
         raise ValueError(key)
     return value
 

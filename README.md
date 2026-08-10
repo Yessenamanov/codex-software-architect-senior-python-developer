@@ -4,7 +4,7 @@ Local Windows application that monitors OLX laptop listings and highlights listi
 
 ## Status
 
-Foundation stage: repository, architecture, configuration, logging, error taxonomy, and SQLite connection policy are in place. OLX parsing, OCR, UI, scoring, notifications, migrations, and business logic are deliberately not implemented until external contracts and product decisions are verified.
+Foundation stage: repository, architecture, configuration, logging, error taxonomy, versioned SQLite schema migrations, and a manually invoked OLX.kz browser adapter are in place. OCR, UI, scoring, notifications, scheduler, and business logic are deliberately not implemented yet.
 
 ## Prerequisites
 
@@ -28,6 +28,8 @@ Optional integrations are installed only when their adapters are implemented:
 python -m pip install -e ".[olx,ocr,notifications,dev]"
 playwright install
 ```
+
+The OLX adapter is disabled by default. Set `olx.enabled` only after recording the approved request limits and operational scope; the first MVP must use manual runs, not a background scheduler.
 
 ## Configuration and secrets
 

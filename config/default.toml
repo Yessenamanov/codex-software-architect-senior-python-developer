@@ -19,6 +19,22 @@ minimum_notification_score = 90
 minimum_price_drop_percent = 10.0
 cities = []
 
+[olx]
+# Disabled by default: enable only after recording the approved operating limits.
+enabled = false
+base_url = "https://www.olx.kz"
+laptop_category_path = "/elektronika/noutbuki-i-aksesuary/noutbuki/"
+card_selector = "[data-testid='l-card']"
+card_title_selector = "[data-testid='ad-card-title'] a"
+card_price_selector = "[data-testid='ad-price']"
+card_location_date_selector = "[data-testid='location-date']"
+listing_link_selector = "a[href*='/d/obyavlenie/']"
+listing_title_selector = "[data-testid='offer_title']"
+listing_price_selector = "[data-testid='ad-price-container']"
+listing_description_selector = "[data-testid='ad_description']"
+listing_published_at_selector = "[data-testid='ad-posted-at']"
+listing_photo_selector = "[data-testid='ad-photo'] img"
+
 [privacy]
 # Tokens and chat identifiers are intentionally absent. Store secrets in the OS credential vault.
 redacted_log_fields = ["token", "chat_id", "password"]

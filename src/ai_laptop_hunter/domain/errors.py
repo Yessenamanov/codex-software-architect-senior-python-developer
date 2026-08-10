@@ -15,3 +15,7 @@ class PersistenceError(ApplicationError):
 
 class ExternalServiceError(ApplicationError):
     """Raised when an external integration cannot provide a valid result."""
+
+
+class SourceContractError(ExternalServiceError):
+    """Raised when a verified source page no longer matches its extraction contract."""
