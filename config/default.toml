@@ -1,0 +1,24 @@
+[application]
+name = "AI Laptop Hunter"
+environment = "development"
+
+[storage]
+database_path = "data/ai_laptop_hunter.sqlite3"
+backup_directory = "backups"
+backup_retention_count = 7
+
+[logging]
+directory = "logs"
+level = "INFO"
+max_bytes = 10485760
+backup_count = 30
+
+[search]
+interval_minutes = 15
+minimum_notification_score = 90
+minimum_price_drop_percent = 10.0
+cities = []
+
+[privacy]
+# Tokens and chat identifiers are intentionally absent. Store secrets in the OS credential vault.
+redacted_log_fields = ["token", "chat_id", "password"]

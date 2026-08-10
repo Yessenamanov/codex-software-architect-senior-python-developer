@@ -1,0 +1,32 @@
+# Delivery plan
+
+## Gate 0 — mandatory product and external-contract decisions
+
+- [ ] Confirm the exact OLX country/domain, permitted access method, and compliance with its current terms/rate limits.
+- [ ] Collect anonymized real listing fixtures (search page, listing page, image variants, removal/change cases) and version their contract tests.
+- [ ] Confirm whether persistent raw text/photo evidence is permitted and define retention/deletion policy.
+- [ ] Confirm price currency/currencies, city list source, and time-zone policy.
+- [ ] Define the acceptance dataset and target precision/recall for hot/potential notifications.
+- [ ] Confirm Telegram secret-storage/recovery UX and the Windows notification library choice.
+
+## Foundation completion
+
+- [ ] Add Alembic baseline migration and repository transaction boundary.
+- [ ] Add structured log redaction and operational health checks.
+- [ ] Add backup/restore with restore verification.
+- [ ] Add CI: Ruff, mypy, pytest, migration check, and packaging smoke test.
+
+## MVP
+
+- [ ] Implement verified OLX adapter with cancellation, retries, rate limiting, and fixtures.
+- [ ] Implement listing ingestion/deduplication and price history.
+- [ ] Implement OCR adapter and evidence provenance.
+- [ ] Implement deterministic analyzer, knowledge-base reader, price intelligence, and explainable scoring.
+- [ ] Implement notification idempotency and desktop channel.
+- [ ] Implement responsive PySide6 UI and system tray lifecycle.
+
+## Hardening
+
+- [ ] Add Telegram delivery after secrets and retry policy are validated.
+- [ ] Load-test 100,000 listings and recovery from process interruption.
+- [ ] Run acceptance tests on real approved fixtures and tune only against labelled outcomes.

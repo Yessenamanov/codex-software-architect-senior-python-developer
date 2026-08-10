@@ -1,0 +1,21 @@
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Runtime data and secrets
+data/
+logs/
+backups/
+.env
+config/local.toml
+
+# IDE and OS
+.idea/
+.vscode/
+Thumbs.db
+.DS_Store

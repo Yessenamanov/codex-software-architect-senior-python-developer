@@ -1,0 +1,92 @@
+"""Load configuration from TOML without embedding operational values in code."""
+
+from __future__ import annotations
+
+import tomllib
+from pathlib import Path
+from typing import Any
+
+from ai_laptop_hunter.config.models import (
+    ApplicationSettings,
+    LoggingSettings,
+    SearchSettings,
+    StorageSettings,
+)
+from ai_laptop_hunter.domain.errors import ConfigurationError
+
+
+def load_settings(config_path: Path) -> ApplicationSettings:
+    """Load and validate one application configuration file."""
+    try:
+        with config_path.open("rb") as config_file:
+            payload = tomllib.load(config_file)
+    except (OSError, tomllib.TOMLDecodeError) as error:
+        raise ConfigurationError(f"Cannot read configuration: {config_path}") from error
+
+    root = config_path.parent.parent
+    try:
+        storage = payload["storage"]
+        logging = payload["logging"]
+        search = payload["search"]
+        application = payload["application"]
+        privacy = payload["privacy"]
+        settings = ApplicationSettings(
+            name=_text(application, "name"),
+            environment=_text(application, "environment"),
+            storage=StorageSettings(
+                database_path=root / _text(storage, "database_path"),
+                backup_directory=root / _text(storage, "backup_directory"),
+                backup_retention_count=_positive_integer(storage, "backup_retention_count"),
+            ),
+            logging=LoggingSettings(
+                directory=root / _text(logging, "directory"),
+                level=_text(logging, "level"),
+                max_bytes=_positive_integer(logging, "max_bytes"),
+                backup_count=_positive_integer(logging, "backup_count"),
+            ),
+            search=SearchSettings(
+                interval_minutes=_positive_integer(search, "interval_minutes"),
+                minimum_notification_score=_score(search, "minimum_notification_score"),
+                minimum_price_drop_percent=_percentage(search, "minimum_price_drop_percent"),
+                cities=tuple(_string_list(search, "cities")),
+            ),
+            redacted_log_fields=tuple(_string_list(privacy, "redacted_log_fields")),
+        )
+    except (KeyError, TypeError, ValueError) as error:
+        raise ConfigurationError("Configuration has an invalid or missing value") from error
+    return settings
+
+
+def _text(section: dict[str, Any], key: str) -> str:
+    value = section[key]
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(key)
+    return value
+
+
+def _positive_integer(section: dict[str, Any], key: str) -> int:
+    value = section[key]
+    if not isinstance(value, int) or isinstance(value, bool) or value <= 0:
+        raise ValueError(key)
+    return value
+
+
+def _score(section: dict[str, Any], key: str) -> int:
+    value = _positive_integer(section, key)
+    if value > 100:
+        raise ValueError(key)
+    return value
+
+
+def _percentage(section: dict[str, Any], key: str) -> float:
+    value = section[key]
+    if not isinstance(value, (int, float)) or isinstance(value, bool) or not 0 <= value <= 100:
+        raise ValueError(key)
+    return float(value)
+
+
+def _string_list(section: dict[str, Any], key: str) -> list[str]:
+    value = section[key]
+    if not isinstance(value, list) or not all(isinstance(item, str) and item for item in value):
+        raise ValueError(key)
+    return value

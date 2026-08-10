@@ -1,0 +1,44 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "ai-laptop-hunter"
+version = "0.1.0"
+description = "Local Windows application for identifying potentially undervalued laptop listings."
+readme = "README.md"
+requires-python = ">=3.12,<3.14"
+license = { text = "Proprietary" }
+authors = [{ name = "AI Laptop Hunter contributors" }]
+dependencies = [
+  "alembic>=1.14,<2",
+  "pydantic>=2.10,<3",
+  "PySide6>=6.8,<7",
+  "SQLAlchemy>=2.0,<3",
+]
+
+[project.optional-dependencies]
+olx = ["playwright>=1.49,<2"]
+ocr = ["paddleocr>=2.9,<3"]
+notifications = ["httpx>=0.28,<1", "keyring>=25,<26"]
+dev = ["mypy>=1.14,<2", "pytest>=8.3,<9", "ruff>=0.8,<1"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/ai_laptop_hunter"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+warn_unreachable = true
+files = ["src", "tests"]
