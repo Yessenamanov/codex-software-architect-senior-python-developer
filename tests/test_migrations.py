@@ -19,7 +19,7 @@ def test_initial_migration_creates_core_tables(tmp_path: Path) -> None:
         connection.close()
 
     assert {"advertisements", "price_history", "notifications", "deals"} <= tables
-    assert applied_versions == [("0001_initial.sql",)]
+    assert applied_versions == [("0001_initial.sql",), ("0002_deal_economics.sql",)]
 
 
 def test_migrations_are_idempotent(tmp_path: Path) -> None:
@@ -34,4 +34,4 @@ def test_migrations_are_idempotent(tmp_path: Path) -> None:
     finally:
         second_connection.close()
 
-    assert migration_count == 1
+    assert migration_count == 2

@@ -1,0 +1,46 @@
+{
+  "schema_version": "1",
+  "currency_code": "KZT",
+  "deals": [
+    {
+      "model": "Lenovo IdeaPad S340-14IIL",
+      "cpu": "Intel Core i3-1005G1",
+      "ram_gb": 8,
+      "ssd_gb": 512,
+      "asking_price_minor": 100000,
+      "purchase_price_minor": 50000,
+      "sale_price_minor": 83000,
+      "repair_cost_minor": 0,
+      "upgrade_cost_minor": 0,
+      "status": "closed_sold",
+      "notes": "Confirmed successful resale; seed example only, not a perpetual market norm."
+    },
+    {
+      "model": "Acer Swift 3 SF314-54",
+      "cpu": "Intel Core i3 8th generation",
+      "ram_gb": 8,
+      "ssd_gb": 0,
+      "asking_price_minor": 35000,
+      "purchase_price_minor": 15000,
+      "sale_price_minor": null,
+      "repair_cost_minor": 0,
+      "upgrade_cost_minor": 0,
+      "other_cost_minor": 20000,
+      "status": "held",
+      "notes": "No confirmed resale price; service and SSD upgrade cost was recorded as one combined 20000 KZT amount, so its breakdown is intentionally unknown. All-in cost is 35000 KZT."
+    },
+    {
+      "model": "Dell Latitude 7420",
+      "cpu": null,
+      "ram_gb": null,
+      "ssd_gb": null,
+      "asking_price_minor": 170000,
+      "purchase_price_minor": 107000,
+      "sale_price_minor": null,
+      "repair_cost_minor": 0,
+      "upgrade_cost_minor": 0,
+      "status": "held",
+      "notes": "Initial purchase 137000 KZT plus 30000 KZT post-sale compensation for BIOS password."
+    }
+  ]
+}

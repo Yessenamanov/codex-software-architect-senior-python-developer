@@ -43,6 +43,9 @@
 - [ ] Install and validate local PaddleOCR models on the target Windows hardware.
 - [x] Implement versioned, validated, read-only knowledge-base loader.
 - [ ] Curate and cite initial laptop records in the knowledge base.
+- [x] Add historical seed deals, all-in-cost economics, and negotiation-history schema.
+- [ ] Import user seed deals into the local database through a reviewed import workflow.
+- [ ] Calibrate Negotiation Potential only after accumulating a representative history of real negotiations.
 - [x] Combine listing text, local OCR evidence, and curated knowledge in one analysis service.
 - [x] Implement durable notification idempotency and delivery-state tracking.
 - [ ] Implement Windows and Telegram notification delivery adapters.
