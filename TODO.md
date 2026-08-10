@@ -39,7 +39,9 @@
 - [x] Implement transparent score aggregation without embedded policy coefficients.
 - [ ] Validate comparable-listing keys and configure market-sample thresholds on real labelled data.
 - [ ] Define Rating Policy weights/thresholds using labelled data, then connect price, analyzer, liquidity, and condition signals.
-- [ ] Implement OCR adapter and knowledge-base reader.
+- [x] Implement local PaddleOCR adapter with validated source-line provenance.
+- [ ] Install and validate local PaddleOCR models on the target Windows hardware.
+- [ ] Implement knowledge-base reader.
 - [x] Implement durable notification idempotency and delivery-state tracking.
 - [ ] Implement Windows and Telegram notification delivery adapters.
 - [ ] Implement responsive PySide6 UI and system tray lifecycle.

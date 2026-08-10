@@ -52,6 +52,10 @@ Market price is estimated only from a caller-defined set of comparable listings.
 
 The Rating Engine accepts named, policy-supplied adjustments rather than embedding unexplained coefficients in code. Its output always includes the starting score, every adjustment and any unknown factors. Concrete weights and notification thresholds remain a product decision that must be calibrated against labelled market outcomes.
 
+## OCR privacy and contract
+
+OCR uses the local PaddleOCR 3.x pipeline, not its hosted API. The adapter reads only local image files and returns non-empty `rec_texts` together with their `rec_scores`, validated against PaddleOCR's documented result contract. Images remain temporary input artifacts and must be deleted by the caller after processing.
+
 ## OLX integration feasibility — verified 2026-08-11
 
 The official OLX API is not a viable primary source for this product: OLX's FAQ states that API clients cannot read other people's advertisements and can manage only advertisements belonging to the authorized account. Its Developer Portal requires a registered, approved application before client credentials are issued. The API can therefore be used only for a future owner-account feature, which is out of scope for version 1.0.

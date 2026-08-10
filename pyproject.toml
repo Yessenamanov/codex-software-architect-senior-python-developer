@@ -19,7 +19,7 @@ dependencies = [
 
 [project.optional-dependencies]
 olx = ["playwright>=1.49,<2"]
-ocr = ["paddleocr>=2.9,<3"]
+ocr = ["paddleocr[all]>=3.2,<4", "paddlepaddle>=3.2,<4"]
 notifications = ["httpx>=0.28,<1", "keyring>=25,<26"]
 dev = ["mypy>=1.14,<2", "pytest>=8.3,<9", "ruff>=0.8,<1"]
 

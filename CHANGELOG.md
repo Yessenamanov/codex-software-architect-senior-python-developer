@@ -19,6 +19,7 @@ All notable changes are documented here.
 - SQLite backup creation with integrity verification and bounded retention.
 - Idempotent, durable notification queue with explicit delivery state transitions.
 - Explainable, policy-driven score aggregation with bounded 0–100 results.
+- Local PaddleOCR 3.x adapter with validated recognition-line provenance.
 
 ### Changed
 

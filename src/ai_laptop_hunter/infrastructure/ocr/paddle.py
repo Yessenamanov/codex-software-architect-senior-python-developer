@@ -1,0 +1,67 @@
+"""Local PaddleOCR 3.x adapter with validated result conversion."""
+
+from __future__ import annotations
+
+from collections.abc import Iterable
+from pathlib import Path
+from typing import Any
+
+from ai_laptop_hunter.domain.errors import ExternalServiceError
+from ai_laptop_hunter.domain.ocr import OcrDocument, OcrLine
+
+
+class PaddleOcrAdapter:
+    """Run one caller-provided local PaddleOCR engine over downloaded image files."""
+
+    def __init__(self, engine: Any) -> None:
+        self._engine = engine
+
+    def recognize(self, image_paths: tuple[Path, ...]) -> OcrDocument:
+        """Recognize all supplied images and retain only non-empty, validated lines."""
+        lines: list[OcrLine] = []
+        for image_path in image_paths:
+            lines.extend(self._recognize_one(image_path))
+        return OcrDocument(lines=tuple(lines))
+
+    def _recognize_one(self, image_path: Path) -> list[OcrLine]:
+        if not image_path.is_file():
+            raise ExternalServiceError(f"OCR input file does not exist: {image_path}")
+        try:
+            results = self._engine.predict(str(image_path))
+        except Exception as error:
+            raise ExternalServiceError("Local PaddleOCR inference failed") from error
+        return [line for result in results for line in _lines_from_result(result)]
+
+
+def create_local_paddle_ocr(*, language: str | None, device: str | None) -> PaddleOcrAdapter:
+    """Create a local PaddleOCR 3.x engine; importing the optional package happens here."""
+    try:
+        from paddleocr import PaddleOCR
+    except ImportError as error:
+        raise ExternalServiceError("PaddleOCR is not installed; install the 'ocr' optional dependency") from error
+    engine = PaddleOCR(
+        lang=language,
+        device=device,
+        use_doc_orientation_classify=False,
+        use_doc_unwarping=False,
+        use_textline_orientation=False,
+        engine="paddle",
+    )
+    return PaddleOcrAdapter(engine)
+
+
+def _lines_from_result(result: object) -> Iterable[OcrLine]:
+    payload = getattr(result, "json", None)
+    if not isinstance(payload, dict):
+        raise ExternalServiceError("PaddleOCR result does not expose a JSON mapping")
+    texts = payload.get("rec_texts")
+    scores = payload.get("rec_scores")
+    if not isinstance(texts, list) or not isinstance(scores, list) or len(texts) != len(scores):
+        raise ExternalServiceError("PaddleOCR result has invalid recognised-text fields")
+    lines: list[OcrLine] = []
+    for text, score in zip(texts, scores, strict=True):
+        if not isinstance(text, str) or not isinstance(score, (float, int)):
+            raise ExternalServiceError("PaddleOCR result contains an invalid text line")
+        if text.strip():
+            lines.append(OcrLine(text=text.strip(), confidence=float(score)))
+    return lines
