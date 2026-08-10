@@ -47,6 +47,11 @@
 - [ ] Implement Windows and Telegram notification delivery adapters.
 - [ ] Implement responsive PySide6 UI and system tray lifecycle.
 
+## Scheduling
+
+- [x] Implement a serialized, low-overhead scheduler with manual-run requests and error isolation.
+- [ ] Connect scheduler to the approved-rate-limited collection use case and UI progress state.
+
 ## Hardening
 
 - [ ] Add Telegram delivery after secrets and retry policy are validated.

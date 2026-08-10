@@ -21,6 +21,7 @@ All notable changes are documented here.
 - Explainable, policy-driven score aggregation with bounded 0–100 results.
 - Local PaddleOCR 3.x adapter with validated recognition-line provenance.
 - Versioned, immutable Knowledge Base loader with duplicate-alias protection.
+- Serialized background scheduler with manual-run requests and isolated callback failures.
 
 ### Changed
 
