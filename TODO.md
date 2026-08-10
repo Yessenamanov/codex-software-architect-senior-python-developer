@@ -17,7 +17,8 @@
 - [x] Add baseline SQLite migration and transactional schema initialization.
 - [ ] Add repository transaction boundary for listing ingestion.
 - [ ] Add structured log redaction and operational health checks.
-- [ ] Add backup/restore with restore verification.
+- [x] Add verified SQLite backups with bounded retention.
+- [ ] Add user-confirmed restore workflow with restore verification.
 - [ ] Add CI: Ruff, mypy, pytest, migration check, and packaging smoke test.
 
 ## OLX browser adapter
@@ -31,8 +32,12 @@
 
 - [ ] Implement verified OLX adapter with cancellation, retries, rate limiting, and fixtures.
 - [x] Implement transactional listing ingestion, deduplication, and price history.
+- [x] Normalize verified OLX KZT prices and validate source identity before ingestion.
 - [ ] Implement OCR adapter and evidence provenance.
-- [ ] Implement deterministic analyzer, knowledge-base reader, price intelligence, and explainable scoring.
+- [x] Implement deterministic evidence-first extraction of explicit CPU/RAM/SSD values.
+- [x] Implement median/IQR market-price estimation with explicit insufficient-data handling.
+- [ ] Validate comparable-listing keys and configure market-sample thresholds on real labelled data.
+- [ ] Implement OCR adapter, knowledge-base reader, and explainable scoring.
 - [ ] Implement notification idempotency and desktop channel.
 - [ ] Implement responsive PySide6 UI and system tray lifecycle.
 

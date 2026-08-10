@@ -13,6 +13,10 @@ All notable changes are documented here.
 - Configuration-driven, manually invoked OLX.kz browser adapter based on verified public-page selectors.
 - Initial transactional SQLite migration for listings, history, analyses, notifications, deals, settings, cache, and logs.
 - Transactional listing repository with content-hash deduplication and append-only price history.
+- Strict KZT price normalization and OLX summary/detail identity validation.
+- Evidence-first Analyzer that preserves source provenance and flags conflicting values.
+- Median/IQR market-price estimator with explicit outlier and insufficient-data handling.
+- SQLite backup creation with integrity verification and bounded retention.
 
 ### Changed
 

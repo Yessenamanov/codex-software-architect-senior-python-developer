@@ -44,6 +44,10 @@ Core tables for the first migration:
 
 Required indexes: listing ID (primary key), normalized model, CPU, city, score, last observed timestamp, price-history listing/time, and notification idempotency key. Images and OCR intermediates are not stored in SQLite by default; only retained evidence explicitly required for explainability may be stored under an application-controlled cache with retention policy.
 
+## Price intelligence safety
+
+Market price is estimated only from a caller-defined set of comparable listings. The estimator uses a median and IQR outlier filter, and it returns no estimate when fewer than the caller's required number of comparable records remain. It intentionally does not label a listing as "hot"; that policy belongs to the future configured Rating Engine.
+
 ## OLX integration feasibility — verified 2026-08-11
 
 The official OLX API is not a viable primary source for this product: OLX's FAQ states that API clients cannot read other people's advertisements and can manage only advertisements belonging to the authorized account. Its Developer Portal requires a registered, approved application before client credentials are issued. The API can therefore be used only for a future owner-account feature, which is out of scope for version 1.0.
