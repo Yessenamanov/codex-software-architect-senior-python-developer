@@ -14,6 +14,9 @@ backups/
 .env
 config/local.toml
 
+# Developer-curated knowledge base may contain separately licensed source data.
+resources/knowledge_base.local.json
+
 # IDE and OS
 .idea/
 .vscode/

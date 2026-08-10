@@ -41,7 +41,8 @@
 - [ ] Define Rating Policy weights/thresholds using labelled data, then connect price, analyzer, liquidity, and condition signals.
 - [x] Implement local PaddleOCR adapter with validated source-line provenance.
 - [ ] Install and validate local PaddleOCR models on the target Windows hardware.
-- [ ] Implement knowledge-base reader.
+- [x] Implement versioned, validated, read-only knowledge-base loader.
+- [ ] Curate and cite initial laptop records in the knowledge base.
 - [x] Implement durable notification idempotency and delivery-state tracking.
 - [ ] Implement Windows and Telegram notification delivery adapters.
 - [ ] Implement responsive PySide6 UI and system tray lifecycle.

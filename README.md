@@ -35,6 +35,8 @@ The OLX adapter is disabled by default. Set `olx.enabled` only after recording t
 
 `config/default.toml` contains versioned, non-secret defaults. Local overrides belong in ignored `config/local.toml`; it must be explicitly merged by a future configuration use case. Telegram credentials must be stored through the OS credential vault, not in TOML, SQLite, or logs.
 
+`resources/knowledge_base.json` is a versioned, read-only developer-curated catalogue. It is intentionally empty until each initial record is checked against an authoritative specification source.
+
 ## Quality gates
 
 ```powershell
