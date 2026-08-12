@@ -51,6 +51,18 @@ class DesktopLifecycle(QObject):
                 3000,
             )
 
+    def send_windows_notification(self, title: str, message: str) -> bool:
+        """Hand one durable notification to Qt; false means retain it for a later retry."""
+        if self._tray is None:
+            return False
+        self._tray.showMessage(
+            title,
+            message,
+            QSystemTrayIcon.MessageIcon.Information,
+            10_000,
+        )
+        return True
+
     def _enable_tray(self) -> None:
         self._application.setQuitOnLastWindowClosed(False)
         self._window.configure_close_to_tray(self._settings.close_to_tray)

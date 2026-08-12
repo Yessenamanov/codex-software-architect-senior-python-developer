@@ -14,3 +14,16 @@ class NotificationIntent:
     channel: str
     idempotency_key: str
     created_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class PendingWindowsNotification:
+    """Seller-eligible projection needed by the Windows delivery channel."""
+
+    idempotency_key: str
+    listing_id: str
+    title: str
+    source_url: str
+    current_price_minor: int | None
+    currency_code: str | None
+    rating: int | None

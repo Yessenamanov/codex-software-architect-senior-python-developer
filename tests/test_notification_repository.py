@@ -31,6 +31,25 @@ def test_notification_queue_is_idempotent_and_stateful(tmp_path: Path) -> None:
     assert status == "sent"
 
 
+def test_pending_windows_queue_excludes_filtered_and_other_channels(tmp_path: Path) -> None:
+    connection = initialize_database(tmp_path / "application.sqlite3")
+    _create_listing(connection)
+    repository = SQLiteNotificationRepository(connection)
+    windows = NotificationIntent("listing", None, "hot_listing", "windows", "windows:1", _now())
+    telegram = NotificationIntent("listing", None, "hot_listing", "telegram", "telegram:1", _now())
+    repository.enqueue(windows)
+    repository.enqueue(telegram)
+
+    assert [item.idempotency_key for item in repository.list_pending_windows()] == ["windows:1"]
+
+    connection.execute(
+        "UPDATE advertisements SET eligibility_status = 'filtered_commercial' WHERE listing_id = 'listing'"
+    )
+    connection.commit()
+    assert repository.list_pending_windows() == []
+    connection.close()
+
+
 def _create_listing(connection: object) -> None:
     SQLiteListingRepository(connection).record_observation(
         ListingObservation(

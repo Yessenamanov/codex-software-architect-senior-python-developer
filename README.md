@@ -64,6 +64,8 @@ Diagnostics run in a bounded background thread with visible stage progress and c
 
 On Windows, only one process may own the configured local database at a time. When the system tray is available, closing the main window hides it there; **Выйти** in the tray menu performs a graceful application shutdown and closes SQLite. All tray and single-instance behavior is controlled by `[desktop]` in configuration. If a tray is unavailable, closing the window exits normally instead of leaving an invisible process.
 
+Pending `windows` notifications are delivered through the existing Qt system tray only for listings that remain Seller-Intelligence eligible. Successful handoff to Qt is recorded as `sent`; this does not claim that the user read the notification. If the tray is unavailable, the intent remains `pending` for retry. Sender exceptions are persisted as `failed` evidence instead of deleting the intent.
+
 ## Configuration and secrets
 
 `config/default.toml` contains versioned, non-secret defaults. Copy `config/local.example.toml` to the ignored `config/local.toml` to override only the settings needed on this computer. Partial overrides are merged with defaults and unknown keys are rejected, preventing misspelled settings from being silently ignored. Telegram credentials must be stored through the OS credential vault, not in TOML, SQLite, or logs.

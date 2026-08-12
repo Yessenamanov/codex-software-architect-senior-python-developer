@@ -72,6 +72,10 @@ The detector combines configured signals: observed listing volume, laptop volume
 
 The Rating Engine accepts named, policy-supplied adjustments rather than embedding unexplained coefficients in code. Its output always includes the starting score, every adjustment and any unknown factors. Concrete weights and notification thresholds remain a product decision that must be calibrated against labelled market outcomes.
 
+## Notification delivery
+
+Notification intent is durable before delivery and idempotent by key. The Windows dispatcher reads only pending Windows intents whose current listing is still seller-eligible, then hands a bounded batch to the Qt tray on the UI thread. A missing tray defers without state loss; a sender exception records failure evidence; successful Qt handoff transitions pending to sent exactly once. Telegram uses the same durable intent model but remains a separate adapter pending credential-vault and retry-policy decisions.
+
 ## Deal economics and negotiation safety
 
 An asking price is a seller's request, not a completed-deal price. The decision model separately represents asking price, a user-provided/calibrated negotiated price, repair and upgrade costs, risk reserve, quick-sale value, maximum safe purchase price, expected profit, and ROI. Negotiation signals are stored as evidence only: no fixed percentage discount is inferred from a word such as "торг" or from the three seed examples. Historical outcomes are retained for later calibration.

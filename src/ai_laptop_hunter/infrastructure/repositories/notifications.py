@@ -6,7 +6,7 @@ import sqlite3
 from datetime import datetime, timezone
 
 from ai_laptop_hunter.domain.errors import PersistenceError
-from ai_laptop_hunter.domain.notifications import NotificationIntent
+from ai_laptop_hunter.domain.notifications import NotificationIntent, PendingWindowsNotification
 
 
 class SQLiteNotificationRepository:
@@ -39,6 +39,37 @@ class SQLiteNotificationRepository:
         except sqlite3.Error as error:
             raise PersistenceError("Unable to enqueue notification") from error
         return cursor.rowcount == 1
+
+    def list_pending_windows(self, limit: int = 20) -> list[PendingWindowsNotification]:
+        """Return eligible Windows intents without claiming or changing delivery state."""
+        if limit <= 0:
+            raise ValueError("Notification batch limit must be positive")
+        rows = self._connection.execute(
+            """
+            SELECT n.idempotency_key, a.listing_id, a.title, a.source_url,
+                   a.current_price_minor, a.currency_code, a.rating
+            FROM notifications AS n
+            JOIN advertisements AS a ON a.listing_id = n.listing_id
+            WHERE n.status = 'pending'
+              AND n.channel = 'windows'
+              AND a.eligibility_status = 'eligible'
+            ORDER BY n.created_at, n.id
+            LIMIT ?
+            """,
+            (limit,),
+        ).fetchall()
+        return [
+            PendingWindowsNotification(
+                idempotency_key=str(row[0]),
+                listing_id=str(row[1]),
+                title=str(row[2]),
+                source_url=str(row[3]),
+                current_price_minor=row[4],
+                currency_code=row[5],
+                rating=row[6],
+            )
+            for row in rows
+        ]
 
     def mark_sent(self, idempotency_key: str, delivered_at: datetime) -> bool:
         """Mark a pending notification as sent exactly once."""

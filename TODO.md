@@ -52,7 +52,8 @@
 - [ ] Calibrate Negotiation Potential only after accumulating a representative history of real negotiations.
 - [x] Combine listing text, local OCR evidence, and curated knowledge in one analysis service.
 - [x] Implement durable notification idempotency and delivery-state tracking.
-- [ ] Implement Windows and Telegram notification delivery adapters.
+- [x] Implement eligibility-safe durable Windows tray notification delivery.
+- [ ] Implement Telegram notification delivery after credential-vault and retry-policy validation.
 - [x] Implement configurable single-instance and graceful system-tray lifecycle.
 - [x] Add a bounded cancellable Qt worker with progress and move diagnostics off the UI thread.
 - [ ] Complete responsive PySide6 UI polish and connect approved collection progress states.

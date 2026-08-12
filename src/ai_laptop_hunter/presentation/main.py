@@ -6,18 +6,21 @@ import sqlite3
 import sys
 from pathlib import Path
 
+from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QApplication, QMessageBox
 
-from ai_laptop_hunter.application.seed_deal_import import SeedDealImporter
 from ai_laptop_hunter.application.backup_service import BackupService
 from ai_laptop_hunter.application.health_service import HealthService
+from ai_laptop_hunter.application.notification_delivery import WindowsNotificationDispatcher
+from ai_laptop_hunter.application.seed_deal_import import SeedDealImporter
 from ai_laptop_hunter.config.loader import load_settings
+from ai_laptop_hunter.infrastructure.logging import configure_logging
 from ai_laptop_hunter.infrastructure.repositories.dashboard import SQLiteDashboardRepository
 from ai_laptop_hunter.infrastructure.repositories.deals import SQLiteDealRepository
 from ai_laptop_hunter.infrastructure.repositories.listings import SQLiteListingRepository
+from ai_laptop_hunter.infrastructure.repositories.notifications import SQLiteNotificationRepository
 from ai_laptop_hunter.infrastructure.repositories.sellers import SQLiteSellerRepository
 from ai_laptop_hunter.infrastructure.sqlite import initialize_database
-from ai_laptop_hunter.infrastructure.logging import configure_logging
 from ai_laptop_hunter.infrastructure.single_instance import SingleInstanceGuard
 from ai_laptop_hunter.presentation.dashboard_window import DashboardWindow
 from ai_laptop_hunter.presentation.desktop_lifecycle import DesktopLifecycle
@@ -60,7 +63,12 @@ def main() -> int:
             HealthService(settings),
         )
         lifecycle = DesktopLifecycle(application, window, settings.desktop)
+        notification_dispatcher = WindowsNotificationDispatcher(
+            SQLiteNotificationRepository(connection),
+            lifecycle.send_windows_notification,
+        )
         window.show()
+        QTimer.singleShot(0, notification_dispatcher.deliver_pending)
         return application.exec()
     finally:
         if lifecycle is not None:
