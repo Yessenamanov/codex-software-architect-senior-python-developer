@@ -1,0 +1,109 @@
+"""Small PySide6 UI for recording real deal outcomes and negotiation facts."""
+
+from __future__ import annotations
+
+from datetime import datetime, timezone
+
+from PySide6.QtWidgets import (
+    QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLabel, QLineEdit,
+    QMessageBox, QPushButton, QTableWidget, QTableWidgetItem, QTextEdit, QVBoxLayout, QWidget,
+)
+
+from ai_laptop_hunter.infrastructure.repositories.deals import DealDraft, SQLiteDealRepository
+
+
+class DealsPanel(QWidget):
+    """Display actual deals only; it does not turn records into market estimates."""
+
+    def __init__(self, repository: SQLiteDealRepository) -> None:
+        super().__init__()
+        self._repository = repository
+        layout = QVBoxLayout(self)
+        controls = QHBoxLayout()
+        add = QPushButton("Добавить сделку")
+        add.clicked.connect(self._add_deal)
+        refresh = QPushButton("Обновить")
+        refresh.clicked.connect(self.refresh)
+        controls.addWidget(add)
+        controls.addWidget(refresh)
+        controls.addStretch()
+        layout.addLayout(controls)
+        self._table = QTableWidget(0, 8)
+        self._table.setHorizontalHeaderLabels(["Модель", "Объявление", "Покупка", "Расходы", "Продажа", "Прибыль", "Статус", "Добавлено"])
+        self._table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        self._table.horizontalHeader().setStretchLastSection(True)
+        layout.addWidget(self._table)
+        self._note = QLabel("Вносятся только факты: неизвестные цены можно оставить пустыми.")
+        layout.addWidget(self._note)
+        self.refresh()
+
+    def refresh(self) -> None:
+        items = self._repository.list_deals()
+        self._table.setRowCount(len(items))
+        for row, item in enumerate(items):
+            profit = None if item.sale_price_minor is None or item.purchase_price_minor is None else item.sale_price_minor - item.purchase_price_minor - item.additional_cost_minor
+            values = (item.model, _money(item.asking_price_minor), _money(item.purchase_price_minor), _money(item.additional_cost_minor), _money(item.sale_price_minor), _money(profit), _status(item.status), item.created_at)
+            for column, value in enumerate(values):
+                self._table.setItem(row, column, QTableWidgetItem(value))
+
+    def _add_deal(self) -> None:
+        dialog = _DealDialog(self)
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return
+        try:
+            self._repository.create(dialog.draft(), datetime.now(timezone.utc))
+        except ValueError as error:
+            QMessageBox.warning(self, "Некорректная сделка", str(error))
+            return
+        self.refresh()
+
+
+class _DealDialog(QDialog):
+    def __init__(self, parent: QWidget) -> None:
+        super().__init__(parent)
+        self.setWindowTitle("Новая сделка")
+        layout = QFormLayout(self)
+        self._model = QLineEdit()
+        self._asking = QLineEdit()
+        self._purchase = QLineEdit()
+        self._costs = QLineEdit("0")
+        self._sale = QLineEdit()
+        self._first_offer = QLineEdit()
+        self._counter_offer = QLineEdit()
+        self._status = QComboBox()
+        self._status.addItem("В работе", "open")
+        self._status.addItem("Оставлен себе", "held")
+        self._status.addItem("Продан", "closed_sold")
+        self._status.addItem("Не состоялась", "closed_lost")
+        self._notes = QTextEdit()
+        for label, field in (("Модель*", self._model), ("Цена объявления, ₸", self._asking), ("Покупка, ₸", self._purchase), ("Доп. расходы, ₸", self._costs), ("Продажа, ₸", self._sale), ("Первое предложение, ₸", self._first_offer), ("Контрпредложение, ₸", self._counter_offer), ("Статус", self._status), ("Заметки", self._notes)):
+            layout.addRow(label, field)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        layout.addRow(buttons)
+
+    def draft(self) -> DealDraft:
+        return DealDraft(
+            model=self._model.text(), asking_price_minor=_optional_money(self._asking.text()),
+            purchase_price_minor=_optional_money(self._purchase.text()), sale_price_minor=_optional_money(self._sale.text()),
+            status=str(self._status.currentData()), comment=self._notes.toPlainText().strip() or None,
+            additional_cost_minor=_optional_money(self._costs.text()) or 0,
+            first_offer_minor=_optional_money(self._first_offer.text()), counter_offer_minor=_optional_money(self._counter_offer.text()),
+            negotiation_notes=self._notes.toPlainText().strip() or None,
+        )
+
+
+def _optional_money(value: str) -> int | None:
+    cleaned = value.strip().replace(" ", "")
+    if not cleaned:
+        return None
+    return int(cleaned)
+
+
+def _money(value: int | None) -> str:
+    return "—" if value is None else f"{value:,} ₸".replace(",", " ")
+
+
+def _status(value: str) -> str:
+    return {"open": "В работе", "held": "Оставлен себе", "closed_sold": "Продан", "closed_lost": "Не состоялась"}[value]

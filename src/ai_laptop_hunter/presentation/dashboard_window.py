@@ -5,7 +5,9 @@ from __future__ import annotations
 from PySide6.QtWidgets import QLabel, QMainWindow, QPushButton, QTabWidget, QVBoxLayout, QWidget
 
 from ai_laptop_hunter.infrastructure.repositories.dashboard import SQLiteDashboardRepository
+from ai_laptop_hunter.infrastructure.repositories.deals import SQLiteDealRepository
 from ai_laptop_hunter.infrastructure.repositories.sellers import SQLiteSellerRepository
+from ai_laptop_hunter.presentation.deals_panel import DealsPanel
 from ai_laptop_hunter.presentation.seller_window import SellerPanel
 
 
@@ -13,7 +15,10 @@ class DashboardWindow(QMainWindow):
     """The local MVP shell; collection remains intentionally manual and disabled by default."""
 
     def __init__(
-        self, dashboard_repository: SQLiteDashboardRepository, seller_repository: SQLiteSellerRepository
+        self,
+        dashboard_repository: SQLiteDashboardRepository,
+        seller_repository: SQLiteSellerRepository,
+        deal_repository: SQLiteDealRepository,
     ) -> None:
         super().__init__()
         self._dashboard_repository = dashboard_repository
@@ -22,8 +27,10 @@ class DashboardWindow(QMainWindow):
         tabs = QTabWidget(self)
         self._overview = self._create_overview()
         self._sellers = SellerPanel(seller_repository)
+        self._deals = DealsPanel(deal_repository)
         tabs.addTab(self._overview, "Обзор")
         tabs.addTab(self._sellers, "Продавцы")
+        tabs.addTab(self._deals, "Сделки")
         tabs.currentChanged.connect(self._on_tab_changed)
         self.setCentralWidget(tabs)
         self.refresh_overview()
@@ -68,5 +75,7 @@ class DashboardWindow(QMainWindow):
     def _on_tab_changed(self, index: int) -> None:
         if index == 0:
             self.refresh_overview()
-        else:
+        elif index == 1:
             self._sellers.refresh()
+        else:
+            self._deals.refresh()

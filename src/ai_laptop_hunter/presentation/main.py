@@ -9,6 +9,7 @@ from PySide6.QtWidgets import QApplication
 
 from ai_laptop_hunter.config.loader import load_settings
 from ai_laptop_hunter.infrastructure.repositories.dashboard import SQLiteDashboardRepository
+from ai_laptop_hunter.infrastructure.repositories.deals import SQLiteDealRepository
 from ai_laptop_hunter.infrastructure.repositories.sellers import SQLiteSellerRepository
 from ai_laptop_hunter.infrastructure.sqlite import initialize_database
 from ai_laptop_hunter.presentation.dashboard_window import DashboardWindow
@@ -20,7 +21,9 @@ def main() -> int:
     connection = initialize_database(settings.storage.database_path)
     application = QApplication(sys.argv)
     application.setApplicationName(settings.name)
-    window = DashboardWindow(SQLiteDashboardRepository(connection), SQLiteSellerRepository(connection))
+    window = DashboardWindow(
+        SQLiteDashboardRepository(connection), SQLiteSellerRepository(connection), SQLiteDealRepository(connection)
+    )
     window.show()
     try:
         return application.exec()
