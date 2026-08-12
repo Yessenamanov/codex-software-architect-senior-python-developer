@@ -3,6 +3,8 @@
   "currency_code": "KZT",
   "deals": [
     {
+      "seed_id": "lenovo-ideapad-s340-14iil-confirmed-resale",
+      "manufacturer": "Lenovo",
       "model": "Lenovo IdeaPad S340-14IIL",
       "cpu": "Intel Core i3-1005G1",
       "ram_gb": 8,
@@ -16,6 +18,8 @@
       "notes": "Confirmed successful resale; seed example only, not a perpetual market norm."
     },
     {
+      "seed_id": "acer-swift-3-sf314-54-held",
+      "manufacturer": "Acer",
       "model": "Acer Swift 3 SF314-54",
       "cpu": "Intel Core i3 8th generation",
       "ram_gb": 8,
@@ -30,6 +34,8 @@
       "notes": "No confirmed resale price; service and SSD upgrade cost was recorded as one combined 20000 KZT amount, so its breakdown is intentionally unknown. All-in cost is 35000 KZT."
     },
     {
+      "seed_id": "dell-latitude-7420-held",
+      "manufacturer": "Dell",
       "model": "Dell Latitude 7420",
       "cpu": null,
       "ram_gb": null,

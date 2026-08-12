@@ -22,6 +22,10 @@ class DealDraft:
     first_offer_minor: int | None = None
     counter_offer_minor: int | None = None
     negotiation_notes: str | None = None
+    manufacturer: str | None = None
+    cpu: str | None = None
+    ram_gb: int | None = None
+    ssd_gb: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -43,20 +47,37 @@ class SQLiteDealRepository:
     def __init__(self, connection: sqlite3.Connection) -> None:
         self._connection = connection
 
-    def create(self, draft: DealDraft, at: datetime) -> int:
+    def create(
+        self,
+        draft: DealDraft,
+        at: datetime,
+        *,
+        import_key: str | None = None,
+        import_source: str | None = None,
+    ) -> int | None:
+        """Create one record, or return ``None`` when an import key already exists."""
         _validate_draft(draft)
+        if import_key is not None and not import_key.strip():
+            raise ValueError("Import key must not be blank")
         timestamp = _timestamp(at)
         try:
             with self._connection:
+                if import_key is not None and self._import_exists(import_key):
+                    return None
                 cursor = self._connection.execute(
                     """
                     INSERT INTO deals (
-                        model, asking_price_minor, purchase_price_minor, sale_price_minor, currency_code,
-                        status, comment, created_at, updated_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        manufacturer, model, cpu, ram_gb, ssd_gb, asking_price_minor,
+                        purchase_price_minor, sale_price_minor, currency_code, status, comment,
+                        created_at, updated_at, import_key, import_source
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
-                    (draft.model.strip(), draft.asking_price_minor, draft.purchase_price_minor,
-                     draft.sale_price_minor, draft.currency_code, draft.status, draft.comment, timestamp, timestamp),
+                    (
+                        draft.manufacturer, draft.model.strip(), draft.cpu, draft.ram_gb, draft.ssd_gb,
+                        draft.asking_price_minor, draft.purchase_price_minor, draft.sale_price_minor,
+                        draft.currency_code, draft.status, draft.comment, timestamp, timestamp,
+                        import_key, import_source,
+                    ),
                 )
                 deal_id = int(cursor.lastrowid)
                 if draft.additional_cost_minor:
@@ -82,6 +103,11 @@ class SQLiteDealRepository:
         except sqlite3.Error as error:
             raise PersistenceError("Unable to save deal history") from error
 
+    def _import_exists(self, import_key: str) -> bool:
+        return self._connection.execute(
+            "SELECT 1 FROM deals WHERE import_key = ?", (import_key,)
+        ).fetchone() is not None
+
     def list_deals(self) -> list[DealListItem]:
         rows = self._connection.execute(
             """
@@ -97,10 +123,19 @@ class SQLiteDealRepository:
 def _validate_draft(draft: DealDraft) -> None:
     if not draft.model.strip() or draft.status not in {"open", "held", "closed_sold", "closed_lost"}:
         raise ValueError("Deal has invalid required values")
-    values = (draft.asking_price_minor, draft.purchase_price_minor, draft.sale_price_minor,
-              draft.additional_cost_minor, draft.first_offer_minor, draft.counter_offer_minor)
+    values = (
+        draft.asking_price_minor,
+        draft.purchase_price_minor,
+        draft.sale_price_minor,
+        draft.additional_cost_minor,
+        draft.first_offer_minor,
+        draft.counter_offer_minor,
+        draft.ssd_gb,
+    )
     if any(value is not None and value < 0 for value in values):
         raise ValueError("Deal monetary values must not be negative")
+    if draft.ram_gb is not None and draft.ram_gb <= 0:
+        raise ValueError("RAM must be positive when known")
 
 
 def _timestamp(value: datetime) -> str:

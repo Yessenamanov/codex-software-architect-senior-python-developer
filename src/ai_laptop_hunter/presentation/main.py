@@ -7,6 +7,7 @@ from pathlib import Path
 
 from PySide6.QtWidgets import QApplication
 
+from ai_laptop_hunter.application.seed_deal_import import SeedDealImporter
 from ai_laptop_hunter.config.loader import load_settings
 from ai_laptop_hunter.infrastructure.repositories.dashboard import SQLiteDashboardRepository
 from ai_laptop_hunter.infrastructure.repositories.deals import SQLiteDealRepository
@@ -22,9 +23,13 @@ def main() -> int:
     connection = initialize_database(settings.storage.database_path)
     application = QApplication(sys.argv)
     application.setApplicationName(settings.name)
+    deal_repository = SQLiteDealRepository(connection)
     window = DashboardWindow(
-        SQLiteDashboardRepository(connection), SQLiteSellerRepository(connection), SQLiteDealRepository(connection),
+        SQLiteDashboardRepository(connection),
+        SQLiteSellerRepository(connection),
+        deal_repository,
         SQLiteListingRepository(connection),
+        SeedDealImporter(deal_repository, root / "resources" / "seed_deals.json"),
     )
     window.show()
     try:

@@ -48,6 +48,8 @@ $env:PYTHONPATH = "$PWD\src"
 
 The desktop application starts at **«Обзор»**, then provides **«Объявления»**, **«Продавцы»** and **«Сделки»**. Listings deliberately separates records eligible for analysis from filtered technical evidence. The Deals tab records actual asking/purchase/sale prices, combined known costs, negotiation facts, status, and notes. It does not invent missing values or turn one record into a market norm.
 
+The Deals tab also has an explicit **«Импортировать 3 примера»** action. It imports the user-provided Lenovo, Acer, and Dell history from `resources/seed_deals.json`. Stable import keys make the operation safe to repeat: existing records are skipped, never duplicated. The imported records remain calibration seeds, not live market-price samples.
+
 ## Configuration and secrets
 
 `config/default.toml` contains versioned, non-secret defaults. Local overrides belong in ignored `config/local.toml`; it must be explicitly merged by a future configuration use case. Telegram credentials must be stored through the OS credential vault, not in TOML, SQLite, or logs.

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from PySide6.QtWidgets import QLabel, QMainWindow, QPushButton, QTabWidget, QVBoxLayout, QWidget
 
+from ai_laptop_hunter.application.seed_deal_import import SeedDealImporter
 from ai_laptop_hunter.infrastructure.repositories.dashboard import SQLiteDashboardRepository
 from ai_laptop_hunter.infrastructure.repositories.deals import SQLiteDealRepository
 from ai_laptop_hunter.infrastructure.repositories.listings import SQLiteListingRepository
@@ -22,6 +23,7 @@ class DashboardWindow(QMainWindow):
         seller_repository: SQLiteSellerRepository,
         deal_repository: SQLiteDealRepository,
         listing_repository: SQLiteListingRepository,
+        seed_deal_importer: SeedDealImporter,
     ) -> None:
         super().__init__()
         self._dashboard_repository = dashboard_repository
@@ -30,7 +32,7 @@ class DashboardWindow(QMainWindow):
         tabs = QTabWidget(self)
         self._overview = self._create_overview()
         self._sellers = SellerPanel(seller_repository)
-        self._deals = DealsPanel(deal_repository)
+        self._deals = DealsPanel(deal_repository, seed_deal_importer)
         self._listings = ListingsPanel(listing_repository)
         tabs.addTab(self._overview, "Обзор")
         tabs.addTab(self._listings, "Объявления")

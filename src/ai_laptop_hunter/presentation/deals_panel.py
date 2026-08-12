@@ -10,14 +10,16 @@ from PySide6.QtWidgets import (
 )
 
 from ai_laptop_hunter.infrastructure.repositories.deals import DealDraft, SQLiteDealRepository
+from ai_laptop_hunter.application.seed_deal_import import SeedDealImporter
 
 
 class DealsPanel(QWidget):
     """Display actual deals only; it does not turn records into market estimates."""
 
-    def __init__(self, repository: SQLiteDealRepository) -> None:
+    def __init__(self, repository: SQLiteDealRepository, seed_importer: SeedDealImporter) -> None:
         super().__init__()
         self._repository = repository
+        self._seed_importer = seed_importer
         layout = QVBoxLayout(self)
         controls = QHBoxLayout()
         add = QPushButton("Добавить сделку")
@@ -25,6 +27,9 @@ class DealsPanel(QWidget):
         refresh = QPushButton("Обновить")
         refresh.clicked.connect(self.refresh)
         controls.addWidget(add)
+        import_seed = QPushButton("Импортировать 3 примера")
+        import_seed.clicked.connect(self._import_seed_deals)
+        controls.addWidget(import_seed)
         controls.addWidget(refresh)
         controls.addStretch()
         layout.addLayout(controls)
@@ -36,6 +41,19 @@ class DealsPanel(QWidget):
         self._note = QLabel("Вносятся только факты: неизвестные цены можно оставить пустыми.")
         layout.addWidget(self._note)
         self.refresh()
+
+    def _import_seed_deals(self) -> None:
+        try:
+            result = self._seed_importer.import_all(datetime.now(timezone.utc))
+        except ValueError as error:
+            QMessageBox.warning(self, "Ошибка импорта", str(error))
+            return
+        self.refresh()
+        QMessageBox.information(
+            self,
+            "Импорт завершён",
+            f"Добавлено: {result.imported}. Уже существовало: {result.skipped_existing}.",
+        )
 
     def refresh(self) -> None:
         items = self._repository.list_deals()

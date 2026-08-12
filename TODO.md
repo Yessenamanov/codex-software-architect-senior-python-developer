@@ -44,7 +44,7 @@
 - [x] Implement versioned, validated, read-only knowledge-base loader.
 - [ ] Curate and cite initial laptop records in the knowledge base.
 - [x] Add historical seed deals, all-in-cost economics, and negotiation-history schema.
-- [ ] Import user seed deals into the local database through a reviewed import workflow.
+- [x] Import user seed deals into the local database through a validated, idempotent, explicit workflow.
 - [x] Add manual desktop entry and local history view for deals, costs, and negotiation facts.
 - [ ] Calibrate Negotiation Potential only after accumulating a representative history of real negotiations.
 - [x] Combine listing text, local OCR evidence, and curated knowledge in one analysis service.

@@ -66,6 +66,8 @@ The Rating Engine accepts named, policy-supplied adjustments rather than embeddi
 
 An asking price is a seller's request, not a completed-deal price. The decision model separately represents asking price, a user-provided/calibrated negotiated price, repair and upgrade costs, risk reserve, quick-sale value, maximum safe purchase price, expected profit, and ROI. Negotiation signals are stored as evidence only: no fixed percentage discount is inferred from a word such as "торг" or from the three seed examples. Historical outcomes are retained for later calibration.
 
+User-provided seed deals enter SQLite only through an explicit, schema-validated import action. Each record has a stable nullable import key and source label, so retries are idempotent and manually entered deals remain unaffected. Seed records are historical calibration evidence and are never automatically mixed into live comparable-listing price samples.
+
 ## OCR privacy and contract
 
 OCR uses the local PaddleOCR 3.x pipeline, not its hosted API. The adapter reads only local image files and returns non-empty `rec_texts` together with their `rec_scores`, validated against PaddleOCR's documented result contract. Images remain temporary input artifacts and must be deleted by the caller after processing.

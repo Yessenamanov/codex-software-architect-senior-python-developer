@@ -30,6 +30,7 @@ All notable changes are documented here.
 - Desktop application shell with an operational overview and Seller Intelligence metrics.
 - Deals desktop screen and transactional history for actual costs, outcomes, and negotiation facts.
 - Current listings desktop screen with eligibility-aware filtering and source-link opening.
+- Explicit, validated, idempotent import of the three user-provided historical seed deals.
 
 ### Changed
 
