@@ -26,6 +26,7 @@ All notable changes are documented here.
 - Deal economics, negotiation signals, history schema, and user-provided seed deal dataset.
 - Historical-deal storage accepts unknown sale prices and specifications without inventing values.
 - Seller Intelligence with durable seller history, manual blacklist/whitelist precedence, explainable commercial scoring, and an early gate that avoids image/OCR/deep analysis for filtered sellers.
+- Initial PySide6 Seller Management screen with filters, explainability, profile opening, and manual blacklist/whitelist controls.
 
 ### Changed
 

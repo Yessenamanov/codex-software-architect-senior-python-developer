@@ -37,6 +37,17 @@ The OLX adapter is disabled by default. Set `olx.enabled` only after recording t
 
 The current verified OLX adapter does not extract a seller ID, seller profile, phone number, profile inventory, or photo-background data. Consequently, it cannot merge a seller unless a future approved source provides a stable seller ID or profile URL. No OLX seller selector is guessed.
 
+## Launch the current desktop screen
+
+After installing the project dependencies, run:
+
+```powershell
+$env:PYTHONPATH = "$PWD\src"
+.\.venv\Scripts\python.exe -m ai_laptop_hunter.presentation.main
+```
+
+The initial desktop screen is **«Продавцы»**. It shows persisted sellers and supports filtering, blacklist/whitelist, reasons, and profile opening. Its table will stay empty until seller identities are provided by an approved source or entered through a future seller-import workflow.
+
 ## Configuration and secrets
 
 `config/default.toml` contains versioned, non-secret defaults. Local overrides belong in ignored `config/local.toml`; it must be explicitly merged by a future configuration use case. Telegram credentials must be stored through the OS credential vault, not in TOML, SQLite, or logs.

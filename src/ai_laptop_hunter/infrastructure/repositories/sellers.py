@@ -27,6 +27,25 @@ class SellerState:
     signals_listings_last_30_days: int
 
 
+@dataclass(frozen=True, slots=True)
+class SellerListItem:
+    internal_id: int
+    display_name: str | None
+    profile_url: str | None
+    total_seen_listings: int
+    laptop_listing_count: int
+    commercial_score: int | None
+    commercial_confidence: float | None
+    seller_type: str
+    blacklisted: bool
+    whitelisted: bool
+    blacklist_reason: str | None
+    first_seen_at: str
+    last_seen_at: str
+    filtered_listing_count: int
+    latest_reasons: tuple[str, ...]
+
+
 class SQLiteSellerRepository:
     """Retain seller decisions and observations without deleting listing history."""
 
@@ -132,6 +151,7 @@ class SQLiteSellerRepository:
                     (_timestamp(at), seller_id),
                 )
                 self._record_manual_event(seller_id, SellerClassificationSource.MANUAL_WHITELIST, (), at)
+                self._update_listing_eligibility(seller_id, "eligible", "manual whitelist")
         except sqlite3.Error as error:
             raise PersistenceError("Unable to whitelist seller") from error
 
@@ -142,8 +162,42 @@ class SQLiteSellerRepository:
                     "UPDATE sellers SET whitelist_status = 0, updated_at = ? WHERE internal_id = ?",
                     (_timestamp(at), seller_id),
                 )
+                self._update_listing_eligibility(
+                    seller_id, "eligible", "whitelist removed; re-evaluate on next observation"
+                )
         except sqlite3.Error as error:
             raise PersistenceError("Unable to remove seller whitelist") from error
+
+    def list_sellers(self, filter_name: str = "all") -> list[SellerListItem]:
+        """Return UI-ready seller projections without loading individual listing payloads."""
+        where, parameters = _seller_filter(filter_name)
+        rows = self._connection.execute(
+            f"""
+            SELECT s.internal_id, s.display_name, s.profile_url, s.total_seen_listings,
+                   s.laptop_listing_count, s.commercial_score, s.commercial_confidence,
+                   s.seller_type, s.blacklist_status, s.whitelist_status, s.blacklist_reason,
+                   s.first_seen_at, s.last_seen_at,
+                   (SELECT COUNT(*) FROM advertisements a WHERE a.seller_id = s.internal_id
+                    AND a.eligibility_status IN ('filtered_blacklist', 'filtered_commercial')),
+                   (SELECT reasons_json FROM seller_classifications c WHERE c.seller_id = s.internal_id
+                    ORDER BY c.id DESC LIMIT 1)
+            FROM sellers s {where}
+            ORDER BY s.last_seen_at DESC, s.internal_id DESC
+            """,
+            parameters,
+        ).fetchall()
+        return [
+            SellerListItem(
+                internal_id=int(row[0]), display_name=row[1], profile_url=row[2],
+                total_seen_listings=int(row[3]), laptop_listing_count=int(row[4]),
+                commercial_score=None if row[5] is None else int(row[5]),
+                commercial_confidence=None if row[6] is None else float(row[6]), seller_type=str(row[7]),
+                blacklisted=bool(row[8]), whitelisted=bool(row[9]), blacklist_reason=row[10],
+                first_seen_at=str(row[11]), last_seen_at=str(row[12]), filtered_listing_count=int(row[13]),
+                latest_reasons=tuple(json.loads(row[14])) if row[14] else (),
+            )
+            for row in rows
+        ]
 
     def _upsert_seller(self, identity: SellerIdentity, key: str, timestamp: str) -> int:
         self._connection.execute(
@@ -234,6 +288,11 @@ class SQLiteSellerRepository:
                 if blacklist:
                     self._record_manual_event(seller_id, SellerClassificationSource.MANUAL_BLACKLIST,
                                               (reason or "manual blacklist",), at)
+                self._update_listing_eligibility(
+                    seller_id,
+                    "filtered_blacklist" if blacklist else "eligible",
+                    "manual blacklist" if blacklist else "blacklist removed; re-evaluate on next observation",
+                )
         except sqlite3.Error as error:
             raise PersistenceError("Unable to update seller blacklist") from error
 
@@ -241,6 +300,12 @@ class SQLiteSellerRepository:
         self._connection.execute(
             "INSERT INTO seller_classifications (seller_id, source, reasons_json, created_at) VALUES (?, ?, ?, ?)",
             (seller_id, source.value, json.dumps(reasons, ensure_ascii=False), _timestamp(at)),
+        )
+
+    def _update_listing_eligibility(self, seller_id: int, status: str, reason: str) -> None:
+        self._connection.execute(
+            "UPDATE advertisements SET eligibility_status = ?, eligibility_reason = ? WHERE seller_id = ?",
+            (status, reason, seller_id),
         )
 
 
@@ -253,3 +318,16 @@ def _timestamp(value: datetime) -> str:
 def _fingerprint(value: str) -> str:
     return hashlib.sha256(" ".join(value.casefold().split()).encode("utf-8")).hexdigest()
 
+
+def _seller_filter(filter_name: str) -> tuple[str, tuple[object, ...]]:
+    filters = {
+        "all": ("", ()),
+        "private": ("WHERE s.seller_type = 'private' AND s.blacklist_status = 0", ()),
+        "likely_commercial": ("WHERE s.seller_type IN ('likely_commercial', 'commercial')", ()),
+        "blacklist": ("WHERE s.blacklist_status = 1", ()),
+        "whitelist": ("WHERE s.whitelist_status = 1", ()),
+    }
+    try:
+        return filters[filter_name]
+    except KeyError as error:
+        raise ValueError(f"Unknown seller filter: {filter_name}") from error

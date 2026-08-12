@@ -61,7 +61,8 @@
 - [x] Add stable seller identity model, manual blacklist/whitelist, explainable commercial scoring, and early processing gate.
 - [x] Persist seller observations, classifications, and listing eligibility without deleting historical data.
 - [ ] Extend the approved source contract with real seller ID/profile data before enabling seller matching in OLX collection.
-- [ ] Add the Sellers screen and listing-card seller actions to the PySide6 application shell.
+- [x] Add the first PySide6 Sellers screen with filters, explainability, blacklist/whitelist, and profile opening.
+- [ ] Add seller import/edit workflow and a listing-card seller action when seller identity is available from an approved source.
 - [ ] Calibrate commercial thresholds against user-labelled sellers; do not infer them from unlabelled OLX data.
 
 ## Hardening

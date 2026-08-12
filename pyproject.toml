@@ -17,6 +17,9 @@ dependencies = [
   "SQLAlchemy>=2.0,<3",
 ]
 
+[project.scripts]
+ai-laptop-hunter = "ai_laptop_hunter.presentation.main:main"
+
 [project.optional-dependencies]
 olx = ["playwright>=1.49,<2"]
 ocr = ["paddleocr[all]>=3.2,<4", "paddlepaddle>=3.2,<4"]

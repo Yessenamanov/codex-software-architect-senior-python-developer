@@ -1,0 +1,31 @@
+"""Application entry point for the current PySide6 seller-management MVP."""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+from PySide6.QtWidgets import QApplication
+
+from ai_laptop_hunter.config.loader import load_settings
+from ai_laptop_hunter.infrastructure.repositories.sellers import SQLiteSellerRepository
+from ai_laptop_hunter.infrastructure.sqlite import initialize_database
+from ai_laptop_hunter.presentation.seller_window import SellerWindow
+
+
+def main() -> int:
+    root = Path(__file__).resolve().parents[3]
+    settings = load_settings(root / "config" / "default.toml")
+    connection = initialize_database(settings.storage.database_path)
+    application = QApplication(sys.argv)
+    application.setApplicationName(settings.name)
+    window = SellerWindow(SQLiteSellerRepository(connection))
+    window.show()
+    try:
+        return application.exec()
+    finally:
+        connection.close()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

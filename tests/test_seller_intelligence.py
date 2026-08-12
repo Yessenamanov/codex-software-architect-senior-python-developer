@@ -132,6 +132,26 @@ def test_same_seller_is_recognized_and_manual_status_survives_restart(tmp_path: 
         second_connection.close()
 
 
+def test_seller_list_reflects_manual_status_and_filtered_listing_count(tmp_path: Path) -> None:
+    connection = initialize_database(tmp_path / "app.sqlite3")
+    try:
+        listings = SQLiteListingRepository(connection)
+        sellers = SQLiteSellerRepository(connection)
+        identity = SellerIdentity("olx.kz", platform_seller_id="listed", display_name="Seller")
+        _record_listing(listings, "one")
+        SellerIntelligenceService(sellers, _policy()).evaluate(_seller_listing("one", identity), NOW)
+        sellers.set_blacklist(1, "pawn shop", NOW)
+
+        item = sellers.list_sellers("blacklist")[0]
+
+        assert item.display_name == "Seller"
+        assert item.blacklisted is True
+        assert item.blacklist_reason == "pawn shop"
+        assert item.filtered_listing_count == 1
+    finally:
+        connection.close()
+
+
 def _policy(**overrides: object) -> SellerIntelligencePolicy:
     values: dict[str, object] = {
         "enabled": True, "auto_ignore_enabled": True, "likely_commercial_score_threshold": 70, "auto_ignore_score_threshold": 90,
