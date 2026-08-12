@@ -44,6 +44,7 @@ All notable changes are documented here.
 - Eligibility-safe Windows tray delivery for durable pending notifications with deferred and failed states.
 - Packaged immutable assets, per-user `%LOCALAPPDATA%` runtime storage, and verified non-destructive legacy database import.
 - Reproducible PyInstaller `onedir` Windows development builds with distribution validation, ZIP artifact, and SHA-256 digest.
+- Packaged-executable smoke testing with isolated per-user data and non-destructive legacy-import verification.
 
 ### Changed
 

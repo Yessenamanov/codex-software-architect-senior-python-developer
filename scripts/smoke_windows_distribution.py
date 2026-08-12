@@ -1,0 +1,118 @@
+"""Run a packaged Windows application against isolated legacy and per-user data."""
+
+from __future__ import annotations
+
+import hashlib
+import os
+import sqlite3
+import subprocess
+import sys
+import time
+from pathlib import Path
+from uuid import uuid4
+
+from ai_laptop_hunter.infrastructure.migrations.runner import known_migration_versions
+from ai_laptop_hunter.infrastructure.sqlite import initialize_database
+
+
+def main(arguments: list[str] | None = None) -> int:
+    values = sys.argv[1:] if arguments is None else arguments
+    if len(values) != 2:
+        print("Usage: smoke_windows_distribution.py <distribution> <work-root>")
+        return 2
+    distribution = Path(values[0]).resolve()
+    work_root = Path(values[1]).resolve() / f"packaged-smoke-{uuid4().hex}"
+    executable = distribution / "AI Laptop Hunter.exe"
+    if not executable.is_file():
+        print(f"Missing executable: {executable}")
+        return 2
+
+    legacy_working = work_root / "legacy-working"
+    source_database = legacy_working / "data" / "ai_laptop_hunter.sqlite3"
+    isolated_local = work_root / "local-app-data"
+    _prepare_legacy_database(source_database)
+    source_hash = _sha256(source_database)
+    environment = dict(os.environ)
+    environment["LOCALAPPDATA"] = str(isolated_local)
+    process = subprocess.Popen(  # noqa: S603 - fixed verified executable, no shell
+        [str(executable)],
+        cwd=legacy_working,
+        env=environment,
+        creationflags=subprocess.CREATE_NO_WINDOW,
+    )
+    try:
+        target = isolated_local / "AI Laptop Hunter" / "data" / "ai_laptop_hunter.sqlite3"
+        _wait_for_database(process, target, timeout_seconds=15)
+        _verify_imported_database(target)
+    finally:
+        _stop_process(process)
+
+    if source_hash != _sha256(source_database):
+        raise RuntimeError("Packaged application modified the legacy source database")
+    print(f"Packaged application smoke test passed: {work_root}")
+    return 0
+
+
+def _prepare_legacy_database(path: Path) -> None:
+    connection = initialize_database(path)
+    try:
+        connection.execute(
+            "INSERT INTO settings(key, value_json, updated_at) VALUES (?, ?, ?)",
+            ("packaged_legacy_smoke", "{}", "now"),
+        )
+        connection.commit()
+    finally:
+        connection.close()
+
+
+def _wait_for_database(process: subprocess.Popen[bytes], path: Path, timeout_seconds: int) -> None:
+    deadline = time.monotonic() + timeout_seconds
+    while time.monotonic() < deadline:
+        exit_code = process.poll()
+        if exit_code is not None:
+            raise RuntimeError(f"Packaged application exited early with code {exit_code}")
+        if path.is_file() and path.stat().st_size > 0:
+            return
+        time.sleep(0.1)
+    raise RuntimeError("Packaged application did not create its per-user database in time")
+
+
+def _verify_imported_database(path: Path) -> None:
+    connection = sqlite3.connect(path)
+    try:
+        integrity = connection.execute("PRAGMA integrity_check").fetchone()
+        marker = connection.execute(
+            "SELECT COUNT(*) FROM settings WHERE key = 'packaged_legacy_smoke'"
+        ).fetchone()
+        migrations = connection.execute("SELECT COUNT(*) FROM schema_migrations").fetchone()
+    finally:
+        connection.close()
+    if integrity != ("ok",):
+        raise RuntimeError(f"Packaged database failed integrity check: {integrity}")
+    if marker != (1,):
+        raise RuntimeError("Packaged application did not import legacy data")
+    if migrations != (len(known_migration_versions()),):
+        raise RuntimeError("Packaged application database has an incomplete migration state")
+
+
+def _stop_process(process: subprocess.Popen[bytes]) -> None:
+    if process.poll() is not None:
+        return
+    process.terminate()
+    try:
+        process.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        process.wait(timeout=5)
+
+
+def _sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as source:
+        for block in iter(lambda: source.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

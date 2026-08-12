@@ -99,4 +99,4 @@ Install the packaging extra and create a verified `onedir` archive:
 .\scripts\build_windows.ps1
 ```
 
-The script validates the executable, embedded configuration, seed data, knowledge base, and SQLite migrations before creating `artifacts\ai-laptop-hunter-windows-x64.zip` plus its SHA-256 file. This is an unsigned development artifact, not a production installer. GitHub Actions builds the same artifact on Windows and retains it for 14 days. Code signing and installer creation remain release gates.
+The script validates the executable, embedded configuration, seed data, knowledge base, and SQLite migrations. It then runs the packaged application with isolated `%LOCALAPPDATA%`, verifies legacy import and database integrity, and confirms that the source database was not modified before creating `artifacts\ai-laptop-hunter-windows-x64.zip` plus its SHA-256 file. This is an unsigned development artifact, not a production installer. GitHub Actions builds the same artifact on Windows and retains it for 14 days. Code signing and installer creation remain release gates.
