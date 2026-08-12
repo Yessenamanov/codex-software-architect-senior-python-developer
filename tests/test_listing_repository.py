@@ -1,6 +1,9 @@
 from datetime import datetime, timezone
 from pathlib import Path
 
+import pytest
+
+from ai_laptop_hunter.domain.errors import PersistenceError
 from ai_laptop_hunter.domain.observations import ListingObservation
 from ai_laptop_hunter.infrastructure.repositories.listings import SQLiteListingRepository
 from ai_laptop_hunter.infrastructure.sqlite import initialize_database
@@ -43,6 +46,31 @@ def test_current_listing_projection_can_separate_filtered_records(tmp_path: Path
     filtered = repository.list_current("filtered")
     assert filtered[0].eligibility_reason == "manual blacklist"
     connection.close()
+
+
+def test_observation_rolls_back_all_records_when_snapshot_insert_fails(tmp_path: Path) -> None:
+    connection = initialize_database(tmp_path / "application.sqlite3")
+    repository = SQLiteListingRepository(connection)
+    connection.execute(
+        """
+        CREATE TRIGGER force_snapshot_failure
+        BEFORE INSERT ON listing_snapshots
+        BEGIN
+            SELECT RAISE(ABORT, 'forced snapshot failure');
+        END
+        """
+    )
+    connection.commit()
+
+    with pytest.raises(PersistenceError, match="Unable to persist listing observation"):
+        repository.record_observation(_observation(price_minor=600_000))
+
+    current_count = connection.execute("SELECT COUNT(*) FROM advertisements").fetchone()[0]
+    snapshot_count = connection.execute("SELECT COUNT(*) FROM listing_snapshots").fetchone()[0]
+    price_history_count = connection.execute("SELECT COUNT(*) FROM price_history").fetchone()[0]
+    connection.close()
+
+    assert (current_count, snapshot_count, price_history_count) == (0, 0, 0)
 
 
 def _observation(price_minor: int) -> ListingObservation:

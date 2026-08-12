@@ -15,7 +15,7 @@
 ## Foundation completion
 
 - [x] Add baseline SQLite migration and transactional schema initialization.
-- [ ] Add repository transaction boundary for listing ingestion.
+- [x] Add and fault-test the repository transaction boundary for listing ingestion.
 - [x] Add rotating log redaction and operational health checks in the desktop UI.
 - [x] Add verified SQLite backups with bounded retention.
 - [x] Add user-confirmed restore workflow with integrity/schema verification and a safety backup.
