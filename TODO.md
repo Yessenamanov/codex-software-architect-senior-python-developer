@@ -18,7 +18,7 @@
 - [ ] Add repository transaction boundary for listing ingestion.
 - [ ] Add structured log redaction and operational health checks.
 - [x] Add verified SQLite backups with bounded retention.
-- [ ] Add user-confirmed restore workflow with restore verification.
+- [x] Add user-confirmed restore workflow with integrity/schema verification and a safety backup.
 - [ ] Add CI: Ruff, mypy, pytest, migration check, and packaging smoke test.
 
 ## OLX browser adapter

@@ -29,6 +29,8 @@ The UI never talks to SQLite, Playwright, PaddleOCR, or Telegram directly. Use c
 
 Each stage records a durable outcome. Failed individual advertisements remain retriable and do not abort a search run. A cancellation request stops intake, lets in-flight units finish at a transaction boundary, then releases resources.
 
+SQLite backups use the online backup API and are accepted for restore only after integrity and migration-version checks. Restore is explicitly confirmed in the UI, first snapshots the current database, then restores through the already-open SQLite connection and reapplies any missing packaged migrations. A failed restore attempts automatic rollback from the protected safety copy.
+
 ## Database design
 
 `advertisements` is the mutable current projection keyed by the verified OLX listing ID. Immutable evidence/history is append-only: `listing_snapshots`, `price_history`, `analysis_runs`, and `notifications`. This resolves a contradiction in the SRS: a single current advertisement record is retained while price/text/photo changes must be auditable and ratings recalculated.

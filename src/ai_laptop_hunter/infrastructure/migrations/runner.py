@@ -20,6 +20,11 @@ def apply_migrations(connection: sqlite3.Connection) -> None:
         _apply_migration(connection, migration.name, migration.read_text(encoding="utf-8"))
 
 
+def known_migration_versions() -> frozenset[str]:
+    """Return packaged schema versions for backup compatibility checks."""
+    return frozenset(migration.name for migration in _migration_files())
+
+
 def _create_migration_table(connection: sqlite3.Connection) -> None:
     connection.execute(
         """

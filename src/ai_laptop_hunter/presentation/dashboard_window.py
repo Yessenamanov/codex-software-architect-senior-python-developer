@@ -5,12 +5,14 @@ from __future__ import annotations
 from PySide6.QtWidgets import QLabel, QMainWindow, QPushButton, QTabWidget, QVBoxLayout, QWidget
 
 from ai_laptop_hunter.application.seed_deal_import import SeedDealImporter
+from ai_laptop_hunter.application.backup_service import BackupService
 from ai_laptop_hunter.infrastructure.repositories.dashboard import SQLiteDashboardRepository
 from ai_laptop_hunter.infrastructure.repositories.deals import SQLiteDealRepository
 from ai_laptop_hunter.infrastructure.repositories.listings import SQLiteListingRepository
 from ai_laptop_hunter.infrastructure.repositories.sellers import SQLiteSellerRepository
 from ai_laptop_hunter.presentation.deals_panel import DealsPanel
 from ai_laptop_hunter.presentation.deal_calculator_panel import DealCalculatorPanel
+from ai_laptop_hunter.presentation.backup_panel import BackupPanel
 from ai_laptop_hunter.presentation.listings_panel import ListingsPanel
 from ai_laptop_hunter.presentation.seller_window import SellerPanel
 
@@ -25,6 +27,7 @@ class DashboardWindow(QMainWindow):
         deal_repository: SQLiteDealRepository,
         listing_repository: SQLiteListingRepository,
         seed_deal_importer: SeedDealImporter,
+        backup_service: BackupService,
     ) -> None:
         super().__init__()
         self._dashboard_repository = dashboard_repository
@@ -36,11 +39,13 @@ class DashboardWindow(QMainWindow):
         self._deals = DealsPanel(deal_repository, seed_deal_importer)
         self._calculator = DealCalculatorPanel()
         self._listings = ListingsPanel(listing_repository)
+        self._backups = BackupPanel(backup_service)
         tabs.addTab(self._overview, "Обзор")
         tabs.addTab(self._listings, "Объявления")
         tabs.addTab(self._calculator, "Оценка сделки")
         tabs.addTab(self._sellers, "Продавцы")
         tabs.addTab(self._deals, "Сделки")
+        tabs.addTab(self._backups, "Резервные копии")
         tabs.currentChanged.connect(self._on_tab_changed)
         self.setCentralWidget(tabs)
         self.refresh_overview()
@@ -93,6 +98,8 @@ class DashboardWindow(QMainWindow):
             self._sellers.refresh()
         elif index == 4:
             self._deals.refresh()
+        elif index == 5:
+            self._backups.refresh()
 
 
 def _money(value: int) -> str:

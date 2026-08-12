@@ -56,6 +56,8 @@ An existing deal can be moved through its lifecycle, assigned an actual sale pri
 
 The **«Оценка сделки»** tab is a manual scenario calculator. It keeps asking price, explicitly estimated negotiated price, quick-sale value, repairs, upgrades, other costs, risk reserve, and desired profit separate. It reports maximum safe purchase price, profit, ROI, and whether the requested target is feasible. It does not fabricate Negotiation Potential or market value.
 
+The **«Резервные копии»** tab creates transactionally consistent SQLite backups, checks their integrity and schema compatibility, and enforces configured retention. Restore requires explicit confirmation and first creates a protected safety backup of the current database. If restore fails, the service attempts to put that safety copy back automatically.
+
 ## Configuration and secrets
 
 `config/default.toml` contains versioned, non-secret defaults. Local overrides belong in ignored `config/local.toml`; it must be explicitly merged by a future configuration use case. Telegram credentials must be stored through the OS credential vault, not in TOML, SQLite, or logs.
