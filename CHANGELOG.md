@@ -40,6 +40,7 @@ All notable changes are documented here.
 - Fault-injection coverage proving listing ingestion rolls back current state, snapshots, and price history atomically.
 - Configurable single-instance process locking and graceful Windows system-tray lifecycle.
 - Validated partial `config/local.toml` overrides with unknown-key rejection and a safe example file.
+- Bounded cancellable background tasks and staged diagnostics progress using worker-owned SQLite connections.
 
 ### Changed
 

@@ -37,7 +37,7 @@ def test_dashboard_constructs_all_tabs_offscreen(tmp_path: Path) -> None:
             retention_count=3,
             active_connection=connection,
         ),
-        HealthService(settings, connection),
+        HealthService(settings, database_path),
     )
     try:
         tabs = window.findChild(QTabWidget)

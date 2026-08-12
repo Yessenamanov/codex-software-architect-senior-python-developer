@@ -54,7 +54,8 @@
 - [x] Implement durable notification idempotency and delivery-state tracking.
 - [ ] Implement Windows and Telegram notification delivery adapters.
 - [x] Implement configurable single-instance and graceful system-tray lifecycle.
-- [ ] Complete responsive PySide6 UI polish and background-work progress states.
+- [x] Add a bounded cancellable Qt worker with progress and move diagnostics off the UI thread.
+- [ ] Complete responsive PySide6 UI polish and connect approved collection progress states.
 
 ## Scheduling
 

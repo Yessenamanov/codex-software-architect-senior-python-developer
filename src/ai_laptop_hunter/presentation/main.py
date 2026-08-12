@@ -57,7 +57,7 @@ def main() -> int:
                 retention_count=settings.storage.backup_retention_count,
                 active_connection=connection,
             ),
-            HealthService(settings, connection),
+            HealthService(settings),
         )
         lifecycle = DesktopLifecycle(application, window, settings.desktop)
         window.show()

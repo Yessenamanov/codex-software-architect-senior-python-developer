@@ -66,6 +66,7 @@ class DashboardWindow(QMainWindow):
 
     def request_exit(self) -> None:
         self._exit_requested = True
+        self._health.shutdown()
         self.close()
 
     def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802 - Qt override

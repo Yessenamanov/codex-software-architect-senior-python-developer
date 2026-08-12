@@ -37,6 +37,8 @@ Desktop process ownership uses Qt's crash-aware lock file beside the configured 
 
 Configuration has one immutable, versioned default file and an optional ignored local override. The loader performs a recursive known-key merge before typed validation; unknown sections and keys fail startup instead of being silently accepted. Secrets are outside both files.
 
+Long presentation operations use a bounded Qt thread pool with explicit progress, success, failure, cancellation, and completion signals. Cancellation is cooperative and checked at safe stage boundaries. Worker operations own their SQLite connections; connections created on the UI thread are never reused across threads. The desktop exit path cancels queued work and waits for active work before database shutdown.
+
 ## Database design
 
 `advertisements` is the mutable current projection keyed by the verified OLX listing ID. Immutable evidence/history is append-only: `listing_snapshots`, `price_history`, `analysis_runs`, and `notifications`. This resolves a contradiction in the SRS: a single current advertisement record is retained while price/text/photo changes must be auditable and ratings recalculated.
