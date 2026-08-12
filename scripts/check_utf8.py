@@ -41,6 +41,7 @@ def main() -> int:
 _TEXT_SUFFIXES = frozenset(
     {
         ".json",
+        ".iss",
         ".md",
         ".py",
         ".ps1",

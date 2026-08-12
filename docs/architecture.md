@@ -43,6 +43,8 @@ The desktop development artifact uses PyInstaller's default `onedir` model with 
 
 Release identity has one source in `ai_laptop_hunter.__about__`. Python packaging, the Qt application, diagnostics, frozen executable, and future installer must consume that value rather than maintaining independent version strings.
 
+The personal installer uses Inno Setup in non-administrative mode and installs binaries under `%LOCALAPPDATA%\Programs`. Its stable AppId supports in-place upgrades. Installer deletion directives are scoped exclusively to `{app}`; application data is in a separate directory and no uninstall-data deletion section exists. The build reads the application version from the same Python source, validates PE identity/size, and produces a separate SHA-256 digest. Authenticode signing remains unavailable until a trusted certificate is supplied.
+
 Long presentation operations use a bounded Qt thread pool with explicit progress, success, failure, cancellation, and completion signals. Cancellation is cooperative and checked at safe stage boundaries. Worker operations own their SQLite connections; connections created on the UI thread are never reused across threads. The desktop exit path cancels queued work and waits for active work before database shutdown.
 
 ## Database design

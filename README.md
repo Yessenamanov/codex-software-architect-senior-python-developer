@@ -102,3 +102,11 @@ Install the packaging extra and create a verified `onedir` archive:
 ```
 
 The script validates the executable, embedded configuration, seed data, knowledge base, and SQLite migrations. It then runs the packaged application with isolated `%LOCALAPPDATA%`, verifies legacy import and database integrity, and confirms that the source database was not modified before creating `artifacts\ai-laptop-hunter-windows-x64.zip` plus its SHA-256 file. This is an unsigned development artifact, not a production installer. GitHub Actions builds the same artifact on Windows and retains it for 14 days. Code signing and installer creation remain release gates.
+
+For personal non-commercial distribution, install Inno Setup 6 and build the per-user installer after the Windows distribution:
+
+```powershell
+.\scripts\build_installer.ps1
+```
+
+The installer writes program binaries under `%LOCALAPPDATA%\Programs\AI Laptop Hunter` without requesting administrator privileges. Upgrade replaces only installed binaries. Uninstall removes only that program directory and shortcuts; `%LOCALAPPDATA%\AI Laptop Hunter` data, backups, logs, and local configuration are deliberately retained. The development installer remains unsigned until a trusted code-signing certificate is configured.

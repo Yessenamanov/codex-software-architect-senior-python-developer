@@ -78,7 +78,9 @@
 
 ## Hardening
 
-- [ ] Produce and smoke-test a signed Windows executable/installer after choosing signing and release channels.
+- [x] Add a non-admin, per-user Inno Setup installer contract that preserves all application data.
+- [ ] Compile and smoke-test the installer after Inno Setup is installed locally.
+- [ ] Sign executable and installer after choosing a release channel and obtaining a trusted certificate.
 - [ ] Add Telegram delivery after secrets and retry policy are validated.
 - [ ] Load-test 100,000 listings and recovery from process interruption.
 - [ ] Run acceptance tests on real approved fixtures and tune only against labelled outcomes.
