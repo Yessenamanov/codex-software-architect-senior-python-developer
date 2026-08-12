@@ -37,6 +37,8 @@ Desktop process ownership uses Qt's crash-aware lock file beside the configured 
 
 Configuration has one immutable, versioned default file and an optional ignored local override. The loader performs a recursive known-key merge before typed validation; unknown sections and keys fail startup instead of being silently accepted. Secrets are outside both files.
 
+Installed binaries and immutable defaults/seed resources are versioned together. Mutable state follows the Windows per-user convention under `%LOCALAPPDATA%\AI Laptop Hunter`; SQLite and caches are never placed in roaming or cloud-synchronized folders. A one-time legacy import uses SQLite's online backup API into a unique temporary file, verifies integrity and known migration history, then atomically publishes it. It never overwrites the destination or deletes the source. CI inspects the built wheel for all required runtime assets.
+
 Long presentation operations use a bounded Qt thread pool with explicit progress, success, failure, cancellation, and completion signals. Cancellation is cooperative and checked at safe stage boundaries. Worker operations own their SQLite connections; connections created on the UI thread are never reused across threads. The desktop exit path cancels queued work and waits for active work before database shutdown.
 
 ## Database design

@@ -48,3 +48,13 @@ def test_local_configuration_rejects_unknown_keys(tmp_path: Path) -> None:
 
     with pytest.raises(ConfigurationError, match="Unknown configuration key: desktop.unknown_option"):
         load_settings(Path("config/default.toml"), override)
+
+
+def test_data_root_controls_all_mutable_paths(tmp_path: Path) -> None:
+    data_root = tmp_path / "AI Laptop Hunter"
+
+    settings = load_settings(Path("config/default.toml"), data_root=data_root)
+
+    assert settings.storage.database_path == data_root / "data" / "ai_laptop_hunter.sqlite3"
+    assert settings.storage.backup_directory == data_root / "backups"
+    assert settings.logging.directory == data_root / "logs"

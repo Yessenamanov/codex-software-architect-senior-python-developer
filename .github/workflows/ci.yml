@@ -53,3 +53,6 @@ jobs:
 
       - name: Build wheel
         run: python -m pip wheel . --no-deps --wheel-dir dist
+
+      - name: Verify packaged runtime assets
+        run: python scripts/check_wheel.py dist

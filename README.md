@@ -68,7 +68,9 @@ Pending `windows` notifications are delivered through the existing Qt system tra
 
 ## Configuration and secrets
 
-`config/default.toml` contains versioned, non-secret defaults. Copy `config/local.example.toml` to the ignored `config/local.toml` to override only the settings needed on this computer. Partial overrides are merged with defaults and unknown keys are rejected, preventing misspelled settings from being silently ignored. Telegram credentials must be stored through the OS credential vault, not in TOML, SQLite, or logs.
+`config/default.toml` contains versioned, non-secret defaults and is embedded in installed builds. Mutable state is kept under `%LOCALAPPDATA%\AI Laptop Hunter`: database in `data\`, backups in `backups\`, logs in `logs\`, and optional overrides in `config\local.toml`. Use `config/local.example.toml` as the override template. Partial overrides are merged with defaults and unknown keys are rejected, preventing misspelled settings from being silently ignored. Telegram credentials must be stored through the OS credential vault, not in TOML, SQLite, or logs.
+
+On the first run after this storage change, the application looks only in known legacy locations for `data\ai_laptop_hunter.sqlite3`. If the new per-user database does not yet exist, it creates a transactionally consistent copy, verifies SQLite integrity and migration compatibility, and only then publishes it in `%LOCALAPPDATA%`. The source database is retained unchanged. An existing destination is never overwritten by automatic migration.
 
 `resources/knowledge_base.json` is a versioned, read-only developer-curated catalogue. It is intentionally empty until each initial record is checked against an authoritative specification source.
 
@@ -79,6 +81,7 @@ ruff check .
 mypy src tests
 pytest
 python scripts/check_utf8.py
+python scripts/check_wheel.py dist
 ```
 
 The same checks, an offscreen construction test for the complete desktop window, and a wheel

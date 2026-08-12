@@ -21,13 +21,14 @@ from ai_laptop_hunter.domain.errors import ConfigurationError
 def load_settings(
     config_path: Path,
     override_path: Path | None = None,
+    data_root: Path | None = None,
 ) -> ApplicationSettings:
     """Load defaults, apply a known-key local override, and validate the result."""
     payload = _read_toml(config_path)
     if override_path is not None and override_path.exists():
         payload = _merge_known(payload, _read_toml(override_path))
 
-    root = config_path.parent.parent
+    root = data_root or config_path.parent.parent
     try:
         storage = payload["storage"]
         logging = payload["logging"]

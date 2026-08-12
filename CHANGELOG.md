@@ -42,6 +42,7 @@ All notable changes are documented here.
 - Validated partial `config/local.toml` overrides with unknown-key rejection and a safe example file.
 - Bounded cancellable background tasks and staged diagnostics progress using worker-owned SQLite connections.
 - Eligibility-safe Windows tray delivery for durable pending notifications with deferred and failed states.
+- Packaged immutable assets, per-user `%LOCALAPPDATA%` runtime storage, and verified non-destructive legacy database import.
 
 ### Changed
 

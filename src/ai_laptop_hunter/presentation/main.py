@@ -2,18 +2,21 @@
 
 from __future__ import annotations
 
+import logging
 import sqlite3
 import sys
-from pathlib import Path
 
 from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QApplication, QMessageBox
 
 from ai_laptop_hunter.application.backup_service import BackupService
 from ai_laptop_hunter.application.health_service import HealthService
+from ai_laptop_hunter.application.legacy_data_import import import_legacy_database
 from ai_laptop_hunter.application.notification_delivery import WindowsNotificationDispatcher
 from ai_laptop_hunter.application.seed_deal_import import SeedDealImporter
 from ai_laptop_hunter.config.loader import load_settings
+from ai_laptop_hunter.config.runtime_paths import resolve_runtime_paths
+from ai_laptop_hunter.domain.errors import PersistenceError
 from ai_laptop_hunter.infrastructure.logging import configure_logging
 from ai_laptop_hunter.infrastructure.repositories.dashboard import SQLiteDashboardRepository
 from ai_laptop_hunter.infrastructure.repositories.deals import SQLiteDealRepository
@@ -27,10 +30,11 @@ from ai_laptop_hunter.presentation.desktop_lifecycle import DesktopLifecycle
 
 
 def main() -> int:
-    root = Path(__file__).resolve().parents[3]
+    runtime = resolve_runtime_paths()
     settings = load_settings(
-        root / "config" / "default.toml",
-        root / "config" / "local.toml",
+        runtime.default_config,
+        runtime.local_config,
+        runtime.application_data,
     )
     configure_logging(settings.logging, settings.redacted_log_fields)
     application = QApplication(sys.argv)
@@ -46,6 +50,19 @@ def main() -> int:
     connection: sqlite3.Connection | None = None
     lifecycle: DesktopLifecycle | None = None
     try:
+        try:
+            legacy_import = import_legacy_database(
+                runtime.legacy_database_candidates,
+                settings.storage.database_path,
+            )
+        except PersistenceError as error:
+            QMessageBox.critical(None, settings.name, f"Не удалось импортировать прежнюю базу:\n{error}")
+            return 3
+        if legacy_import.source is not None:
+            logging.getLogger(__name__).info(
+                "Imported legacy database from %s; source retained",
+                legacy_import.source,
+            )
         connection = initialize_database(settings.storage.database_path)
         deal_repository = SQLiteDealRepository(connection)
         window = DashboardWindow(
@@ -53,7 +70,7 @@ def main() -> int:
             SQLiteSellerRepository(connection),
             deal_repository,
             SQLiteListingRepository(connection),
-            SeedDealImporter(deal_repository, root / "resources" / "seed_deals.json"),
+            SeedDealImporter(deal_repository, runtime.seed_deals),
             BackupService(
                 database_path=settings.storage.database_path,
                 backup_directory=settings.storage.backup_directory,

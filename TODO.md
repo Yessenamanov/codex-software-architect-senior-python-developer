@@ -20,6 +20,7 @@
 - [x] Add verified SQLite backups with bounded retention.
 - [x] Add user-confirmed restore workflow with integrity/schema verification and a safety backup.
 - [x] Add Windows CI: UTF-8 validation, compilation, Ruff, mypy, pytest/migrations, UI smoke, and wheel build.
+- [x] Package immutable runtime assets and use verified `%LOCALAPPDATA%` storage with non-destructive legacy import.
 
 ## OLX browser adapter
 
@@ -76,6 +77,7 @@
 
 ## Hardening
 
+- [ ] Produce and smoke-test a signed Windows executable/installer after choosing signing and release channels.
 - [ ] Add Telegram delivery after secrets and retry policy are validated.
 - [ ] Load-test 100,000 listings and recovery from process interruption.
 - [ ] Run acceptance tests on real approved fixtures and tune only against labelled outcomes.
