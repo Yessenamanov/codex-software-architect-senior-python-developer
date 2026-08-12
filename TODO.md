@@ -19,7 +19,7 @@
 - [x] Add rotating log redaction and operational health checks in the desktop UI.
 - [x] Add verified SQLite backups with bounded retention.
 - [x] Add user-confirmed restore workflow with integrity/schema verification and a safety backup.
-- [ ] Add CI: Ruff, mypy, pytest, migration check, and packaging smoke test.
+- [x] Add Windows CI: UTF-8 validation, compilation, Ruff, mypy, pytest/migrations, UI smoke, and wheel build.
 
 ## OLX browser adapter
 

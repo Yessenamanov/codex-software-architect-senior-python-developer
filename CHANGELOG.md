@@ -36,6 +36,7 @@ All notable changes are documented here.
 - Manual deal-economics calculator for asking and negotiated scenarios with feasibility reporting.
 - Desktop backup management with integrity/schema validation, retention, confirmed restore, and pre-restore safety copies.
 - Operational diagnostics for database, migrations, backups, disk, and optional components, plus configured secret redaction in rotating logs.
+- Windows/Python 3.12 continuous integration with UTF-8, compilation, test, static-analysis, UI-smoke, and wheel-build gates.
 
 ### Changed
 

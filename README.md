@@ -72,6 +72,11 @@ The **«Диагностика»** tab checks SQLite integrity, foreign keys, pa
 ruff check .
 mypy src tests
 pytest
+python scripts/check_utf8.py
 ```
+
+The same checks, an offscreen construction test for the complete desktop window, and a wheel
+build run automatically on Windows/Python 3.12 in GitHub Actions. `pytest` resolves `src/`
+through project configuration, so it does not require a manually configured `PYTHONPATH`.
 
 See [the architecture decision record](docs/architecture.md) and [the delivery plan](TODO.md).

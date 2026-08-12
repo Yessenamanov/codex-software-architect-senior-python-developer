@@ -1,0 +1,50 @@
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+from PySide6.QtWidgets import QApplication, QTabWidget
+
+from ai_laptop_hunter.application.backup_service import BackupService
+from ai_laptop_hunter.application.health_service import HealthService
+from ai_laptop_hunter.application.seed_deal_import import SeedDealImporter
+from ai_laptop_hunter.config.loader import load_settings
+from ai_laptop_hunter.infrastructure.repositories.dashboard import SQLiteDashboardRepository
+from ai_laptop_hunter.infrastructure.repositories.deals import SQLiteDealRepository
+from ai_laptop_hunter.infrastructure.repositories.listings import SQLiteListingRepository
+from ai_laptop_hunter.infrastructure.repositories.sellers import SQLiteSellerRepository
+from ai_laptop_hunter.infrastructure.sqlite import initialize_database
+from ai_laptop_hunter.presentation.dashboard_window import DashboardWindow
+
+
+def test_dashboard_constructs_all_tabs_offscreen(tmp_path: Path) -> None:
+    application = QApplication.instance() or QApplication([])
+    settings = load_settings(Path("config/default.toml"))
+    database_path = tmp_path / "data" / "app.sqlite3"
+    connection = initialize_database(database_path)
+    deal_repository = SQLiteDealRepository(connection)
+    window = DashboardWindow(
+        SQLiteDashboardRepository(connection),
+        SQLiteSellerRepository(connection),
+        deal_repository,
+        SQLiteListingRepository(connection),
+        SeedDealImporter(deal_repository, Path("resources/seed_deals.json")),
+        BackupService(
+            database_path=database_path,
+            backup_directory=tmp_path / "backups",
+            retention_count=3,
+            active_connection=connection,
+        ),
+        HealthService(settings, connection),
+    )
+    try:
+        tabs = window.findChild(QTabWidget)
+        assert tabs is not None
+        assert tabs.count() == 7
+        assert tabs.tabText(0) == "Обзор"
+        application.processEvents()
+    finally:
+        window.close()
+        connection.close()
