@@ -29,6 +29,7 @@ All notable changes are documented here.
 - Initial PySide6 Seller Management screen with filters, explainability, profile opening, and manual blacklist/whitelist controls.
 - Desktop application shell with an operational overview and Seller Intelligence metrics.
 - Deals desktop screen and transactional history for actual costs, outcomes, and negotiation facts.
+- Current listings desktop screen with eligibility-aware filtering and source-link opening.
 
 ### Changed
 

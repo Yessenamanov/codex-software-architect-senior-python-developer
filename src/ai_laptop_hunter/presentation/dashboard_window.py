@@ -6,8 +6,10 @@ from PySide6.QtWidgets import QLabel, QMainWindow, QPushButton, QTabWidget, QVBo
 
 from ai_laptop_hunter.infrastructure.repositories.dashboard import SQLiteDashboardRepository
 from ai_laptop_hunter.infrastructure.repositories.deals import SQLiteDealRepository
+from ai_laptop_hunter.infrastructure.repositories.listings import SQLiteListingRepository
 from ai_laptop_hunter.infrastructure.repositories.sellers import SQLiteSellerRepository
 from ai_laptop_hunter.presentation.deals_panel import DealsPanel
+from ai_laptop_hunter.presentation.listings_panel import ListingsPanel
 from ai_laptop_hunter.presentation.seller_window import SellerPanel
 
 
@@ -19,6 +21,7 @@ class DashboardWindow(QMainWindow):
         dashboard_repository: SQLiteDashboardRepository,
         seller_repository: SQLiteSellerRepository,
         deal_repository: SQLiteDealRepository,
+        listing_repository: SQLiteListingRepository,
     ) -> None:
         super().__init__()
         self._dashboard_repository = dashboard_repository
@@ -28,7 +31,9 @@ class DashboardWindow(QMainWindow):
         self._overview = self._create_overview()
         self._sellers = SellerPanel(seller_repository)
         self._deals = DealsPanel(deal_repository)
+        self._listings = ListingsPanel(listing_repository)
         tabs.addTab(self._overview, "Обзор")
+        tabs.addTab(self._listings, "Объявления")
         tabs.addTab(self._sellers, "Продавцы")
         tabs.addTab(self._deals, "Сделки")
         tabs.currentChanged.connect(self._on_tab_changed)
@@ -76,6 +81,8 @@ class DashboardWindow(QMainWindow):
         if index == 0:
             self.refresh_overview()
         elif index == 1:
+            self._listings.refresh()
+        elif index == 2:
             self._sellers.refresh()
         else:
             self._deals.refresh()

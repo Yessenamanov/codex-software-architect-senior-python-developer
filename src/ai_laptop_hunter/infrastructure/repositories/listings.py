@@ -5,10 +5,25 @@ from __future__ import annotations
 import hashlib
 import json
 import sqlite3
+from dataclasses import dataclass
 from datetime import datetime, timezone
 
 from ai_laptop_hunter.domain.errors import PersistenceError
 from ai_laptop_hunter.domain.observations import ListingObservation, ObservationResult
+
+
+@dataclass(frozen=True, slots=True)
+class ListingListItem:
+    listing_id: str
+    source_url: str
+    title: str
+    current_price_minor: int | None
+    currency_code: str | None
+    location_text: str | None
+    rating: int | None
+    eligibility_status: str
+    eligibility_reason: str | None
+    last_seen_at: str
 
 
 class SQLiteListingRepository:
@@ -40,6 +55,31 @@ class SQLiteListingRepository:
             created_snapshot=created_snapshot,
             price_changed=price_changed,
         )
+
+    def list_current(self, filter_name: str = "eligible") -> list[ListingListItem]:
+        """Return current listing projections; eligibility prevents filtered entries posing as deals."""
+        where = {
+            "all": "",
+            "eligible": "WHERE eligibility_status = 'eligible'",
+            "filtered": "WHERE eligibility_status IN ('filtered_blacklist', 'filtered_commercial')",
+        }.get(filter_name)
+        if where is None:
+            raise ValueError(f"Unknown listing filter: {filter_name}")
+        rows = self._connection.execute(
+            f"""
+            SELECT listing_id, source_url, title, current_price_minor, currency_code, location_text,
+                   rating, eligibility_status, eligibility_reason, last_seen_at
+            FROM advertisements {where} ORDER BY last_seen_at DESC, listing_id DESC
+            """
+        ).fetchall()
+        return [
+            ListingListItem(
+                listing_id=str(row[0]), source_url=str(row[1]), title=str(row[2]), current_price_minor=row[3],
+                currency_code=row[4], location_text=row[5], rating=row[6], eligibility_status=str(row[7]),
+                eligibility_reason=row[8], last_seen_at=str(row[9]),
+            )
+            for row in rows
+        ]
 
     def _listing_exists(self, listing_id: str) -> bool:
         row = self._connection.execute(

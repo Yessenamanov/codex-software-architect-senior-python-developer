@@ -30,6 +30,21 @@ def test_repository_deduplicates_snapshots_and_records_price_history(tmp_path: P
     assert price_history == [(600_000, 540_000)]
 
 
+def test_current_listing_projection_can_separate_filtered_records(tmp_path: Path) -> None:
+    connection = initialize_database(tmp_path / "application.sqlite3")
+    repository = SQLiteListingRepository(connection)
+    repository.record_observation(_observation(price_minor=600_000))
+    connection.execute(
+        "UPDATE advertisements SET eligibility_status = 'filtered_blacklist', eligibility_reason = 'manual blacklist'"
+    )
+    connection.commit()
+
+    assert repository.list_current("eligible") == []
+    filtered = repository.list_current("filtered")
+    assert filtered[0].eligibility_reason == "manual blacklist"
+    connection.close()
+
+
 def _observation(price_minor: int) -> ListingObservation:
     return ListingObservation(
         listing_id="example-id",

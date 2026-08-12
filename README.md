@@ -46,7 +46,7 @@ $env:PYTHONPATH = "$PWD\src"
 .\.venv\Scripts\python.exe -m ai_laptop_hunter.presentation.main
 ```
 
-The desktop application starts at **«Обзор»**, then provides **«Продавцы»** and **«Сделки»**. The Deals tab records actual asking/purchase/sale prices, combined known costs, negotiation facts, status, and notes. It does not invent missing values or turn one record into a market norm.
+The desktop application starts at **«Обзор»**, then provides **«Объявления»**, **«Продавцы»** and **«Сделки»**. Listings deliberately separates records eligible for analysis from filtered technical evidence. The Deals tab records actual asking/purchase/sale prices, combined known costs, negotiation facts, status, and notes. It does not invent missing values or turn one record into a market norm.
 
 ## Configuration and secrets
 
