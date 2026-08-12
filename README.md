@@ -1,6 +1,6 @@
 # AI Laptop Hunter
 
-Current development version: **0.1.0**. The package, desktop window, diagnostics, executable, and future installer read this version from one source file.
+Current development version: **0.1.0**. The package, desktop window, diagnostics, executable, and installer read this version from one source file.
 
 Local Windows application that monitors OLX laptop listings and highlights listings that may be undervalued. The program supports human decisions; it never purchases or contacts sellers automatically.
 
@@ -101,7 +101,7 @@ Install the packaging extra and create a verified `onedir` archive:
 .\scripts\build_windows.ps1
 ```
 
-The script validates the executable, embedded configuration, seed data, knowledge base, and SQLite migrations. It then runs the packaged application with isolated `%LOCALAPPDATA%`, verifies legacy import and database integrity, and confirms that the source database was not modified before creating `artifacts\ai-laptop-hunter-windows-x64.zip` plus its SHA-256 file. This is an unsigned development artifact, not a production installer. GitHub Actions builds the same artifact on Windows and retains it for 14 days. Code signing and installer creation remain release gates.
+The script validates the executable, embedded configuration, seed data, knowledge base, and SQLite migrations. It then runs the packaged application with isolated `%LOCALAPPDATA%`, verifies legacy import and database integrity, and confirms that the source database was not modified before creating `artifacts\ai-laptop-hunter-windows-x64.zip` plus its SHA-256 file. This remains an unsigned development artifact. GitHub Actions builds the same artifact on Windows and retains it for 14 days; trusted code signing remains a release gate.
 
 For personal non-commercial distribution, install Inno Setup 6 and build the per-user installer after the Windows distribution:
 
@@ -110,3 +110,5 @@ For personal non-commercial distribution, install Inno Setup 6 and build the per
 ```
 
 The installer writes program binaries under `%LOCALAPPDATA%\Programs\AI Laptop Hunter` without requesting administrator privileges. Upgrade replaces only installed binaries. Uninstall removes only that program directory and shortcuts; `%LOCALAPPDATA%\AI Laptop Hunter` data, backups, logs, and local configuration are deliberately retained. The development installer remains unsigned until a trusted code-signing certificate is configured.
+
+The build creates `artifacts\ai-laptop-hunter-setup-0.1.0-windows-x64.exe` and a matching SHA-256 file. It also runs an isolated lifecycle check covering installation, packaged startup, database migration, uninstall, and user-data retention.

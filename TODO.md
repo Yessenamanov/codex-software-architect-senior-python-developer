@@ -79,7 +79,7 @@
 ## Hardening
 
 - [x] Add a non-admin, per-user Inno Setup installer contract that preserves all application data.
-- [ ] Compile and smoke-test the installer after Inno Setup is installed locally.
+- [x] Compile and smoke-test installation, packaged startup, legacy-data migration, uninstall, and data retention.
 - [ ] Sign executable and installer after choosing a release channel and obtaining a trusted certificate.
 - [ ] Add Telegram delivery after secrets and retry policy are validated.
 - [ ] Load-test 100,000 listings and recovery from process interruption.

@@ -15,6 +15,8 @@ if (-not (Test-Path -LiteralPath (Join-Path $distribution "AI Laptop Hunter.exe"
 
 if (-not $InnoCompiler) {
     $candidates = @(
+        (Join-Path $env:LOCALAPPDATA "Programs\Inno Setup 7\ISCC.exe"),
+        (Join-Path $env:LOCALAPPDATA "Programs\Inno Setup 6\ISCC.exe"),
         "C:\Program Files\Inno Setup 7\ISCC.exe",
         "C:\Program Files (x86)\Inno Setup 7\ISCC.exe",
         "C:\Program Files (x86)\Inno Setup 6\ISCC.exe",
@@ -39,6 +41,19 @@ try {
     $installer = Join-Path $artifacts "ai-laptop-hunter-setup-$version-windows-x64.exe"
     & $PythonExecutable scripts\check_installer.py $installer $version
     if ($LASTEXITCODE -ne 0) { throw "Installer validation failed" }
+
+    # The Codex filesystem sandbox cannot resolve the real LocalAppData shell
+    # folder. Compile the same installer contract with a workspace-local
+    # default directory solely for lifecycle testing; the release keeps the
+    # per-user LocalAppData default above.
+    $smokeCompilerOutput = Join-Path $projectRoot "build\installer-smoke-compiler"
+    $smokeDefaultDirectory = Join-Path $smokeCompilerOutput "default-install"
+    New-Item -ItemType Directory -Path $smokeCompilerOutput -Force | Out-Null
+    & $InnoCompiler "/DAppVersion=$version" "/DSourceDir=$distribution" "/DDefaultInstallDir=$smokeDefaultDirectory" "/DSmokeTestMode" "/O$smokeCompilerOutput" $installerScript
+    if ($LASTEXITCODE -ne 0) { throw "Inno Setup smoke compilation failed" }
+    $smokeInstaller = Join-Path $smokeCompilerOutput "ai-laptop-hunter-setup-$version-windows-x64.exe"
+    & $PythonExecutable scripts\smoke_windows_installer.py $smokeInstaller (Join-Path $projectRoot "build")
+    if ($LASTEXITCODE -ne 0) { throw "Installer lifecycle smoke test failed" }
     $hash = (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash.ToLowerInvariant()
     $hashFile = "$installer.sha256"
     [System.IO.File]::WriteAllText($hashFile, "$hash  $(Split-Path $installer -Leaf)`n")

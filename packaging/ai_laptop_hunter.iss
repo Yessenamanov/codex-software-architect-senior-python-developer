@@ -18,14 +18,24 @@ AppVerName={#AppName} {#AppVersion}
 VersionInfoVersion={#AppVersion}
 VersionInfoProductName={#AppName}
 VersionInfoDescription={#AppName} installer
+#ifdef DefaultInstallDir
+DefaultDirName={#DefaultInstallDir}
+#else
 DefaultDirName={localappdata}\Programs\{#AppName}
+#endif
 DefaultGroupName={#AppName}
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 OutputBaseFilename=ai-laptop-hunter-setup-{#AppVersion}-windows-x64
+#ifdef SmokeTestMode
+Compression=none
+SolidCompression=no
+CreateUninstallRegKey=no
+#else
 Compression=lzma2/ultra64
 SolidCompression=yes
+#endif
 WizardStyle=modern
 SetupLogging=yes
 CloseApplications=yes
@@ -51,9 +61,11 @@ Type: files; Name: "{app}\{#AppExeName}"
 [Files]
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
+#ifndef SmokeTestMode
 [Icons]
 Name: "{group}\{#AppName}"; Filename: "{app}\{#AppExeName}"; WorkingDir: "{app}"
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExeName}"; WorkingDir: "{app}"; Tasks: desktopicon
+#endif
 
 [Run]
 Filename: "{app}\{#AppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(AppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
