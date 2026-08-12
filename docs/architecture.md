@@ -41,6 +41,8 @@ Installed binaries and immutable defaults/seed resources are versioned together.
 
 The desktop development artifact uses PyInstaller's default `onedir` model with a dedicated `_internal` contents directory. This avoids one-file temporary extraction and makes DLL/data inspection and incident diagnosis straightforward. Optional OLX, OCR, and Telegram dependencies are excluded from the base artifact until their corresponding product gates are enabled. CI validates required files, starts the packaged executable against isolated data, verifies non-destructive legacy import and SQLite integrity, then publishes a ZIP and SHA-256 digest. Signing and installer packaging are separate release gates.
 
+Release identity has one source in `ai_laptop_hunter.__about__`. Python packaging, the Qt application, diagnostics, frozen executable, and future installer must consume that value rather than maintaining independent version strings.
+
 Long presentation operations use a bounded Qt thread pool with explicit progress, success, failure, cancellation, and completion signals. Cancellation is cooperative and checked at safe stage boundaries. Worker operations own their SQLite connections; connections created on the UI thread are never reused across threads. The desktop exit path cancels queued work and waits for active work before database shutdown.
 
 ## Database design

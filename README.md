@@ -1,5 +1,7 @@
 # AI Laptop Hunter
 
+Current development version: **0.1.0**. The package, desktop window, diagnostics, executable, and future installer read this version from one source file.
+
 Local Windows application that monitors OLX laptop listings and highlights listings that may be undervalued. The program supports human decisions; it never purchases or contacts sellers automatically.
 
 ## Status

@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "ai-laptop-hunter"
-version = "0.1.0"
+dynamic = ["version"]
 description = "Local Windows application for identifying potentially undervalued laptop listings."
 readme = "README.md"
 requires-python = ">=3.12,<3.14"
@@ -34,6 +34,9 @@ packages = ["src/ai_laptop_hunter"]
 "config/default.toml" = "ai_laptop_hunter/_bundled/default.toml"
 "resources/seed_deals.json" = "ai_laptop_hunter/_bundled/seed_deals.json"
 "resources/knowledge_base.json" = "ai_laptop_hunter/_bundled/knowledge_base.json"
+
+[tool.hatch.version]
+path = "src/ai_laptop_hunter/__about__.py"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

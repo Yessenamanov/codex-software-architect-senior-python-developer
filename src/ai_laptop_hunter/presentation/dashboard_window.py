@@ -6,6 +6,7 @@ from PySide6.QtCore import Signal
 from PySide6.QtGui import QCloseEvent
 from PySide6.QtWidgets import QLabel, QMainWindow, QPushButton, QTabWidget, QVBoxLayout, QWidget
 
+from ai_laptop_hunter.__about__ import __version__
 from ai_laptop_hunter.application.seed_deal_import import SeedDealImporter
 from ai_laptop_hunter.application.backup_service import BackupService
 from ai_laptop_hunter.application.health_service import HealthService
@@ -40,7 +41,7 @@ class DashboardWindow(QMainWindow):
         self._dashboard_repository = dashboard_repository
         self._close_to_tray = False
         self._exit_requested = False
-        self.setWindowTitle("AI Laptop Hunter")
+        self.setWindowTitle(f"AI Laptop Hunter {__version__}")
         self.resize(1180, 720)
         tabs = QTabWidget(self)
         self._overview = self._create_overview()

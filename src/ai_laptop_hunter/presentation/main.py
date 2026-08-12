@@ -9,6 +9,7 @@ import sys
 from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QApplication, QMessageBox
 
+from ai_laptop_hunter.__about__ import __version__
 from ai_laptop_hunter.application.backup_service import BackupService
 from ai_laptop_hunter.application.health_service import HealthService
 from ai_laptop_hunter.application.legacy_data_import import import_legacy_database
@@ -39,6 +40,7 @@ def main() -> int:
     configure_logging(settings.logging, settings.redacted_log_fields)
     application = QApplication(sys.argv)
     application.setApplicationName(settings.name)
+    application.setApplicationVersion(__version__)
     guard = SingleInstanceGuard(settings.storage.database_path.with_suffix(".lock"))
     if settings.desktop.single_instance_enabled and not guard.try_acquire():
         QMessageBox.warning(

@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
 
+from ai_laptop_hunter.__about__ import __version__
 from ai_laptop_hunter.config.models import ApplicationSettings
 from ai_laptop_hunter.domain.errors import PersistenceError
 from ai_laptop_hunter.infrastructure.backups import list_backups, verify_backup
@@ -60,6 +61,7 @@ class HealthService:
     ) -> HealthReport:
         connection = open_connection(self._database_path)
         steps: tuple[tuple[str, Callable[[], HealthCheck]], ...] = (
+            ("Проверка версии приложения", self._application_version),
             ("Проверка целостности SQLite", lambda: self._database_integrity(connection)),
             ("Проверка внешних ключей", lambda: self._foreign_keys(connection)),
             ("Проверка миграций", lambda: self._migration_state(connection)),
@@ -84,6 +86,15 @@ class HealthService:
         finally:
             connection.close()
         return HealthReport(tuple(checks))
+
+    @staticmethod
+    def _application_version() -> HealthCheck:
+        return HealthCheck(
+            "application_version",
+            "Версия приложения",
+            HealthStatus.INFO,
+            __version__,
+        )
 
     def _olx_state(self) -> HealthCheck:
         return HealthCheck(

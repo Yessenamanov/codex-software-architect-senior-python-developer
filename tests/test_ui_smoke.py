@@ -44,6 +44,7 @@ def test_dashboard_constructs_all_tabs_offscreen(tmp_path: Path) -> None:
         assert tabs is not None
         assert tabs.count() == 7
         assert tabs.tabText(0) == "Обзор"
+        assert window.windowTitle() == "AI Laptop Hunter 0.1.0"
         hidden_events: list[bool] = []
         window.hidden_to_tray.connect(lambda: hidden_events.append(True))
         window.show()
