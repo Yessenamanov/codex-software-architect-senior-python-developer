@@ -14,7 +14,6 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QLineEdit,
-    QMainWindow,
     QMessageBox,
     QPushButton,
     QTableWidget,
@@ -26,21 +25,18 @@ from PySide6.QtWidgets import (
 from ai_laptop_hunter.infrastructure.repositories.sellers import SellerListItem, SQLiteSellerRepository
 
 
-class SellerWindow(QMainWindow):
+class SellerPanel(QWidget):
     """Manage seller classification while preserving all collected history."""
 
     def __init__(self, repository: SQLiteSellerRepository) -> None:
         super().__init__()
         self._repository = repository
         self._items: list[SellerListItem] = []
-        self.setWindowTitle("AI Laptop Hunter — Продавцы")
-        self.resize(1180, 720)
         self._build_ui()
         self.refresh()
 
     def _build_ui(self) -> None:
-        root = QWidget(self)
-        layout = QVBoxLayout(root)
+        layout = QVBoxLayout(self)
         controls = QHBoxLayout()
         controls.addWidget(QLabel("Показать:"))
         self._filter = QComboBox()
@@ -90,7 +86,6 @@ class SellerWindow(QMainWindow):
             actions.addWidget(button)
         actions.addStretch()
         layout.addLayout(actions)
-        self.setCentralWidget(root)
 
     def refresh(self) -> None:
         filter_name = str(self._filter.currentData())

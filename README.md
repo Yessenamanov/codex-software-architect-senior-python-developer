@@ -46,7 +46,7 @@ $env:PYTHONPATH = "$PWD\src"
 .\.venv\Scripts\python.exe -m ai_laptop_hunter.presentation.main
 ```
 
-The initial desktop screen is **«Продавцы»**. It shows persisted sellers and supports filtering, blacklist/whitelist, reasons, and profile opening. Its table will stay empty until seller identities are provided by an approved source or entered through a future seller-import workflow.
+The desktop application starts at **«Обзор»**, which shows local operational counts, then provides the **«Продавцы»** tab. It supports filtering, blacklist/whitelist, reasons, and profile opening. The seller table stays empty until seller identities are provided by an approved source or entered through a future seller-import workflow.
 
 ## Configuration and secrets
 

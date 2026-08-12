@@ -1,0 +1,72 @@
+"""Main window that provides a safe operational overview and navigation."""
+
+from __future__ import annotations
+
+from PySide6.QtWidgets import QLabel, QMainWindow, QPushButton, QTabWidget, QVBoxLayout, QWidget
+
+from ai_laptop_hunter.infrastructure.repositories.dashboard import SQLiteDashboardRepository
+from ai_laptop_hunter.infrastructure.repositories.sellers import SQLiteSellerRepository
+from ai_laptop_hunter.presentation.seller_window import SellerPanel
+
+
+class DashboardWindow(QMainWindow):
+    """The local MVP shell; collection remains intentionally manual and disabled by default."""
+
+    def __init__(
+        self, dashboard_repository: SQLiteDashboardRepository, seller_repository: SQLiteSellerRepository
+    ) -> None:
+        super().__init__()
+        self._dashboard_repository = dashboard_repository
+        self.setWindowTitle("AI Laptop Hunter")
+        self.resize(1180, 720)
+        tabs = QTabWidget(self)
+        self._overview = self._create_overview()
+        self._sellers = SellerPanel(seller_repository)
+        tabs.addTab(self._overview, "Обзор")
+        tabs.addTab(self._sellers, "Продавцы")
+        tabs.currentChanged.connect(self._on_tab_changed)
+        self.setCentralWidget(tabs)
+        self.refresh_overview()
+
+    def _create_overview(self) -> QWidget:
+        page = QWidget(self)
+        layout = QVBoxLayout(page)
+        title = QLabel("AI Laptop Hunter")
+        title.setStyleSheet("font-size: 24px; font-weight: 600;")
+        layout.addWidget(title)
+        self._summary = QLabel()
+        self._summary.setStyleSheet("font-size: 15px; line-height: 1.5;")
+        layout.addWidget(self._summary)
+        note = QLabel(
+            "Автоматический сбор OLX по-прежнему отключён до подтверждения разрешённого способа и лимитов. "
+            "Интерфейс не покупает товары и не связывается с продавцами."
+        )
+        note.setWordWrap(True)
+        layout.addWidget(note)
+        refresh = QPushButton("Обновить показатели")
+        refresh.clicked.connect(self.refresh_overview)
+        layout.addWidget(refresh)
+        layout.addStretch()
+        return page
+
+    def refresh_overview(self) -> None:
+        stats = self._dashboard_repository.statistics()
+        self._summary.setText(
+            "\n".join(
+                (
+                    f"Объявлений в базе: {stats.listings_total}",
+                    f"Допущено к анализу: {stats.listings_eligible}",
+                    f"Отфильтровано Seller Intelligence: {stats.listings_filtered}",
+                    f"Продавцов: {stats.sellers_total}",
+                    f"Blacklist / Whitelist: {stats.sellers_blacklisted} / {stats.sellers_whitelisted}",
+                    f"Вероятно коммерческих: {stats.sellers_likely_commercial}",
+                    f"Ожидающих уведомлений: {stats.pending_notifications}",
+                )
+            )
+        )
+
+    def _on_tab_changed(self, index: int) -> None:
+        if index == 0:
+            self.refresh_overview()
+        else:
+            self._sellers.refresh()
