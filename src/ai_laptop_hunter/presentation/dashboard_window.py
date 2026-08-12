@@ -6,6 +6,7 @@ from PySide6.QtWidgets import QLabel, QMainWindow, QPushButton, QTabWidget, QVBo
 
 from ai_laptop_hunter.application.seed_deal_import import SeedDealImporter
 from ai_laptop_hunter.application.backup_service import BackupService
+from ai_laptop_hunter.application.health_service import HealthService
 from ai_laptop_hunter.infrastructure.repositories.dashboard import SQLiteDashboardRepository
 from ai_laptop_hunter.infrastructure.repositories.deals import SQLiteDealRepository
 from ai_laptop_hunter.infrastructure.repositories.listings import SQLiteListingRepository
@@ -13,6 +14,7 @@ from ai_laptop_hunter.infrastructure.repositories.sellers import SQLiteSellerRep
 from ai_laptop_hunter.presentation.deals_panel import DealsPanel
 from ai_laptop_hunter.presentation.deal_calculator_panel import DealCalculatorPanel
 from ai_laptop_hunter.presentation.backup_panel import BackupPanel
+from ai_laptop_hunter.presentation.health_panel import HealthPanel
 from ai_laptop_hunter.presentation.listings_panel import ListingsPanel
 from ai_laptop_hunter.presentation.seller_window import SellerPanel
 
@@ -28,6 +30,7 @@ class DashboardWindow(QMainWindow):
         listing_repository: SQLiteListingRepository,
         seed_deal_importer: SeedDealImporter,
         backup_service: BackupService,
+        health_service: HealthService,
     ) -> None:
         super().__init__()
         self._dashboard_repository = dashboard_repository
@@ -40,12 +43,14 @@ class DashboardWindow(QMainWindow):
         self._calculator = DealCalculatorPanel()
         self._listings = ListingsPanel(listing_repository)
         self._backups = BackupPanel(backup_service)
+        self._health = HealthPanel(health_service)
         tabs.addTab(self._overview, "Обзор")
         tabs.addTab(self._listings, "Объявления")
         tabs.addTab(self._calculator, "Оценка сделки")
         tabs.addTab(self._sellers, "Продавцы")
         tabs.addTab(self._deals, "Сделки")
         tabs.addTab(self._backups, "Резервные копии")
+        tabs.addTab(self._health, "Диагностика")
         tabs.currentChanged.connect(self._on_tab_changed)
         self.setCentralWidget(tabs)
         self.refresh_overview()
@@ -100,6 +105,8 @@ class DashboardWindow(QMainWindow):
             self._deals.refresh()
         elif index == 5:
             self._backups.refresh()
+        elif index == 6:
+            self._health.refresh()
 
 
 def _money(value: int) -> str:

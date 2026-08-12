@@ -16,7 +16,7 @@
 
 - [x] Add baseline SQLite migration and transactional schema initialization.
 - [ ] Add repository transaction boundary for listing ingestion.
-- [ ] Add structured log redaction and operational health checks.
+- [x] Add rotating log redaction and operational health checks in the desktop UI.
 - [x] Add verified SQLite backups with bounded retention.
 - [x] Add user-confirmed restore workflow with integrity/schema verification and a safety backup.
 - [ ] Add CI: Ruff, mypy, pytest, migration check, and packaging smoke test.

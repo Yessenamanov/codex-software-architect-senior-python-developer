@@ -35,6 +35,7 @@ All notable changes are documented here.
 - Auditable deal lifecycle updates and append-only repair, upgrade, risk-reserve, and other costs.
 - Manual deal-economics calculator for asking and negotiated scenarios with feasibility reporting.
 - Desktop backup management with integrity/schema validation, retention, confirmed restore, and pre-restore safety copies.
+- Operational diagnostics for database, migrations, backups, disk, and optional components, plus configured secret redaction in rotating logs.
 
 ### Changed
 

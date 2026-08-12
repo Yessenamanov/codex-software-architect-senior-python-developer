@@ -58,6 +58,8 @@ The **«Оценка сделки»** tab is a manual scenario calculator. It ke
 
 The **«Резервные копии»** tab creates transactionally consistent SQLite backups, checks their integrity and schema compatibility, and enforces configured retention. Restore requires explicit confirmation and first creates a protected safety backup of the current database. If restore fails, the service attempts to put that safety copy back automatically.
 
+The **«Диагностика»** tab checks SQLite integrity, foreign keys, packaged migrations, a rolled-back write probe, the latest backup, available disk space, and optional runtime components. It never starts OLX collection or downloads OCR models. Application logs rotate under `logs/`, and configured secret fields such as tokens, chat IDs, and passwords are redacted before they reach disk.
+
 ## Configuration and secrets
 
 `config/default.toml` contains versioned, non-secret defaults. Local overrides belong in ignored `config/local.toml`; it must be explicitly merged by a future configuration use case. Telegram credentials must be stored through the OS credential vault, not in TOML, SQLite, or logs.

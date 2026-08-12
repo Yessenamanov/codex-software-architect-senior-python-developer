@@ -31,6 +31,8 @@ Each stage records a durable outcome. Failed individual advertisements remain re
 
 SQLite backups use the online backup API and are accepted for restore only after integrity and migration-version checks. Restore is explicitly confirmed in the UI, first snapshots the current database, then restores through the already-open SQLite connection and reapplies any missing packaged migrations. A failed restore attempts automatic rollback from the protected safety copy.
 
+Operational diagnostics are read-only except for a SQLite write probe enclosed in a savepoint and rolled back before completion. Dependency checks inspect local module availability without importing heavy OCR engines, accessing OLX, or downloading anything. Rotating logs apply configured key-based secret redaction before formatting and writing each record.
+
 ## Database design
 
 `advertisements` is the mutable current projection keyed by the verified OLX listing ID. Immutable evidence/history is append-only: `listing_snapshots`, `price_history`, `analysis_runs`, and `notifications`. This resolves a contradiction in the SRS: a single current advertisement record is retained while price/text/photo changes must be auditable and ratings recalculated.
