@@ -64,7 +64,7 @@ On Windows, only one process may own the configured local database at a time. Wh
 
 ## Configuration and secrets
 
-`config/default.toml` contains versioned, non-secret defaults. Local overrides belong in ignored `config/local.toml`; it must be explicitly merged by a future configuration use case. Telegram credentials must be stored through the OS credential vault, not in TOML, SQLite, or logs.
+`config/default.toml` contains versioned, non-secret defaults. Copy `config/local.example.toml` to the ignored `config/local.toml` to override only the settings needed on this computer. Partial overrides are merged with defaults and unknown keys are rejected, preventing misspelled settings from being silently ignored. Telegram credentials must be stored through the OS credential vault, not in TOML, SQLite, or logs.
 
 `resources/knowledge_base.json` is a versioned, read-only developer-curated catalogue. It is intentionally empty until each initial record is checked against an authoritative specification source.
 

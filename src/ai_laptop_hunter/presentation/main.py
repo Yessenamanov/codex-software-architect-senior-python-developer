@@ -25,7 +25,10 @@ from ai_laptop_hunter.presentation.desktop_lifecycle import DesktopLifecycle
 
 def main() -> int:
     root = Path(__file__).resolve().parents[3]
-    settings = load_settings(root / "config" / "default.toml")
+    settings = load_settings(
+        root / "config" / "default.toml",
+        root / "config" / "local.toml",
+    )
     configure_logging(settings.logging, settings.redacted_log_fields)
     application = QApplication(sys.argv)
     application.setApplicationName(settings.name)

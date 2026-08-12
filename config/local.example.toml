@@ -1,0 +1,5 @@
+# Copy this file to local.toml to override selected non-secret defaults on this computer.
+# local.toml is ignored by Git. Keep API tokens and passwords in the OS credential vault.
+
+[desktop]
+show_minimize_notification = false

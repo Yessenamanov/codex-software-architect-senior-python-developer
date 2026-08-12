@@ -26,3 +26,25 @@ def test_close_to_tray_requires_enabled_tray(tmp_path: Path) -> None:
 
     with pytest.raises(ConfigurationError, match="close_to_tray requires"):
         load_settings(config_path)
+
+
+def test_local_configuration_overrides_only_selected_known_values(tmp_path: Path) -> None:
+    override = tmp_path / "local.toml"
+    override.write_text(
+        "[desktop]\nshow_minimize_notification = false\n",
+        encoding="utf-8",
+    )
+
+    settings = load_settings(Path("config/default.toml"), override)
+
+    assert settings.desktop.show_minimize_notification is False
+    assert settings.desktop.tray_enabled is True
+    assert settings.search.minimum_notification_score == 90
+
+
+def test_local_configuration_rejects_unknown_keys(tmp_path: Path) -> None:
+    override = tmp_path / "local.toml"
+    override.write_text("[desktop]\nunknown_option = true\n", encoding="utf-8")
+
+    with pytest.raises(ConfigurationError, match="Unknown configuration key: desktop.unknown_option"):
+        load_settings(Path("config/default.toml"), override)

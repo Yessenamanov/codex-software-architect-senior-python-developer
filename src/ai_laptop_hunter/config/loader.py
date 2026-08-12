@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import tomllib
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from ai_laptop_hunter.config.models import (
     ApplicationSettings,
@@ -18,13 +18,14 @@ from ai_laptop_hunter.config.models import (
 from ai_laptop_hunter.domain.errors import ConfigurationError
 
 
-def load_settings(config_path: Path) -> ApplicationSettings:
-    """Load and validate one application configuration file."""
-    try:
-        with config_path.open("rb") as config_file:
-            payload = tomllib.load(config_file)
-    except (OSError, tomllib.TOMLDecodeError) as error:
-        raise ConfigurationError(f"Cannot read configuration: {config_path}") from error
+def load_settings(
+    config_path: Path,
+    override_path: Path | None = None,
+) -> ApplicationSettings:
+    """Load defaults, apply a known-key local override, and validate the result."""
+    payload = _read_toml(config_path)
+    if override_path is not None and override_path.exists():
+        payload = _merge_known(payload, _read_toml(override_path))
 
     root = config_path.parent.parent
     try:
@@ -104,6 +105,36 @@ def load_settings(config_path: Path) -> ApplicationSettings:
     if settings.desktop.close_to_tray and not settings.desktop.tray_enabled:
         raise ConfigurationError("desktop.close_to_tray requires desktop.tray_enabled")
     return settings
+
+
+def _read_toml(config_path: Path) -> dict[str, Any]:
+    try:
+        with config_path.open("rb") as config_file:
+            return cast(dict[str, Any], tomllib.load(config_file))
+    except (OSError, tomllib.TOMLDecodeError) as error:
+        raise ConfigurationError(f"Cannot read configuration: {config_path}") from error
+
+
+def _merge_known(
+    base: dict[str, Any],
+    override: dict[str, Any],
+    prefix: str = "",
+) -> dict[str, Any]:
+    merged = dict(base)
+    for key, value in override.items():
+        qualified = f"{prefix}.{key}" if prefix else key
+        if key not in base:
+            raise ConfigurationError(f"Unknown configuration key: {qualified}")
+        base_value = base[key]
+        if isinstance(base_value, dict):
+            if not isinstance(value, dict):
+                raise ConfigurationError(f"Configuration section must be a table: {qualified}")
+            merged[key] = _merge_known(base_value, value, qualified)
+        else:
+            if isinstance(value, dict):
+                raise ConfigurationError(f"Configuration value must not be a table: {qualified}")
+            merged[key] = value
+    return merged
 
 
 def _text(section: dict[str, Any], key: str) -> str:
