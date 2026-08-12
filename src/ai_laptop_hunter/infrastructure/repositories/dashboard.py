@@ -16,6 +16,9 @@ class DashboardStatistics:
     sellers_whitelisted: int
     sellers_likely_commercial: int
     pending_notifications: int
+    deals_total: int
+    deals_closed_sold: int
+    realized_profit_minor: int
 
 
 class SQLiteDashboardRepository:
@@ -41,6 +44,23 @@ class SQLiteDashboardRepository:
                 self._connection, "SELECT COUNT(*) FROM sellers WHERE seller_type IN ('likely_commercial', 'commercial')"
             ),
             pending_notifications=_count(self._connection, "SELECT COUNT(*) FROM notifications WHERE status = 'pending'"),
+            deals_total=_count(self._connection, "SELECT COUNT(*) FROM deals"),
+            deals_closed_sold=_count(
+                self._connection, "SELECT COUNT(*) FROM deals WHERE status = 'closed_sold'"
+            ),
+            realized_profit_minor=_count(
+                self._connection,
+                """
+                SELECT COALESCE(SUM(
+                    d.sale_price_minor - d.purchase_price_minor -
+                    COALESCE((SELECT SUM(c.amount_minor) FROM deal_costs c WHERE c.deal_id = d.id), 0)
+                ), 0)
+                FROM deals d
+                WHERE d.status = 'closed_sold'
+                  AND d.sale_price_minor IS NOT NULL
+                  AND d.purchase_price_minor IS NOT NULL
+                """,
+            ),
         )
 
 

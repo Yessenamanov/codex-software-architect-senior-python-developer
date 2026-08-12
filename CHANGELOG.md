@@ -31,6 +31,7 @@ All notable changes are documented here.
 - Deals desktop screen and transactional history for actual costs, outcomes, and negotiation facts.
 - Current listings desktop screen with eligibility-aware filtering and source-link opening.
 - Explicit, validated, idempotent import of the three user-provided historical seed deals.
+- Fact-based actual discount, all-in cost, realized profit, and ROI in Deals and Overview.
 
 ### Changed
 

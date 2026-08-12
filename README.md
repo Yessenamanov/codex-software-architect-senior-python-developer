@@ -50,6 +50,8 @@ The desktop application starts at **«Обзор»**, then provides **«Объя
 
 The Deals tab also has an explicit **«Импортировать 3 примера»** action. It imports the user-provided Lenovo, Acer, and Dell history from `resources/seed_deals.json`. Stable import keys make the operation safe to repeat: existing records are skipped, never duplicated. The imported records remain calibration seeds, not live market-price samples.
 
+For completed records, the UI derives actual discount, all-in cost, realized gross profit, and ROI strictly from saved facts. If purchase or sale price is unknown, dependent results remain unknown. The Overview shows only confirmed realized profit from `closed_sold` records.
+
 ## Configuration and secrets
 
 `config/default.toml` contains versioned, non-secret defaults. Local overrides belong in ignored `config/local.toml`; it must be explicitly merged by a future configuration use case. Telegram credentials must be stored through the OS credential vault, not in TOML, SQLite, or logs.

@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (
 
 from ai_laptop_hunter.infrastructure.repositories.deals import DealDraft, SQLiteDealRepository
 from ai_laptop_hunter.application.seed_deal_import import SeedDealImporter
+from ai_laptop_hunter.domain.deal_performance import calculate_actual_deal_performance
 
 
 class DealsPanel(QWidget):
@@ -33,8 +34,13 @@ class DealsPanel(QWidget):
         controls.addWidget(refresh)
         controls.addStretch()
         layout.addLayout(controls)
-        self._table = QTableWidget(0, 8)
-        self._table.setHorizontalHeaderLabels(["Модель", "Объявление", "Покупка", "Расходы", "Продажа", "Прибыль", "Статус", "Добавлено"])
+        self._table = QTableWidget(0, 11)
+        self._table.setHorizontalHeaderLabels(
+            [
+                "Модель", "Объявление", "Покупка", "Скидка", "Расходы", "Себестоимость",
+                "Продажа", "Прибыль", "ROI", "Статус", "Добавлено",
+            ]
+        )
         self._table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self._table.horizontalHeader().setStretchLastSection(True)
         layout.addWidget(self._table)
@@ -59,8 +65,25 @@ class DealsPanel(QWidget):
         items = self._repository.list_deals()
         self._table.setRowCount(len(items))
         for row, item in enumerate(items):
-            profit = None if item.sale_price_minor is None or item.purchase_price_minor is None else item.sale_price_minor - item.purchase_price_minor - item.additional_cost_minor
-            values = (item.model, _money(item.asking_price_minor), _money(item.purchase_price_minor), _money(item.additional_cost_minor), _money(item.sale_price_minor), _money(profit), _status(item.status), item.created_at)
+            performance = calculate_actual_deal_performance(
+                asking_price_minor=item.asking_price_minor,
+                purchase_price_minor=item.purchase_price_minor,
+                sale_price_minor=item.sale_price_minor,
+                additional_cost_minor=item.additional_cost_minor,
+            )
+            values = (
+                item.model,
+                _money(item.asking_price_minor),
+                _money(item.purchase_price_minor),
+                _percent(performance.discount_percent),
+                _money(item.additional_cost_minor),
+                _money(performance.all_in_cost_minor),
+                _money(item.sale_price_minor),
+                _money(performance.realized_profit_minor),
+                _percent(performance.realized_roi_percent),
+                _status(item.status),
+                item.created_at,
+            )
             for column, value in enumerate(values):
                 self._table.setItem(row, column, QTableWidgetItem(value))
 
@@ -121,6 +144,10 @@ def _optional_money(value: str) -> int | None:
 
 def _money(value: int | None) -> str:
     return "—" if value is None else f"{value:,} ₸".replace(",", " ")
+
+
+def _percent(value: float | None) -> str:
+    return "—" if value is None else f"{value:.1f}%"
 
 
 def _status(value: str) -> str:

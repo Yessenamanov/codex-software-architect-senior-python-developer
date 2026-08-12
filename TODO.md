@@ -46,6 +46,7 @@
 - [x] Add historical seed deals, all-in-cost economics, and negotiation-history schema.
 - [x] Import user seed deals into the local database through a validated, idempotent, explicit workflow.
 - [x] Add manual desktop entry and local history view for deals, costs, and negotiation facts.
+- [x] Show fact-based discount, all-in cost, realized profit, and ROI without filling unknown values.
 - [ ] Calibrate Negotiation Potential only after accumulating a representative history of real negotiations.
 - [x] Combine listing text, local OCR evidence, and curated knowledge in one analysis service.
 - [x] Implement durable notification idempotency and delivery-state tracking.

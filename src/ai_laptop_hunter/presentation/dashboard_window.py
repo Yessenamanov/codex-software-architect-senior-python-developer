@@ -75,6 +75,8 @@ class DashboardWindow(QMainWindow):
                     f"Blacklist / Whitelist: {stats.sellers_blacklisted} / {stats.sellers_whitelisted}",
                     f"Вероятно коммерческих: {stats.sellers_likely_commercial}",
                     f"Ожидающих уведомлений: {stats.pending_notifications}",
+                    f"Сделок в истории / закрыто продажей: {stats.deals_total} / {stats.deals_closed_sold}",
+                    f"Подтверждённая валовая прибыль: {_money(stats.realized_profit_minor)}",
                 )
             )
         )
@@ -88,3 +90,7 @@ class DashboardWindow(QMainWindow):
             self._sellers.refresh()
         else:
             self._deals.refresh()
+
+
+def _money(value: int) -> str:
+    return f"{value:,} ₸".replace(",", " ")
