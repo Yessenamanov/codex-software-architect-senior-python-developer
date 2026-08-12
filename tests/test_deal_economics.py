@@ -19,6 +19,25 @@ def test_lenovo_seed_example_preserves_confirmed_profit_and_roi() -> None:
     assert result.profit_at_asking_price_minor == -17_000
     assert result.profit_after_negotiation_minor == 33_000
     assert result.roi_after_negotiation_percent == 66
+    assert result.feasible_at_non_negative_purchase_price is True
+
+
+def test_impossible_profit_target_returns_zero_safe_price_and_false_feasibility() -> None:
+    result = evaluate_deal_economics(
+        DealEconomicsInput(
+            quick_sale_value_minor=20_000,
+            asking_price_minor=None,
+            negotiated_price_minor=None,
+            repair_cost_minor=15_000,
+            upgrade_cost_minor=10_000,
+            other_cost_minor=0,
+            risk_reserve_minor=5_000,
+            minimum_desired_profit_minor=10_000,
+        )
+    )
+
+    assert result.maximum_safe_purchase_price_minor == 0
+    assert result.feasible_at_non_negative_purchase_price is False
 
 
 def test_negotiation_signals_do_not_invent_a_discount() -> None:

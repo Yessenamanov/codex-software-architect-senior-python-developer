@@ -28,6 +28,7 @@ class DealEconomicsResult:
     profit_after_negotiation_minor: int | None
     roi_at_asking_percent: float | None
     roi_after_negotiation_percent: float | None
+    feasible_at_non_negative_purchase_price: bool | None
 
 
 def evaluate_deal_economics(inputs: DealEconomicsInput) -> DealEconomicsResult:
@@ -39,10 +40,13 @@ def evaluate_deal_economics(inputs: DealEconomicsInput) -> DealEconomicsResult:
         + inputs.other_cost_minor
         + inputs.risk_reserve_minor
     )
-    maximum_safe_price = (
+    raw_maximum_safe_price = (
         None
         if inputs.quick_sale_value_minor is None
         else inputs.quick_sale_value_minor - additional_costs - inputs.minimum_desired_profit_minor
+    )
+    maximum_safe_price = (
+        None if raw_maximum_safe_price is None else max(0, raw_maximum_safe_price)
     )
     asking_profit, asking_roi = _scenario(inputs.quick_sale_value_minor, inputs.asking_price_minor, additional_costs)
     negotiated_profit, negotiated_roi = _scenario(
@@ -54,6 +58,9 @@ def evaluate_deal_economics(inputs: DealEconomicsInput) -> DealEconomicsResult:
         profit_after_negotiation_minor=negotiated_profit,
         roi_at_asking_percent=asking_roi,
         roi_after_negotiation_percent=negotiated_roi,
+        feasible_at_non_negative_purchase_price=(
+            None if raw_maximum_safe_price is None else raw_maximum_safe_price >= 0
+        ),
     )
 
 

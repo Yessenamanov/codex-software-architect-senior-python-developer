@@ -10,6 +10,7 @@ from ai_laptop_hunter.infrastructure.repositories.deals import SQLiteDealReposit
 from ai_laptop_hunter.infrastructure.repositories.listings import SQLiteListingRepository
 from ai_laptop_hunter.infrastructure.repositories.sellers import SQLiteSellerRepository
 from ai_laptop_hunter.presentation.deals_panel import DealsPanel
+from ai_laptop_hunter.presentation.deal_calculator_panel import DealCalculatorPanel
 from ai_laptop_hunter.presentation.listings_panel import ListingsPanel
 from ai_laptop_hunter.presentation.seller_window import SellerPanel
 
@@ -33,9 +34,11 @@ class DashboardWindow(QMainWindow):
         self._overview = self._create_overview()
         self._sellers = SellerPanel(seller_repository)
         self._deals = DealsPanel(deal_repository, seed_deal_importer)
+        self._calculator = DealCalculatorPanel()
         self._listings = ListingsPanel(listing_repository)
         tabs.addTab(self._overview, "Обзор")
         tabs.addTab(self._listings, "Объявления")
+        tabs.addTab(self._calculator, "Оценка сделки")
         tabs.addTab(self._sellers, "Продавцы")
         tabs.addTab(self._deals, "Сделки")
         tabs.currentChanged.connect(self._on_tab_changed)
@@ -86,9 +89,9 @@ class DashboardWindow(QMainWindow):
             self.refresh_overview()
         elif index == 1:
             self._listings.refresh()
-        elif index == 2:
+        elif index == 3:
             self._sellers.refresh()
-        else:
+        elif index == 4:
             self._deals.refresh()
 
 

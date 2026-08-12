@@ -48,6 +48,7 @@
 - [x] Add manual desktop entry and local history view for deals, costs, and negotiation facts.
 - [x] Show fact-based discount, all-in cost, realized profit, and ROI without filling unknown values.
 - [x] Support outcome updates and append-only additional costs with an auditable event journal.
+- [x] Add a manual asking-vs-negotiated deal-economics calculator with explicit unknowns.
 - [ ] Calibrate Negotiation Potential only after accumulating a representative history of real negotiations.
 - [x] Combine listing text, local OCR evidence, and curated knowledge in one analysis service.
 - [x] Implement durable notification idempotency and delivery-state tracking.

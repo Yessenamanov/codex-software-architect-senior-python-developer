@@ -33,6 +33,7 @@ All notable changes are documented here.
 - Explicit, validated, idempotent import of the three user-provided historical seed deals.
 - Fact-based actual discount, all-in cost, realized profit, and ROI in Deals and Overview.
 - Auditable deal lifecycle updates and append-only repair, upgrade, risk-reserve, and other costs.
+- Manual deal-economics calculator for asking and negotiated scenarios with feasibility reporting.
 
 ### Changed
 
