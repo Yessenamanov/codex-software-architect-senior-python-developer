@@ -68,6 +68,8 @@ An asking price is a seller's request, not a completed-deal price. The decision 
 
 User-provided seed deals enter SQLite only through an explicit, schema-validated import action. Each record has a stable nullable import key and source label, so retries are idempotent and manually entered deals remain unaffected. Seed records are historical calibration evidence and are never automatically mixed into live comparable-listing price samples.
 
+`deals` remains the current projection, while `deal_events` is an append-only audit journal for creation, outcome changes, and added costs. Updating a sale result or recording a repair changes the current projection and appends its event in the same SQLite transaction. Existing records receive a baseline event during migration rather than being rewritten or deleted.
+
 ## OCR privacy and contract
 
 OCR uses the local PaddleOCR 3.x pipeline, not its hosted API. The adapter reads only local image files and returns non-empty `rec_texts` together with their `rec_scores`, validated against PaddleOCR's documented result contract. Images remain temporary input artifacts and must be deleted by the caller after processing.

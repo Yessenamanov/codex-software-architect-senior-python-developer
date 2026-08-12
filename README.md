@@ -52,6 +52,8 @@ The Deals tab also has an explicit **«Импортировать 3 пример
 
 For completed records, the UI derives actual discount, all-in cost, realized gross profit, and ROI strictly from saved facts. If purchase or sale price is unknown, dependent results remain unknown. The Overview shows only confirmed realized profit from `closed_sold` records.
 
+An existing deal can be moved through its lifecycle, assigned an actual sale price, and receive additional repair/upgrade/other costs. Every outcome change and added cost is written to an append-only event journal displayed below the selected deal; prior events are not overwritten.
+
 ## Configuration and secrets
 
 `config/default.toml` contains versioned, non-secret defaults. Local overrides belong in ignored `config/local.toml`; it must be explicitly merged by a future configuration use case. Telegram credentials must be stored through the OS credential vault, not in TOML, SQLite, or logs.

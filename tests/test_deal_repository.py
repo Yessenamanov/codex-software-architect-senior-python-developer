@@ -30,3 +30,79 @@ def test_deal_repository_persists_known_and_unknown_outcomes(tmp_path: Path) -> 
         assert connection.execute("SELECT final_purchase_price_minor FROM negotiations WHERE deal_id = ?", (deal_id,)).fetchone() == (50_000,)
     finally:
         connection.close()
+
+
+def test_deal_outcome_and_cost_updates_are_append_only_audited(tmp_path: Path) -> None:
+    connection = initialize_database(tmp_path / "app.sqlite3")
+    try:
+        repository = SQLiteDealRepository(connection)
+        created_at = datetime(2026, 8, 12, 10, 0, tzinfo=timezone.utc)
+        deal_id = repository.create(
+            DealDraft(
+                model="Example",
+                asking_price_minor=100_000,
+                purchase_price_minor=50_000,
+                sale_price_minor=None,
+                status="open",
+                comment=None,
+            ),
+            created_at,
+        )
+        assert deal_id is not None
+
+        repository.add_cost(
+            deal_id,
+            cost_type="repair",
+            amount_minor=5_000,
+            note="battery",
+            at=datetime(2026, 8, 12, 11, 0, tzinfo=timezone.utc),
+        )
+        repository.update_outcome(
+            deal_id,
+            status="closed_sold",
+            sale_price_minor=80_000,
+            comment="sold",
+            at=datetime(2026, 8, 12, 12, 0, tzinfo=timezone.utc),
+        )
+
+        item = repository.list_deals()[0]
+        events = repository.list_events(deal_id)
+        assert item.additional_cost_minor == 5_000
+        assert item.sale_price_minor == 80_000
+        assert item.status == "closed_sold"
+        assert [event.event_type for event in events] == ["outcome_updated", "cost_added", "created"]
+    finally:
+        connection.close()
+
+
+def test_sold_outcome_requires_actual_sale_price(tmp_path: Path) -> None:
+    connection = initialize_database(tmp_path / "app.sqlite3")
+    try:
+        repository = SQLiteDealRepository(connection)
+        deal_id = repository.create(
+            DealDraft(
+                model="Example",
+                asking_price_minor=None,
+                purchase_price_minor=50_000,
+                sale_price_minor=None,
+                status="open",
+                comment=None,
+            ),
+            datetime(2026, 8, 12, tzinfo=timezone.utc),
+        )
+        assert deal_id is not None
+
+        try:
+            repository.update_outcome(
+                deal_id,
+                status="closed_sold",
+                sale_price_minor=None,
+                comment=None,
+                at=datetime(2026, 8, 12, tzinfo=timezone.utc),
+            )
+        except ValueError as error:
+            assert "sale price" in str(error)
+        else:
+            raise AssertionError("Sold deal without sale price must be rejected")
+    finally:
+        connection.close()

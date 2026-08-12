@@ -9,7 +9,12 @@ from PySide6.QtWidgets import (
     QMessageBox, QPushButton, QTableWidget, QTableWidgetItem, QTextEdit, QVBoxLayout, QWidget,
 )
 
-from ai_laptop_hunter.infrastructure.repositories.deals import DealDraft, SQLiteDealRepository
+from ai_laptop_hunter.infrastructure.repositories.deals import (
+    DealDraft,
+    DealEvent,
+    DealListItem,
+    SQLiteDealRepository,
+)
 from ai_laptop_hunter.application.seed_deal_import import SeedDealImporter
 from ai_laptop_hunter.domain.deal_performance import calculate_actual_deal_performance
 
@@ -21,6 +26,7 @@ class DealsPanel(QWidget):
         super().__init__()
         self._repository = repository
         self._seed_importer = seed_importer
+        self._items: list[DealListItem] = []
         layout = QVBoxLayout(self)
         controls = QHBoxLayout()
         add = QPushButton("Добавить сделку")
@@ -31,6 +37,12 @@ class DealsPanel(QWidget):
         import_seed = QPushButton("Импортировать 3 примера")
         import_seed.clicked.connect(self._import_seed_deals)
         controls.addWidget(import_seed)
+        update_outcome = QPushButton("Обновить результат")
+        update_outcome.clicked.connect(self._update_outcome)
+        controls.addWidget(update_outcome)
+        add_cost = QPushButton("Добавить расход")
+        add_cost.clicked.connect(self._add_cost)
+        controls.addWidget(add_cost)
         controls.addWidget(refresh)
         controls.addStretch()
         layout.addLayout(controls)
@@ -42,9 +54,13 @@ class DealsPanel(QWidget):
             ]
         )
         self._table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        self._table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
+        self._table.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
+        self._table.itemSelectionChanged.connect(self._show_history)
         self._table.horizontalHeader().setStretchLastSection(True)
         layout.addWidget(self._table)
         self._note = QLabel("Вносятся только факты: неизвестные цены можно оставить пустыми.")
+        self._note.setWordWrap(True)
         layout.addWidget(self._note)
         self.refresh()
 
@@ -62,9 +78,9 @@ class DealsPanel(QWidget):
         )
 
     def refresh(self) -> None:
-        items = self._repository.list_deals()
-        self._table.setRowCount(len(items))
-        for row, item in enumerate(items):
+        self._items = self._repository.list_deals()
+        self._table.setRowCount(len(self._items))
+        for row, item in enumerate(self._items):
             performance = calculate_actual_deal_performance(
                 asking_price_minor=item.asking_price_minor,
                 purchase_price_minor=item.purchase_price_minor,
@@ -85,7 +101,9 @@ class DealsPanel(QWidget):
                 item.created_at,
             )
             for column, value in enumerate(values):
-                self._table.setItem(row, column, QTableWidgetItem(value))
+                cell = QTableWidgetItem(value)
+                self._table.setItem(row, column, cell)
+        self._note.setText("Выберите сделку, чтобы увидеть журнал изменений.")
 
     def _add_deal(self) -> None:
         dialog = _DealDialog(self)
@@ -97,6 +115,63 @@ class DealsPanel(QWidget):
             QMessageBox.warning(self, "Некорректная сделка", str(error))
             return
         self.refresh()
+
+    def _selected(self) -> DealListItem | None:
+        row = self._table.currentRow()
+        return self._items[row] if 0 <= row < len(self._items) else None
+
+    def _update_outcome(self) -> None:
+        item = self._selected()
+        if item is None:
+            QMessageBox.information(self, "Сделка не выбрана", "Сначала выберите сделку в таблице.")
+            return
+        dialog = _OutcomeDialog(item, self)
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return
+        try:
+            status, sale_price, comment = dialog.values()
+            self._repository.update_outcome(
+                item.id,
+                status=status,
+                sale_price_minor=sale_price,
+                comment=comment,
+                at=datetime.now(timezone.utc),
+            )
+        except ValueError as error:
+            QMessageBox.warning(self, "Некорректный результат", str(error))
+            return
+        self.refresh()
+
+    def _add_cost(self) -> None:
+        item = self._selected()
+        if item is None:
+            QMessageBox.information(self, "Сделка не выбрана", "Сначала выберите сделку в таблице.")
+            return
+        dialog = _CostDialog(self)
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return
+        try:
+            cost_type, amount, note = dialog.values()
+            self._repository.add_cost(
+                item.id,
+                cost_type=cost_type,
+                amount_minor=amount,
+                note=note,
+                at=datetime.now(timezone.utc),
+            )
+        except ValueError as error:
+            QMessageBox.warning(self, "Некорректный расход", str(error))
+            return
+        self.refresh()
+
+    def _show_history(self) -> None:
+        item = self._selected()
+        if item is None:
+            self._note.setText("Выберите сделку, чтобы увидеть журнал изменений.")
+            return
+        events = self._repository.list_events(item.id)
+        lines = [f"{event.occurred_at}: {_event_text(event)}" for event in events[:8]]
+        self._note.setText("\n".join(lines) or "Журнал изменений пока пуст.")
 
 
 class _DealDialog(QDialog):
@@ -135,6 +210,67 @@ class _DealDialog(QDialog):
         )
 
 
+class _OutcomeDialog(QDialog):
+    def __init__(self, item: DealListItem, parent: QWidget) -> None:
+        super().__init__(parent)
+        self.setWindowTitle("Обновить результат сделки")
+        layout = QFormLayout(self)
+        self._status = QComboBox()
+        statuses = (
+            ("В работе", "open"),
+            ("Оставлен себе", "held"),
+            ("Продан", "closed_sold"),
+            ("Не состоялась", "closed_lost"),
+        )
+        for label, value in statuses:
+            self._status.addItem(label, value)
+            if value == item.status:
+                self._status.setCurrentIndex(self._status.count() - 1)
+        self._sale = QLineEdit("" if item.sale_price_minor is None else str(item.sale_price_minor))
+        self._comment = QLineEdit()
+        layout.addRow("Статус", self._status)
+        layout.addRow("Фактическая продажа, ₸", self._sale)
+        layout.addRow("Комментарий к изменению", self._comment)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        layout.addRow(buttons)
+
+    def values(self) -> tuple[str, int | None, str | None]:
+        return (
+            str(self._status.currentData()),
+            _optional_money(self._sale.text()),
+            self._comment.text().strip() or None,
+        )
+
+
+class _CostDialog(QDialog):
+    def __init__(self, parent: QWidget) -> None:
+        super().__init__(parent)
+        self.setWindowTitle("Добавить фактический расход")
+        layout = QFormLayout(self)
+        self._type = QComboBox()
+        self._type.addItem("Ремонт", "repair")
+        self._type.addItem("Апгрейд", "upgrade")
+        self._type.addItem("Резерв риска", "risk_reserve")
+        self._type.addItem("Другое", "other")
+        self._amount = QLineEdit()
+        self._note = QLineEdit()
+        layout.addRow("Тип", self._type)
+        layout.addRow("Сумма, ₸", self._amount)
+        layout.addRow("Комментарий", self._note)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        layout.addRow(buttons)
+
+    def values(self) -> tuple[str, int, str | None]:
+        amount = _optional_money(self._amount.text())
+        if amount is None:
+            raise ValueError("Укажите сумму расхода")
+        return str(self._type.currentData()), amount, self._note.text().strip() or None
+
+
 def _optional_money(value: str) -> int | None:
     cleaned = value.strip().replace(" ", "")
     if not cleaned:
@@ -152,3 +288,13 @@ def _percent(value: float | None) -> str:
 
 def _status(value: str) -> str:
     return {"open": "В работе", "held": "Оставлен себе", "closed_sold": "Продан", "closed_lost": "Не состоялась"}[value]
+
+
+def _event_text(event: DealEvent) -> str:
+    if event.event_type == "cost_added":
+        return f"добавлен расход {_money(event.amount_minor)} ({event.cost_type})"
+    if event.event_type == "outcome_updated" and event.status is not None:
+        return f"результат: {_status(event.status)}, продажа {_money(event.sale_price_minor)}"
+    if event.event_type == "created":
+        return "сделка создана"
+    return "зафиксировано исходное состояние"
