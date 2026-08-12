@@ -38,3 +38,23 @@ listing_photo_selector = "[data-testid='ad-photo'] img"
 [privacy]
 # Tokens and chat identifiers are intentionally absent. Store secrets in the OS credential vault.
 redacted_log_fields = ["token", "chat_id", "password"]
+
+[seller_intelligence]
+enabled = true
+auto_ignore_enabled = true
+likely_commercial_score_threshold = 70
+auto_ignore_score_threshold = 90
+auto_ignore_confidence_threshold = 80.0
+minimum_observations = 8
+active_listing_threshold = 12
+laptop_listing_threshold = 8
+repeated_content_threshold = 4
+model_variety_threshold = 8
+frequency_threshold = 12
+active_listing_weight = 20
+laptop_listing_weight = 25
+repeated_content_weight = 20
+model_variety_weight = 15
+frequency_weight = 10
+commercial_indicator_weight = 15
+commercial_indicators = ["магазин", "ломбард", "сервис", "гарантия", "рассрочка", "кредит", "доставка по казахстану", "оптом", "trade-in", "большой выбор", "в наличии"]

@@ -46,7 +46,17 @@ Required indexes: listing ID (primary key), normalized model, CPU, city, score, 
 
 ## Price intelligence safety
 
-Market price is estimated only from a caller-defined set of comparable listings. The estimator uses a median and IQR outlier filter, and it returns no estimate when fewer than the caller's required number of comparable records remain. It intentionally does not label a listing as "hot"; that policy belongs to the future configured Rating Engine.
+Market price is estimated only from caller-defined comparable listings that remain seller-eligible. Listings of blacklisted or automatically filtered commercial sellers are never passed to the estimator, calibration, deal economics, negotiation intelligence, rating, or notifications. The estimator uses a median and IQR outlier filter, and it returns no estimate when fewer than the caller's required number of comparable records remain.
+
+## Seller Intelligence and early filtering
+
+The pipeline boundary is `basic listing parse → stable seller identity → Seller Intelligence → image download/OCR/analyzer`. It records a minimal listing and seller observation before deciding eligibility, so filtered listings are auditable but do not consume image, OCR, or deep-analysis resources.
+
+`sellers` is the current projection: platform identity, display data, observed counters, latest commercial score/confidence, manual statuses, and notes. `seller_observations` is append-only history of seen listings and their eligibility outcome. `seller_classifications` records automatic and manual decisions with explainable reasons. Existing `advertisements` retain history and gain an optional seller link plus eligibility status/reason; no old user data is deleted.
+
+Identity priority is: source-supplied stable platform seller ID, then canonical profile URL. A display name is never used as an identity key because names can change and collide. If neither stable value is actually supplied, the listing remains eligible with `unknown_seller`; it is not automatically blocked or merged. The current verified OLX extraction contract has no seller fields, phone number, profile inventory, or photo-background evidence, so none of those are assumed.
+
+The detector combines configured signals: observed listing volume, laptop volume, repeated title/description fingerprints, title-pattern variety, observed 30-day frequency, and configured commercial phrases present in source-provided text. Score and confidence are separate. Whitelist has priority over blacklist, which has priority over automatic classification. Active-listing counts currently mean listings observed as active by this application; deletions are not inferred until an approved source supplies removal information.
 
 ## Rating safety
 

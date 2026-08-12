@@ -45,6 +45,28 @@ class OlxSettings:
 
 
 @dataclass(frozen=True, slots=True)
+class SellerIntelligenceSettings:
+    enabled: bool
+    auto_ignore_enabled: bool
+    likely_commercial_score_threshold: int
+    auto_ignore_score_threshold: int
+    auto_ignore_confidence_threshold: float
+    minimum_observations: int
+    active_listing_threshold: int
+    laptop_listing_threshold: int
+    repeated_content_threshold: int
+    model_variety_threshold: int
+    frequency_threshold: int
+    active_listing_weight: int
+    laptop_listing_weight: int
+    repeated_content_weight: int
+    model_variety_weight: int
+    frequency_weight: int
+    commercial_indicator_weight: int
+    commercial_indicators: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
 class ApplicationSettings:
     name: str
     environment: str
@@ -52,4 +74,5 @@ class ApplicationSettings:
     logging: LoggingSettings
     search: SearchSettings
     olx: OlxSettings
+    seller_intelligence: SellerIntelligenceSettings
     redacted_log_fields: tuple[str, ...]

@@ -4,7 +4,7 @@ Local Windows application that monitors OLX laptop listings and highlights listi
 
 ## Status
 
-Foundation stage: repository, architecture, configuration, logging, error taxonomy, versioned SQLite schema migrations, and a manually invoked OLX.kz browser adapter are in place. OCR, UI, scoring, notifications, scheduler, and business logic are deliberately not implemented yet.
+The project now includes durable listing history, explainable market and deal-economics primitives, a local OCR adapter, and Seller Intelligence. Seller Intelligence applies manual whitelist, manual blacklist, then a conservative automatic commercial-seller policy before expensive image/OCR/analysis work. The full desktop UI and approved automated collection workflow remain in progress.
 
 ## Prerequisites
 
@@ -30,6 +30,12 @@ playwright install
 ```
 
 The OLX adapter is disabled by default. Set `olx.enabled` only after recording the approved request limits and operational scope; the first MVP must use manual runs, not a background scheduler.
+
+## Seller Intelligence
+
+`[seller_intelligence]` contains the reviewable commercial-seller policy and all thresholds. An automatic result is explainable and never derived from one word alone. The priority is: manual whitelist, manual blacklist, then automatic classification. Commercial or blacklisted sellers are retained as minimal technical observations for future de-duplication, but are excluded from image download, OCR, analysis, price samples, deal scoring, negotiation intelligence, and notifications.
+
+The current verified OLX adapter does not extract a seller ID, seller profile, phone number, profile inventory, or photo-background data. Consequently, it cannot merge a seller unless a future approved source provides a stable seller ID or profile URL. No OLX seller selector is guessed.
 
 ## Configuration and secrets
 

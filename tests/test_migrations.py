@@ -26,6 +26,7 @@ def test_initial_migration_creates_core_tables(tmp_path: Path) -> None:
         ("0001_initial.sql",),
         ("0002_deal_economics.sql",),
         ("0003_relax_deal_history_fields.sql",),
+        ("0004_seller_intelligence.sql",),
     ]
 
 
@@ -41,7 +42,7 @@ def test_migrations_are_idempotent(tmp_path: Path) -> None:
     finally:
         second_connection.close()
 
-    assert migration_count == 3
+    assert migration_count == 4
 
 
 def test_deals_can_retain_unknown_historical_values(tmp_path: Path) -> None:

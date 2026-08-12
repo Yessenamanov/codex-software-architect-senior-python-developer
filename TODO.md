@@ -56,6 +56,14 @@
 - [x] Implement a serialized, low-overhead scheduler with manual-run requests and error isolation.
 - [ ] Connect scheduler to the approved-rate-limited collection use case and UI progress state.
 
+## Seller Intelligence
+
+- [x] Add stable seller identity model, manual blacklist/whitelist, explainable commercial scoring, and early processing gate.
+- [x] Persist seller observations, classifications, and listing eligibility without deleting historical data.
+- [ ] Extend the approved source contract with real seller ID/profile data before enabling seller matching in OLX collection.
+- [ ] Add the Sellers screen and listing-card seller actions to the PySide6 application shell.
+- [ ] Calibrate commercial thresholds against user-labelled sellers; do not infer them from unlabelled OLX data.
+
 ## Hardening
 
 - [ ] Add Telegram delivery after secrets and retry policy are validated.

@@ -25,6 +25,7 @@ All notable changes are documented here.
 - Deterministic listing-analysis service combining text, OCR provenance, and curated knowledge.
 - Deal economics, negotiation signals, history schema, and user-provided seed deal dataset.
 - Historical-deal storage accepts unknown sale prices and specifications without inventing values.
+- Seller Intelligence with durable seller history, manual blacklist/whitelist precedence, explainable commercial scoring, and an early gate that avoids image/OCR/deep analysis for filtered sellers.
 
 ### Changed
 

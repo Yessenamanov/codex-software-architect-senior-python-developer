@@ -11,6 +11,7 @@ from ai_laptop_hunter.config.models import (
     LoggingSettings,
     OlxSettings,
     SearchSettings,
+    SellerIntelligenceSettings,
     StorageSettings,
 )
 from ai_laptop_hunter.domain.errors import ConfigurationError
@@ -32,6 +33,7 @@ def load_settings(config_path: Path) -> ApplicationSettings:
         olx = payload["olx"]
         application = payload["application"]
         privacy = payload["privacy"]
+        seller_intelligence = payload["seller_intelligence"]
         settings = ApplicationSettings(
             name=_text(application, "name"),
             environment=_text(application, "environment"),
@@ -66,6 +68,26 @@ def load_settings(config_path: Path) -> ApplicationSettings:
                 listing_description_selector=_text(olx, "listing_description_selector"),
                 listing_published_at_selector=_text(olx, "listing_published_at_selector"),
                 listing_photo_selector=_text(olx, "listing_photo_selector"),
+            ),
+            seller_intelligence=SellerIntelligenceSettings(
+                enabled=_boolean(seller_intelligence, "enabled"),
+                auto_ignore_enabled=_boolean(seller_intelligence, "auto_ignore_enabled"),
+                likely_commercial_score_threshold=_score(seller_intelligence, "likely_commercial_score_threshold"),
+                auto_ignore_score_threshold=_score(seller_intelligence, "auto_ignore_score_threshold"),
+                auto_ignore_confidence_threshold=_percentage(seller_intelligence, "auto_ignore_confidence_threshold") / 100,
+                minimum_observations=_positive_integer(seller_intelligence, "minimum_observations"),
+                active_listing_threshold=_positive_integer(seller_intelligence, "active_listing_threshold"),
+                laptop_listing_threshold=_positive_integer(seller_intelligence, "laptop_listing_threshold"),
+                repeated_content_threshold=_positive_integer(seller_intelligence, "repeated_content_threshold"),
+                model_variety_threshold=_positive_integer(seller_intelligence, "model_variety_threshold"),
+                frequency_threshold=_positive_integer(seller_intelligence, "frequency_threshold"),
+                active_listing_weight=_score(seller_intelligence, "active_listing_weight"),
+                laptop_listing_weight=_score(seller_intelligence, "laptop_listing_weight"),
+                repeated_content_weight=_score(seller_intelligence, "repeated_content_weight"),
+                model_variety_weight=_score(seller_intelligence, "model_variety_weight"),
+                frequency_weight=_score(seller_intelligence, "frequency_weight"),
+                commercial_indicator_weight=_score(seller_intelligence, "commercial_indicator_weight"),
+                commercial_indicators=tuple(_string_list(seller_intelligence, "commercial_indicators")),
             ),
             redacted_log_fields=tuple(_string_list(privacy, "redacted_log_fields")),
         )
