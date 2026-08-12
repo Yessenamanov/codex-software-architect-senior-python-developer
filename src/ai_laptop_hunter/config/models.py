@@ -20,6 +20,14 @@ class LoggingSettings:
 
 
 @dataclass(frozen=True, slots=True)
+class DesktopSettings:
+    single_instance_enabled: bool
+    tray_enabled: bool
+    close_to_tray: bool
+    show_minimize_notification: bool
+
+
+@dataclass(frozen=True, slots=True)
 class SearchSettings:
     interval_minutes: int
     minimum_notification_score: int
@@ -72,6 +80,7 @@ class ApplicationSettings:
     environment: str
     storage: StorageSettings
     logging: LoggingSettings
+    desktop: DesktopSettings
     search: SearchSettings
     olx: OlxSettings
     seller_intelligence: SellerIntelligenceSettings

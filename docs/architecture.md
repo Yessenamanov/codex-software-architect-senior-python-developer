@@ -33,6 +33,8 @@ SQLite backups use the online backup API and are accepted for restore only after
 
 Operational diagnostics are read-only except for a SQLite write probe enclosed in a savepoint and rolled back before completion. Dependency checks inspect local module availability without importing heavy OCR engines, accessing OLX, or downloading anything. Rotating logs apply configured key-based secret redaction before formatting and writing each record.
 
+Desktop process ownership uses Qt's crash-aware lock file beside the configured SQLite database. This prevents two application processes from writing the same local state while allowing stale locks to be recovered. The optional system-tray controller is a presentation adapter: it owns no business state, and its explicit exit path closes the window before the composition root closes SQLite and releases the process lock. Close-to-tray is enabled only when a system tray is actually available.
+
 ## Database design
 
 `advertisements` is the mutable current projection keyed by the verified OLX listing ID. Immutable evidence/history is append-only: `listing_snapshots`, `price_history`, `analysis_runs`, and `notifications`. This resolves a contradiction in the SRS: a single current advertisement record is retained while price/text/photo changes must be auditable and ratings recalculated.

@@ -8,7 +8,7 @@ from pathlib import Path
 
 def main() -> int:
     root = Path(__file__).resolve().parents[1]
-    completed = subprocess.run(
+    completed = subprocess.run(  # noqa: S603, S607 - fixed developer command, no user input
         ["git", "ls-files", "-z"],
         cwd=root,
         check=True,

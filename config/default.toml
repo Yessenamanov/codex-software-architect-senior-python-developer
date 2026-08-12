@@ -13,6 +13,12 @@ level = "INFO"
 max_bytes = 10485760
 backup_count = 30
 
+[desktop]
+single_instance_enabled = true
+tray_enabled = true
+close_to_tray = true
+show_minimize_notification = true
+
 [search]
 interval_minutes = 15
 minimum_notification_score = 90

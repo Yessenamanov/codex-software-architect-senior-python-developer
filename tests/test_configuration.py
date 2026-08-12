@@ -1,7 +1,10 @@
 from pathlib import Path
 
-from ai_laptop_hunter.config.loader import load_settings
+import pytest
+
 from ai_laptop_hunter.application.seller_intelligence import policy_from_settings
+from ai_laptop_hunter.config.loader import load_settings
+from ai_laptop_hunter.domain.errors import ConfigurationError
 
 
 def test_default_configuration_is_valid() -> None:
@@ -9,4 +12,17 @@ def test_default_configuration_is_valid() -> None:
 
     assert settings.search.minimum_notification_score == 90
     assert settings.storage.database_path.name == "ai_laptop_hunter.sqlite3"
+    assert settings.desktop.single_instance_enabled is True
+    assert settings.desktop.close_to_tray is True
     assert policy_from_settings(settings.seller_intelligence).auto_ignore_score_threshold == 90
+
+
+def test_close_to_tray_requires_enabled_tray(tmp_path: Path) -> None:
+    source = Path("config/default.toml").read_text(encoding="utf-8")
+    invalid = source.replace("tray_enabled = true", "tray_enabled = false")
+    config_path = tmp_path / "config" / "default.toml"
+    config_path.parent.mkdir()
+    config_path.write_text(invalid, encoding="utf-8")
+
+    with pytest.raises(ConfigurationError, match="close_to_tray requires"):
+        load_settings(config_path)

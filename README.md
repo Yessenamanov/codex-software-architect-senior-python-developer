@@ -60,6 +60,8 @@ The **«Резервные копии»** tab creates transactionally consistent
 
 The **«Диагностика»** tab checks SQLite integrity, foreign keys, packaged migrations, a rolled-back write probe, the latest backup, available disk space, and optional runtime components. It never starts OLX collection or downloads OCR models. Application logs rotate under `logs/`, and configured secret fields such as tokens, chat IDs, and passwords are redacted before they reach disk.
 
+On Windows, only one process may own the configured local database at a time. When the system tray is available, closing the main window hides it there; **Выйти** in the tray menu performs a graceful application shutdown and closes SQLite. All tray and single-instance behavior is controlled by `[desktop]` in configuration. If a tray is unavailable, closing the window exits normally instead of leaving an invisible process.
+
 ## Configuration and secrets
 
 `config/default.toml` contains versioned, non-secret defaults. Local overrides belong in ignored `config/local.toml`; it must be explicitly merged by a future configuration use case. Telegram credentials must be stored through the OS credential vault, not in TOML, SQLite, or logs.

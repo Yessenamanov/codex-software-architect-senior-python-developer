@@ -53,7 +53,8 @@
 - [x] Combine listing text, local OCR evidence, and curated knowledge in one analysis service.
 - [x] Implement durable notification idempotency and delivery-state tracking.
 - [ ] Implement Windows and Telegram notification delivery adapters.
-- [ ] Implement responsive PySide6 UI and system tray lifecycle.
+- [x] Implement configurable single-instance and graceful system-tray lifecycle.
+- [ ] Complete responsive PySide6 UI polish and background-work progress states.
 
 ## Scheduling
 

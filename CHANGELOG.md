@@ -38,6 +38,7 @@ All notable changes are documented here.
 - Operational diagnostics for database, migrations, backups, disk, and optional components, plus configured secret redaction in rotating logs.
 - Windows/Python 3.12 continuous integration with UTF-8, compilation, test, static-analysis, UI-smoke, and wheel-build gates.
 - Fault-injection coverage proving listing ingestion rolls back current state, snapshots, and price history atomically.
+- Configurable single-instance process locking and graceful Windows system-tray lifecycle.
 
 ### Changed
 

@@ -8,6 +8,7 @@ from typing import Any
 
 from ai_laptop_hunter.config.models import (
     ApplicationSettings,
+    DesktopSettings,
     LoggingSettings,
     OlxSettings,
     SearchSettings,
@@ -29,6 +30,7 @@ def load_settings(config_path: Path) -> ApplicationSettings:
     try:
         storage = payload["storage"]
         logging = payload["logging"]
+        desktop = payload["desktop"]
         search = payload["search"]
         olx = payload["olx"]
         application = payload["application"]
@@ -47,6 +49,12 @@ def load_settings(config_path: Path) -> ApplicationSettings:
                 level=_text(logging, "level"),
                 max_bytes=_positive_integer(logging, "max_bytes"),
                 backup_count=_positive_integer(logging, "backup_count"),
+            ),
+            desktop=DesktopSettings(
+                single_instance_enabled=_boolean(desktop, "single_instance_enabled"),
+                tray_enabled=_boolean(desktop, "tray_enabled"),
+                close_to_tray=_boolean(desktop, "close_to_tray"),
+                show_minimize_notification=_boolean(desktop, "show_minimize_notification"),
             ),
             search=SearchSettings(
                 interval_minutes=_positive_integer(search, "interval_minutes"),
@@ -93,6 +101,8 @@ def load_settings(config_path: Path) -> ApplicationSettings:
         )
     except (KeyError, TypeError, ValueError) as error:
         raise ConfigurationError("Configuration has an invalid or missing value") from error
+    if settings.desktop.close_to_tray and not settings.desktop.tray_enabled:
+        raise ConfigurationError("desktop.close_to_tray requires desktop.tray_enabled")
     return settings
 
 

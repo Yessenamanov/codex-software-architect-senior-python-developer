@@ -44,6 +44,13 @@ def test_dashboard_constructs_all_tabs_offscreen(tmp_path: Path) -> None:
         assert tabs is not None
         assert tabs.count() == 7
         assert tabs.tabText(0) == "Обзор"
+        hidden_events: list[bool] = []
+        window.hidden_to_tray.connect(lambda: hidden_events.append(True))
+        window.show()
+        window.configure_close_to_tray(True)
+        assert window.close() is False
+        assert hidden_events == [True]
+        window.request_exit()
         application.processEvents()
     finally:
         window.close()

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from PySide6.QtCore import Signal
+from PySide6.QtGui import QCloseEvent
 from PySide6.QtWidgets import QLabel, QMainWindow, QPushButton, QTabWidget, QVBoxLayout, QWidget
 
 from ai_laptop_hunter.application.seed_deal_import import SeedDealImporter
@@ -22,6 +24,8 @@ from ai_laptop_hunter.presentation.seller_window import SellerPanel
 class DashboardWindow(QMainWindow):
     """The local MVP shell; collection remains intentionally manual and disabled by default."""
 
+    hidden_to_tray = Signal()
+
     def __init__(
         self,
         dashboard_repository: SQLiteDashboardRepository,
@@ -34,6 +38,8 @@ class DashboardWindow(QMainWindow):
     ) -> None:
         super().__init__()
         self._dashboard_repository = dashboard_repository
+        self._close_to_tray = False
+        self._exit_requested = False
         self.setWindowTitle("AI Laptop Hunter")
         self.resize(1180, 720)
         tabs = QTabWidget(self)
@@ -54,6 +60,21 @@ class DashboardWindow(QMainWindow):
         tabs.currentChanged.connect(self._on_tab_changed)
         self.setCentralWidget(tabs)
         self.refresh_overview()
+
+    def configure_close_to_tray(self, enabled: bool) -> None:
+        self._close_to_tray = enabled
+
+    def request_exit(self) -> None:
+        self._exit_requested = True
+        self.close()
+
+    def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802 - Qt override
+        if self._close_to_tray and not self._exit_requested:
+            event.ignore()
+            self.hide()
+            self.hidden_to_tray.emit()
+            return
+        super().closeEvent(event)
 
     def _create_overview(self) -> QWidget:
         page = QWidget(self)
