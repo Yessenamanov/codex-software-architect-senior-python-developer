@@ -89,3 +89,14 @@ build run automatically on Windows/Python 3.12 in GitHub Actions. `pytest` resol
 through project configuration, so it does not require a manually configured `PYTHONPATH`.
 
 See [the architecture decision record](docs/architecture.md) and [the delivery plan](TODO.md).
+
+## Windows development build
+
+Install the packaging extra and create a verified `onedir` archive:
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -e ".[package]"
+.\scripts\build_windows.ps1
+```
+
+The script validates the executable, embedded configuration, seed data, knowledge base, and SQLite migrations before creating `artifacts\ai-laptop-hunter-windows-x64.zip` plus its SHA-256 file. This is an unsigned development artifact, not a production installer. GitHub Actions builds the same artifact on Windows and retains it for 14 days. Code signing and installer creation remain release gates.

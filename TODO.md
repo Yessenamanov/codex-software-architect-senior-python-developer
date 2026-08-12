@@ -21,6 +21,7 @@
 - [x] Add user-confirmed restore workflow with integrity/schema verification and a safety backup.
 - [x] Add Windows CI: UTF-8 validation, compilation, Ruff, mypy, pytest/migrations, UI smoke, and wheel build.
 - [x] Package immutable runtime assets and use verified `%LOCALAPPDATA%` storage with non-destructive legacy import.
+- [x] Add reproducible verified PyInstaller `onedir` development artifacts in Windows CI.
 
 ## OLX browser adapter
 
