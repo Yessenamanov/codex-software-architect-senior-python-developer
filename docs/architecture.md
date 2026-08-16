@@ -110,6 +110,8 @@ The correct next decision is external, not technical:
 
 `robots.txt` is a crawler directive, not permission to automate collection. It is not treated as authorization.
 
-## Explicitly deferred until verified
+## Current OLX adapter boundary
 
-No OLX endpoint, DOM selector, payload shape, browser login flow, image strategy, or rate limit is implemented. These are external contracts and must be captured from permitted, real pages after OLX authorization before the adapter is built.
+A configuration-driven Playwright adapter exists for explicit manual runs. It extracts the category-card URL, title, price, location/date text, preview image URL, and listing-page title, price, description, publication text, and photo URLs using the currently recorded public-page selectors. It validates the OLX host and derives identity only from the verified listing URL format.
+
+Scheduled collection remains disabled by default. The adapter does not yet implement the approved request rate, retries, cancellation, image downloading, removal detection, browser lifecycle, or end-to-end orchestration. It also does not extract seller identity, profile inventory, phone data, or photographic-background signals. Those contracts must not be invented: they require permitted real fixtures and an approved operating policy before the scheduler can invoke the adapter.

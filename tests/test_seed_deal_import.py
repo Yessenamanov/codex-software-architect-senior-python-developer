@@ -29,7 +29,8 @@ def test_seed_deal_import_is_validated_and_idempotent(tmp_path: Path) -> None:
         }
         acer = next(deal for deal in deals if deal.model.startswith("Acer"))
         assert acer.additional_cost_minor == 20_000
-        assert acer.sale_price_minor is None
+        assert acer.sale_price_minor == 52_000
+        assert acer.status == "closed_sold"
     finally:
         connection.close()
 

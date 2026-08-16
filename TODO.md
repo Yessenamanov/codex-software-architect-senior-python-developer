@@ -14,6 +14,8 @@
 
 ## Foundation completion
 
+- [x] Preserve the complete source specification and document tested recovery on a clean Windows computer.
+- [x] Add a dependency bootstrap that does not assume the Python launcher already exists.
 - [x] Add baseline SQLite migration and transactional schema initialization.
 - [x] Add and fault-test the repository transaction boundary for listing ingestion.
 - [x] Add rotating log redaction and operational health checks in the desktop UI.

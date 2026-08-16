@@ -26,12 +26,12 @@
       "ssd_gb": 0,
       "asking_price_minor": 35000,
       "purchase_price_minor": 15000,
-      "sale_price_minor": null,
+      "sale_price_minor": 52000,
       "repair_cost_minor": 0,
       "upgrade_cost_minor": 0,
       "other_cost_minor": 20000,
-      "status": "held",
-      "notes": "No confirmed resale price; service and SSD upgrade cost was recorded as one combined 20000 KZT amount, so its breakdown is intentionally unknown. All-in cost is 35000 KZT."
+      "status": "closed_sold",
+      "notes": "Confirmed resale for 52000 KZT. Service and SSD upgrade cost was recorded as one combined 20000 KZT amount, so its breakdown is intentionally unknown. All-in cost is 35000 KZT; realized gross profit is 17000 KZT and ROI on all-in cost is approximately 48.57%."
     },
     {
       "seed_id": "dell-latitude-7420-held",

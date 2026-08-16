@@ -14,6 +14,8 @@ The project now includes durable listing history, explainable market and deal-ec
 - Python 3.12 or 3.13
 - Git
 
+Moving to a new computer? Start with the [clean Windows handoff guide](docs/FRESH_WINDOWS_HANDOFF.md). The original project specification is preserved as [docs/SRS.md](docs/SRS.md), and `AGENTS.md` tells a future Codex session how to continue without assuming that tools are already installed.
+
 ## Setup
 
 ```powershell
@@ -22,6 +24,13 @@ py -3.12 -m venv .venv
 python -m pip install --upgrade pip
 python -m pip install -e ".[dev]"
 pytest
+```
+
+On a clean computer, the repository also provides a reproducible bootstrap after Git and Python 3.12 are installed:
+
+```powershell
+Set-ExecutionPolicy -Scope Process Bypass
+.\scripts\bootstrap_development.ps1 -WithPackaging
 ```
 
 Optional integrations are installed only when their adapters are implemented:

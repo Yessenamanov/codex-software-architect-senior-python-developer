@@ -44,10 +44,12 @@ All notable changes are documented here.
 - Eligibility-safe Windows tray delivery for durable pending notifications with deferred and failed states.
 - Packaged immutable assets, per-user `%LOCALAPPDATA%` runtime storage, and verified non-destructive legacy database import.
 - Reproducible Inno Setup compilation and an isolated installer lifecycle smoke test covering install, packaged startup, database migration, uninstall, and user-data retention.
+- Confirmed Acer Swift 3 resale outcome: 52,000 KZT sale price, 17,000 KZT realized profit, and approximately 48.57% ROI on 35,000 KZT all-in cost.
 - Reproducible PyInstaller `onedir` Windows development builds with distribution validation, ZIP artifact, and SHA-256 digest.
 - Packaged-executable smoke testing with isolated per-user data and non-destructive legacy-import verification.
 - Single-source semantic release version exposed through package metadata, Qt, window title, and diagnostics.
 - Non-admin Inno Setup installer contract with stable upgrades and guaranteed retention of per-user application data.
+- Clean-Windows handoff documentation, preserved source specification, future-Codex instructions, and a reproducible development bootstrap.
 
 ### Changed
 
