@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import sqlite3
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from ai_laptop_hunter.domain.errors import PersistenceError
 from ai_laptop_hunter.domain.notifications import NotificationIntent, PendingWindowsNotification
@@ -91,7 +91,9 @@ class SQLiteNotificationRepository:
             (reason, idempotency_key),
         )
 
-    def _transition(self, idempotency_key: str, statement: str, parameters: tuple[str, ...]) -> bool:
+    def _transition(
+        self, idempotency_key: str, statement: str, parameters: tuple[str, ...]
+    ) -> bool:
         try:
             with self._connection:
                 cursor = self._connection.execute(statement, parameters)
@@ -103,4 +105,4 @@ class SQLiteNotificationRepository:
 def _storage_timestamp(value: datetime) -> str:
     if value.tzinfo is None:
         raise ValueError("Notification timestamp must include a timezone")
-    return value.astimezone(timezone.utc).isoformat(timespec="seconds")
+    return value.astimezone(UTC).isoformat(timespec="seconds")

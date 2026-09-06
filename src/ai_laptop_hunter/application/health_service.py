@@ -133,8 +133,7 @@ class HealthService:
     def _migration_state(self, connection: sqlite3.Connection) -> HealthCheck:
         try:
             applied = {
-                str(row[0])
-                for row in connection.execute("SELECT version FROM schema_migrations")
+                str(row[0]) for row in connection.execute("SELECT version FROM schema_migrations")
             }
         except sqlite3.Error as error:
             return _fail("migrations", "Миграции", str(error))
@@ -147,13 +146,16 @@ class HealthService:
                 "Миграции",
                 f"Отсутствуют: {sorted(missing)}; неизвестны: {sorted(unknown)}",
             )
-        return HealthCheck("migrations", "Миграции", HealthStatus.PASS, f"Применено: {len(applied)}")
+        return HealthCheck(
+            "migrations", "Миграции", HealthStatus.PASS, f"Применено: {len(applied)}"
+        )
 
     def _database_write_probe(self, connection: sqlite3.Connection) -> HealthCheck:
         try:
             connection.execute("SAVEPOINT health_write_probe")
             connection.execute(
-                "INSERT OR REPLACE INTO settings(key, value_json, updated_at) VALUES ('__health_probe__', '{}', 'probe')"
+                "INSERT OR REPLACE INTO settings(key, value_json, updated_at) "
+                "VALUES ('__health_probe__', '{}', 'probe')"
             )
             connection.execute("ROLLBACK TO health_write_probe")
             connection.execute("RELEASE health_write_probe")
@@ -164,7 +166,9 @@ class HealthService:
             except sqlite3.Error:
                 pass
             return _fail("database_write", "Запись в базу", str(error))
-        return HealthCheck("database_write", "Запись в базу", HealthStatus.PASS, "Проверено с откатом")
+        return HealthCheck(
+            "database_write", "Запись в базу", HealthStatus.PASS, "Проверено с откатом"
+        )
 
     def _backup_state(self) -> HealthCheck:
         backups = list_backups(self._settings.storage.backup_directory)
@@ -174,7 +178,9 @@ class HealthService:
             verify_backup(backups[0])
         except PersistenceError as error:
             return _fail("backup", "Последняя резервная копия", str(error))
-        return HealthCheck("backup", "Последняя резервная копия", HealthStatus.PASS, backups[0].name)
+        return HealthCheck(
+            "backup", "Последняя резервная копия", HealthStatus.PASS, backups[0].name
+        )
 
     def _disk_state(self) -> HealthCheck:
         path = self._database_path.parent
@@ -183,13 +189,17 @@ class HealthService:
             "disk",
             "Свободное место",
             HealthStatus.INFO,
-            f"{usage.free / (1024 ** 3):.1f} GB доступно на диске базы",
+            f"{usage.free / (1024**3):.1f} GB доступно на диске базы",
         )
 
     @staticmethod
     def _dependency(module_name: str, *, required: bool) -> HealthCheck:
         available = importlib.util.find_spec(module_name) is not None
-        status = HealthStatus.PASS if available else (HealthStatus.FAIL if required else HealthStatus.WARNING)
+        status = (
+            HealthStatus.PASS
+            if available
+            else (HealthStatus.FAIL if required else HealthStatus.WARNING)
+        )
         return HealthCheck(
             f"dependency_{module_name.casefold()}",
             f"Компонент {module_name}",

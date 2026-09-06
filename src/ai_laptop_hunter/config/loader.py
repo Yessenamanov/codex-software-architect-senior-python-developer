@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import tomllib
 from pathlib import Path
-from typing import Any, cast
+from typing import Any
 
 from ai_laptop_hunter.config.models import (
     ApplicationSettings,
+    ChromeCollectorSettings,
     DesktopSettings,
     LoggingSettings,
     OlxSettings,
@@ -35,6 +36,7 @@ def load_settings(
         desktop = payload["desktop"]
         search = payload["search"]
         olx = payload["olx"]
+        chrome_collector = payload["chrome_collector"]
         application = payload["application"]
         privacy = payload["privacy"]
         seller_intelligence = payload["seller_intelligence"]
@@ -79,25 +81,56 @@ def load_settings(
                 listing_published_at_selector=_text(olx, "listing_published_at_selector"),
                 listing_photo_selector=_text(olx, "listing_photo_selector"),
             ),
+            chrome_collector=ChromeCollectorSettings(
+                enabled=_boolean(chrome_collector, "enabled"),
+                host=_loopback_host(chrome_collector, "host"),
+                port=_port(chrome_collector, "port"),
+                allowed_extension_ids=tuple(
+                    _extension_ids(chrome_collector, "allowed_extension_ids")
+                ),
+                max_message_bytes=_positive_integer(chrome_collector, "max_message_bytes"),
+                handshake_timeout_seconds=_positive_integer(
+                    chrome_collector, "handshake_timeout_seconds"
+                ),
+            ),
             seller_intelligence=SellerIntelligenceSettings(
                 enabled=_boolean(seller_intelligence, "enabled"),
                 auto_ignore_enabled=_boolean(seller_intelligence, "auto_ignore_enabled"),
-                likely_commercial_score_threshold=_score(seller_intelligence, "likely_commercial_score_threshold"),
-                auto_ignore_score_threshold=_score(seller_intelligence, "auto_ignore_score_threshold"),
-                auto_ignore_confidence_threshold=_percentage(seller_intelligence, "auto_ignore_confidence_threshold") / 100,
+                likely_commercial_score_threshold=_score(
+                    seller_intelligence, "likely_commercial_score_threshold"
+                ),
+                auto_ignore_score_threshold=_score(
+                    seller_intelligence, "auto_ignore_score_threshold"
+                ),
+                auto_ignore_confidence_threshold=_percentage(
+                    seller_intelligence, "auto_ignore_confidence_threshold"
+                )
+                / 100,
                 minimum_observations=_positive_integer(seller_intelligence, "minimum_observations"),
-                active_listing_threshold=_positive_integer(seller_intelligence, "active_listing_threshold"),
-                laptop_listing_threshold=_positive_integer(seller_intelligence, "laptop_listing_threshold"),
-                repeated_content_threshold=_positive_integer(seller_intelligence, "repeated_content_threshold"),
-                model_variety_threshold=_positive_integer(seller_intelligence, "model_variety_threshold"),
+                active_listing_threshold=_positive_integer(
+                    seller_intelligence, "active_listing_threshold"
+                ),
+                laptop_listing_threshold=_positive_integer(
+                    seller_intelligence, "laptop_listing_threshold"
+                ),
+                repeated_content_threshold=_positive_integer(
+                    seller_intelligence, "repeated_content_threshold"
+                ),
+                model_variety_threshold=_positive_integer(
+                    seller_intelligence, "model_variety_threshold"
+                ),
                 frequency_threshold=_positive_integer(seller_intelligence, "frequency_threshold"),
                 active_listing_weight=_score(seller_intelligence, "active_listing_weight"),
                 laptop_listing_weight=_score(seller_intelligence, "laptop_listing_weight"),
                 repeated_content_weight=_score(seller_intelligence, "repeated_content_weight"),
                 model_variety_weight=_score(seller_intelligence, "model_variety_weight"),
                 frequency_weight=_score(seller_intelligence, "frequency_weight"),
-                commercial_indicator_weight=_score(seller_intelligence, "commercial_indicator_weight"),
-                commercial_indicators=tuple(_string_list(seller_intelligence, "commercial_indicators")),
+                commercial_indicator_weight=_score(
+                    seller_intelligence, "commercial_indicator_weight"
+                ),
+                commercial_indicators=tuple(
+                    _string_list(seller_intelligence, "commercial_indicators")
+                ),
             ),
             redacted_log_fields=tuple(_string_list(privacy, "redacted_log_fields")),
         )
@@ -105,13 +138,17 @@ def load_settings(
         raise ConfigurationError("Configuration has an invalid or missing value") from error
     if settings.desktop.close_to_tray and not settings.desktop.tray_enabled:
         raise ConfigurationError("desktop.close_to_tray requires desktop.tray_enabled")
+    if settings.chrome_collector.enabled and not settings.chrome_collector.allowed_extension_ids:
+        raise ConfigurationError(
+            "chrome_collector.enabled requires at least one allowed extension ID"
+        )
     return settings
 
 
 def _read_toml(config_path: Path) -> dict[str, Any]:
     try:
         with config_path.open("rb") as config_file:
-            return cast(dict[str, Any], tomllib.load(config_file))
+            return tomllib.load(config_file)
     except (OSError, tomllib.TOMLDecodeError) as error:
         raise ConfigurationError(f"Cannot read configuration: {config_path}") from error
 
@@ -192,3 +229,29 @@ def _string_list(section: dict[str, Any], key: str) -> list[str]:
     if not isinstance(value, list) or not all(isinstance(item, str) and item for item in value):
         raise ValueError(key)
     return value
+
+
+def _loopback_host(section: dict[str, Any], key: str) -> str:
+    value = _text(section, key)
+    if value != "127.0.0.1":
+        raise ValueError(key)
+    return value
+
+
+def _port(section: dict[str, Any], key: str) -> int:
+    value = _positive_integer(section, key)
+    if value > 65535:
+        raise ValueError(key)
+    return value
+
+
+def _extension_ids(section: dict[str, Any], key: str) -> list[str]:
+    values = _string_list(section, key)
+    invalid = any(
+        len(value) != 32
+        or any(character not in "abcdefghijklmnop" for character in value)
+        for value in values
+    )
+    if invalid:
+        raise ValueError(key)
+    return values

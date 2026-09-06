@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Protocol
 
 from ai_laptop_hunter.domain.notifications import PendingWindowsNotification
@@ -56,7 +56,7 @@ class WindowsNotificationDispatcher:
             if not accepted:
                 deferred += 1
                 continue
-            if self._repository.mark_sent(notification.idempotency_key, datetime.now(timezone.utc)):
+            if self._repository.mark_sent(notification.idempotency_key, datetime.now(UTC)):
                 delivered += 1
         return DeliverySummary(delivered=delivered, failed=failed, deferred=deferred)
 

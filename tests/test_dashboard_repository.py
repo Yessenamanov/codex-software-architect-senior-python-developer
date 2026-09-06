@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from ai_laptop_hunter.infrastructure.repositories.dashboard import SQLiteDashboardRepository
@@ -10,7 +10,7 @@ def test_dashboard_reports_only_confirmed_realized_profit(tmp_path: Path) -> Non
     connection = initialize_database(tmp_path / "app.sqlite3")
     try:
         deals = SQLiteDealRepository(connection)
-        at = datetime(2026, 8, 12, tzinfo=timezone.utc)
+        at = datetime(2026, 8, 12, tzinfo=UTC)
         deals.create(
             DealDraft(
                 model="Lenovo",

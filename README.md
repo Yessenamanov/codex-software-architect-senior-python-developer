@@ -6,7 +6,14 @@ Local Windows application that monitors OLX laptop listings and highlights listi
 
 ## Status
 
-The project now includes durable listing history, explainable market and deal-economics primitives, a local OCR adapter, and Seller Intelligence. Seller Intelligence applies manual whitelist, manual blacklist, then a conservative automatic commercial-seller policy before expensive image/OCR/analysis work. The full desktop UI and approved automated collection workflow remain in progress.
+The project now includes durable listing history, dedicated hot and potential opportunity
+views, a price-change journal, explainable market and deal-economics primitives, a local OCR
+adapter, and Seller Intelligence. Seller Intelligence applies manual whitelist, manual
+blacklist, then a conservative automatic commercial-seller policy before expensive
+image/OCR/analysis work. The approved automated collection workflow remains in progress.
+The selected collection architecture is a dedicated Google Chrome Manifest V3 extension
+connected to the local desktop application through an authenticated loopback protocol; its
+implementation contract is documented in `docs/CHROME_EXTENSION_SPEC.md`.
 
 ## Prerequisites
 
@@ -57,7 +64,19 @@ $env:PYTHONPATH = "$PWD\src"
 .\.venv\Scripts\python.exe -m ai_laptop_hunter.presentation.main
 ```
 
-The desktop application starts at **«Обзор»**, then provides **«Объявления»**, **«Продавцы»** and **«Сделки»**. Listings deliberately separates records eligible for analysis from filtered technical evidence. The Deals tab records actual asking/purchase/sale prices, combined known costs, negotiation facts, status, and notes. It does not invent missing values or turn one record into a market norm.
+The desktop application starts at **«Обзор»**. **«Горячие»** shows active seller-eligible
+listings rated 90–100, while **«Потенциальные»** shows ratings 70–89. Both support a local
+search and preserve rating-first ordering. **«История цен»** displays every recorded price
+change with the old price, new price, percentage and source link. **«Объявления»** deliberately
+separates records eligible for analysis from filtered technical evidence. **«Продавцы»** and
+**«Сделки»** provide local seller and deal workflows. The Deals tab records actual
+asking/purchase/sale prices, combined known costs, negotiation facts, status, and notes. It
+does not invent missing values or turn one record into a market norm.
+
+The **«Настройки»** tab edits the local search interval, minimum notification rating,
+minimum price-drop percentage, and comma-separated city list. Values are validated before
+the local override is replaced, unrelated overrides are preserved, and the application tells
+the user when a restart is required. Secrets are never written by this screen.
 
 The Deals tab also has an explicit **«Импортировать 3 примера»** action. It imports the user-provided Lenovo, Acer, and Dell history from `resources/seed_deals.json`. Stable import keys make the operation safe to repeat: existing records are skipped, never duplicated. The imported records remain calibration seeds, not live market-price samples.
 

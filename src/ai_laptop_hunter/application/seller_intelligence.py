@@ -42,13 +42,17 @@ class SellerFilterMetrics:
 class SellerIntelligenceService:
     """Persist seller evidence then decide eligibility before images/OCR/analyzer work."""
 
-    def __init__(self, repository: SQLiteSellerRepository, policy: SellerIntelligencePolicy) -> None:
+    def __init__(
+        self, repository: SQLiteSellerRepository, policy: SellerIntelligencePolicy
+    ) -> None:
         self._repository = repository
         self._policy = policy
 
     def evaluate(self, listing: SellerListingInput, observed_at: datetime) -> SellerDecision:
         if listing.identity is None or listing.identity.identity_key is None:
-            return SellerDecision(SellerEligibility.UNKNOWN_SELLER, None, "no stable seller identity supplied")
+            return SellerDecision(
+                SellerEligibility.UNKNOWN_SELLER, None, "no stable seller identity supplied"
+            )
         initial = self._repository.observe(
             identity=listing.identity,
             listing_id=listing.listing_id,
@@ -75,7 +79,10 @@ class SellerIntelligenceService:
             self._policy,
         )
         self._repository.record_classification(
-            initial.internal_id, classification, seller_type_for(classification, self._policy), observed_at
+            initial.internal_id,
+            classification,
+            seller_type_for(classification, self._policy),
+            observed_at,
         )
         decision = decide_seller_eligibility(
             policy=self._policy,
@@ -113,8 +120,18 @@ def policy_from_settings(settings: SellerIntelligenceSettings) -> SellerIntellig
     )
 
 
-def _commercial_indicators(listing: SellerListingInput, policy: SellerIntelligencePolicy) -> tuple[str, ...]:
+def _commercial_indicators(
+    listing: SellerListingInput, policy: SellerIntelligencePolicy
+) -> tuple[str, ...]:
     source = " ".join(
-        value for value in (listing.identity.display_name if listing.identity else None, listing.title, listing.description) if value
+        value
+        for value in (
+            listing.identity.display_name if listing.identity else None,
+            listing.title,
+            listing.description,
+        )
+        if value
     ).casefold()
-    return tuple(indicator for indicator in policy.commercial_indicators if indicator.casefold() in source)
+    return tuple(
+        indicator for indicator in policy.commercial_indicators if indicator.casefold() in source
+    )

@@ -1,0 +1,20 @@
+{
+  "manifest_version": 3,
+  "name": "AI Laptop Hunter Collector",
+  "version": "0.1.0",
+  "description": "Private local collector companion for AI Laptop Hunter.",
+  "minimum_chrome_version": "116",
+  "permissions": ["storage"],
+  "host_permissions": ["https://www.olx.kz/*"],
+  "background": {
+    "service_worker": "service_worker.js",
+    "type": "module"
+  },
+  "action": {
+    "default_title": "AI Laptop Hunter",
+    "default_popup": "popup.html"
+  },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'none'; connect-src ws://127.0.0.1:17654"
+  }
+}

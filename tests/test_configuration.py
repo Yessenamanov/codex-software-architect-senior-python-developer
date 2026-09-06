@@ -14,6 +14,8 @@ def test_default_configuration_is_valid() -> None:
     assert settings.storage.database_path.name == "ai_laptop_hunter.sqlite3"
     assert settings.desktop.single_instance_enabled is True
     assert settings.desktop.close_to_tray is True
+    assert settings.chrome_collector.enabled is False
+    assert settings.chrome_collector.host == "127.0.0.1"
     assert policy_from_settings(settings.seller_intelligence).auto_ignore_score_threshold == 90
 
 
@@ -46,7 +48,9 @@ def test_local_configuration_rejects_unknown_keys(tmp_path: Path) -> None:
     override = tmp_path / "local.toml"
     override.write_text("[desktop]\nunknown_option = true\n", encoding="utf-8")
 
-    with pytest.raises(ConfigurationError, match="Unknown configuration key: desktop.unknown_option"):
+    with pytest.raises(
+        ConfigurationError, match="Unknown configuration key: desktop.unknown_option"
+    ):
         load_settings(Path("config/default.toml"), override)
 
 
@@ -58,3 +62,15 @@ def test_data_root_controls_all_mutable_paths(tmp_path: Path) -> None:
     assert settings.storage.database_path == data_root / "data" / "ai_laptop_hunter.sqlite3"
     assert settings.storage.backup_directory == data_root / "backups"
     assert settings.logging.directory == data_root / "logs"
+
+
+def test_enabled_chrome_collector_requires_allowlisted_extension(tmp_path: Path) -> None:
+    source = Path("config/default.toml").read_text(encoding="utf-8")
+    invalid = source.replace(
+        "[chrome_collector]\nenabled = false", "[chrome_collector]\nenabled = true"
+    )
+    config_path = tmp_path / "default.toml"
+    config_path.write_text(invalid, encoding="utf-8")
+
+    with pytest.raises(ConfigurationError, match="requires at least one allowed extension ID"):
+        load_settings(config_path)

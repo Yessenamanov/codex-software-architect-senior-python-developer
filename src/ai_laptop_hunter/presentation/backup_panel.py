@@ -27,7 +27,8 @@ class BackupPanel(QWidget):
         self._entries: list[BackupEntry] = []
         layout = QVBoxLayout(self)
         explanation = QLabel(
-            "Резервные копии проверяются SQLite integrity_check. Перед восстановлением автоматически "
+            "Резервные копии проверяются SQLite integrity_check. Перед "
+            "восстановлением автоматически "
             "создаётся страховочная копия текущей базы."
         )
         explanation.setWordWrap(True)
@@ -91,7 +92,9 @@ class BackupPanel(QWidget):
         except PersistenceError as error:
             QMessageBox.critical(self, "Копия повреждена", str(error))
             return
-        QMessageBox.information(self, "Проверка завершена", "Резервная копия целостна и совместима.")
+        QMessageBox.information(
+            self, "Проверка завершена", "Резервная копия целостна и совместима."
+        )
 
     def _restore(self) -> None:
         path = self._selected_path()

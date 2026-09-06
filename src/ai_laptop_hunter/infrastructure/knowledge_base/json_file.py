@@ -29,12 +29,16 @@ def _parse_record(payload: Any) -> LaptopKnowledge:
     if not isinstance(payload, dict):
         raise ValueError("record")
     aliases = payload["aliases"]
-    if not isinstance(aliases, list) or not aliases or not all(
-        isinstance(alias, str) and alias.strip() for alias in aliases
+    if (
+        not isinstance(aliases, list)
+        or not aliases
+        or not all(isinstance(alias, str) and alias.strip() for alias in aliases)
     ):
         raise ValueError("aliases")
     liquidity_label = payload.get("liquidity_label")
-    if liquidity_label is not None and (not isinstance(liquidity_label, str) or not liquidity_label.strip()):
+    if liquidity_label is not None and (
+        not isinstance(liquidity_label, str) or not liquidity_label.strip()
+    ):
         raise ValueError("liquidity_label")
     return LaptopKnowledge(
         manufacturer=_required_text(payload, "manufacturer"),

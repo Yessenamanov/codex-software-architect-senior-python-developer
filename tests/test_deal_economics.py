@@ -1,5 +1,9 @@
 from ai_laptop_hunter.domain.deal_economics import DealEconomicsInput, evaluate_deal_economics
-from ai_laptop_hunter.domain.negotiation import NegotiationAssessment, NegotiationSignal, NegotiationSignalType
+from ai_laptop_hunter.domain.negotiation import (
+    NegotiationAssessment,
+    NegotiationSignal,
+    NegotiationSignalType,
+)
 
 
 def test_lenovo_seed_example_preserves_confirmed_profit_and_roi() -> None:
@@ -43,7 +47,9 @@ def test_impossible_profit_target_returns_zero_safe_price_and_false_feasibility(
 def test_negotiation_signals_do_not_invent_a_discount() -> None:
     assessment = NegotiationAssessment(
         signals=(
-            NegotiationSignal(NegotiationSignalType.NEGOTIABLE_TEXT, "Seller explicitly states negotiable"),
+            NegotiationSignal(
+                NegotiationSignalType.NEGOTIABLE_TEXT, "Seller explicitly states negotiable"
+            ),
         )
     )
 

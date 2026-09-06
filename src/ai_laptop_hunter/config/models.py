@@ -53,6 +53,16 @@ class OlxSettings:
 
 
 @dataclass(frozen=True, slots=True)
+class ChromeCollectorSettings:
+    enabled: bool
+    host: str
+    port: int
+    allowed_extension_ids: tuple[str, ...]
+    max_message_bytes: int
+    handshake_timeout_seconds: int
+
+
+@dataclass(frozen=True, slots=True)
 class SellerIntelligenceSettings:
     enabled: bool
     auto_ignore_enabled: bool
@@ -83,5 +93,6 @@ class ApplicationSettings:
     desktop: DesktopSettings
     search: SearchSettings
     olx: OlxSettings
+    chrome_collector: ChromeCollectorSettings
     seller_intelligence: SellerIntelligenceSettings
     redacted_log_fields: tuple[str, ...]

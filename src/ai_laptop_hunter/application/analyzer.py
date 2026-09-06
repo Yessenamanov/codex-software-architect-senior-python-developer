@@ -59,7 +59,9 @@ class EvidenceFirstAnalyzer:
         return next((match for pattern in patterns if (match := pattern.search(text))), None)
 
     @staticmethod
-    def _select_facts(candidates: tuple[ExtractedFact, ...]) -> tuple[list[ExtractedFact], list[str]]:
+    def _select_facts(
+        candidates: tuple[ExtractedFact, ...],
+    ) -> tuple[list[ExtractedFact], list[str]]:
         selected: list[ExtractedFact] = []
         conflicts: list[str] = []
         for field in ("cpu", "ram_gb", "ssd_gb"):

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import sqlite3
 from importlib.resources import files
+from importlib.resources.abc import Traversable
 
 from ai_laptop_hunter.domain.errors import PersistenceError
 
@@ -42,7 +43,7 @@ def _applied_versions(connection: sqlite3.Connection) -> set[str]:
     return {str(row[0]) for row in rows}
 
 
-def _migration_files() -> list[object]:
+def _migration_files() -> list[Traversable]:
     migration_directory = files(MIGRATION_PACKAGE)
     return sorted(
         (item for item in migration_directory.iterdir() if item.name.endswith(".sql")),

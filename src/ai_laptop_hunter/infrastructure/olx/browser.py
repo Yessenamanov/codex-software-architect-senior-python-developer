@@ -2,11 +2,31 @@
 
 from __future__ import annotations
 
+from typing import Any, Protocol
 from urllib.parse import urljoin, urlparse
 
 from ai_laptop_hunter.config.models import OlxSettings
 from ai_laptop_hunter.domain.errors import SourceContractError
 from ai_laptop_hunter.domain.listings import ListingDetails, ListingSummary
+
+
+class BrowserLocator(Protocol):
+    @property
+    def first(self) -> BrowserLocator: ...
+
+    async def wait_for(self) -> None: ...
+
+    async def evaluate_all(self, expression: str, arg: Any = None) -> Any: ...
+
+
+class BrowserPage(Protocol):
+    """Only the browser operations consumed by this optional adapter."""
+
+    async def goto(self, url: str, *, wait_until: str) -> object: ...
+
+    def locator(self, selector: str) -> BrowserLocator: ...
+
+    async def evaluate(self, expression: str, arg: Any = None) -> Any: ...
 
 
 class OlxBrowserSource:
@@ -15,7 +35,7 @@ class OlxBrowserSource:
     def __init__(self, settings: OlxSettings) -> None:
         self._settings = settings
 
-    async def collect_category(self, page: object) -> list[ListingSummary]:
+    async def collect_category(self, page: BrowserPage) -> list[ListingSummary]:
         """Read the configured laptop category through a caller-managed browser page."""
         await page.goto(self._category_url(), wait_until="domcontentloaded")
         await page.locator(self._settings.card_selector).first.wait_for()
@@ -24,7 +44,7 @@ class OlxBrowserSource:
         )
         return [self._summary_from_record(record) for record in records]
 
-    async def collect_listing(self, page: object, listing_url: str) -> ListingDetails:
+    async def collect_listing(self, page: BrowserPage, listing_url: str) -> ListingDetails:
         """Read one public listing page and preserve only source-provided fields."""
         self._validate_listing_url(listing_url)
         await page.goto(listing_url, wait_until="domcontentloaded")
@@ -58,7 +78,9 @@ class OlxBrowserSource:
             price_text=self._optional_text(record, "price"),
             description=self._optional_text(record, "description"),
             published_at_text=self._optional_text(record, "published_at"),
-            photo_urls=tuple(self._absolute_url(url) for url in self._url_list(record, "photo_urls")),
+            photo_urls=tuple(
+                self._absolute_url(url) for url in self._url_list(record, "photo_urls")
+            ),
         )
 
     def _absolute_url(self, value: str) -> str:

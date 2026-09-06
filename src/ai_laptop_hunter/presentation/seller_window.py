@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import QDesktopServices
@@ -22,7 +22,10 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from ai_laptop_hunter.infrastructure.repositories.sellers import SellerListItem, SQLiteSellerRepository
+from ai_laptop_hunter.infrastructure.repositories.sellers import (
+    SellerListItem,
+    SQLiteSellerRepository,
+)
 
 
 class SellerPanel(QWidget):
@@ -55,7 +58,16 @@ class SellerPanel(QWidget):
 
         self._table = QTableWidget(0, 8)
         self._table.setHorizontalHeaderLabels(
-            ["Продавец", "Объявлений", "Ноутбуков", "Commercial", "Статус", "Отфильтровано", "Первое наблюдение", "Последнее наблюдение"]
+            [
+                "Продавец",
+                "Объявлений",
+                "Ноутбуков",
+                "Commercial",
+                "Статус",
+                "Отфильтровано",
+                "Первое наблюдение",
+                "Последнее наблюдение",
+            ]
         )
         self._table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self._table.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
@@ -92,7 +104,11 @@ class SellerPanel(QWidget):
         self._items = self._repository.list_sellers(filter_name)
         self._table.setRowCount(len(self._items))
         for row, item in enumerate(self._items):
-            score = "—" if item.commercial_score is None else f"{item.commercial_score}/100 · {item.commercial_confidence or 0:.0%}"
+            score = (
+                "—"
+                if item.commercial_score is None
+                else f"{item.commercial_score}/100 · {item.commercial_confidence or 0:.0%}"
+            )
             values = (
                 item.display_name or "Без имени",
                 str(item.total_seen_listings),
@@ -119,14 +135,24 @@ class SellerPanel(QWidget):
         if item is None:
             self._details.setText("Выберите продавца, чтобы увидеть причины классификации.")
         else:
-            reasons = "\n".join(f"• {reason}" for reason in item.latest_reasons) or "Причин пока нет."
-            reason = f"\nПричина blacklist: {item.blacklist_reason}" if item.blacklist_reason else ""
+            reasons = (
+                "\n".join(f"• {reason}" for reason in item.latest_reasons) or "Причин пока нет."
+            )
+            reason = (
+                f"\nПричина blacklist: {item.blacklist_reason}" if item.blacklist_reason else ""
+            )
             self._details.setText(f"{_status(item)}\n{reasons}{reason}")
         self._update_action_state()
 
     def _update_action_state(self) -> None:
         item = self._selected()
-        for button in (self._ignore, self._unblock, self._whitelist, self._remove_whitelist, self._open_profile):
+        for button in (
+            self._ignore,
+            self._unblock,
+            self._whitelist,
+            self._remove_whitelist,
+            self._open_profile,
+        ):
             button.setEnabled(item is not None)
         if item is not None:
             self._ignore.setEnabled(not item.blacklisted)
@@ -171,7 +197,9 @@ class SellerPanel(QWidget):
     def _require_selected(self) -> SellerListItem | None:
         item = self._selected()
         if item is None:
-            QMessageBox.information(self, "Продавец не выбран", "Сначала выберите продавца в таблице.")
+            QMessageBox.information(
+                self, "Продавец не выбран", "Сначала выберите продавца в таблице."
+            )
         return item
 
 
@@ -182,7 +210,9 @@ def _reason_dialog(parent: QWidget) -> str | None:
     reason = QLineEdit()
     reason.setPlaceholderText("Например: ломбард, магазин, массовый перекупщик")
     layout.addRow("Причина:", reason)
-    buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+    buttons = QDialogButtonBox(
+        QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
+    )
     buttons.accepted.connect(dialog.accept)
     buttons.rejected.connect(dialog.reject)
     layout.addRow(buttons)
@@ -196,8 +226,12 @@ def _status(item: SellerListItem) -> str:
         return "Whitelist"
     if item.blacklisted:
         return "Blacklist"
-    return {"private": "Частник", "likely_commercial": "Вероятно коммерческий", "commercial": "Коммерческий"}.get(item.seller_type, "Неизвестно")
+    return {
+        "private": "Частник",
+        "likely_commercial": "Вероятно коммерческий",
+        "commercial": "Коммерческий",
+    }.get(item.seller_type, "Неизвестно")
 
 
 def _now() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)

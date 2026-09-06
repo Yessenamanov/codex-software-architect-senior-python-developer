@@ -1,5 +1,5 @@
 import sqlite3
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from ai_laptop_hunter.application.notification_delivery import WindowsNotificationDispatcher
@@ -60,7 +60,7 @@ def test_dispatcher_persists_sender_failure(tmp_path: Path) -> None:
 
 def _queue(tmp_path: Path) -> tuple[sqlite3.Connection, SQLiteNotificationRepository]:
     connection = initialize_database(tmp_path / "application.sqlite3")
-    now = datetime(2026, 8, 12, 12, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 8, 12, 12, 0, tzinfo=UTC)
     SQLiteListingRepository(connection).record_observation(
         ListingObservation(
             listing_id="listing",

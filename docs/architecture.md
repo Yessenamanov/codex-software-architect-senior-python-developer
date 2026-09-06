@@ -18,7 +18,7 @@ The UI never talks to SQLite, Playwright, PaddleOCR, or Telegram directly. Use c
 | --- | --- | --- |
 | Desktop UI | PySide6 | Native-quality Windows desktop UI, tray support, background tasks, maintained Qt binding. |
 | Persistence | SQLite in WAL mode, SQLAlchemy 2 + Alembic | Local-only requirement, transactional integrity, forward migrations. |
-| OLX integration | Decision pending written OLX authorization | The official API cannot read other sellers' listings, so it does not satisfy market monitoring. |
+| OLX integration | Dedicated Chrome Manifest V3 extension plus authenticated loopback transport | The official API cannot read other sellers' listings; a replaceable browser collector supplies observations while the desktop remains the trusted system of record. |
 | OCR | PaddleOCR adapter | Required by the SRS; runs only after original images are obtained. |
 | Secrets | OS credential vault (`keyring`) | Telegram token and chat ID must not be in config, database dumps, or logs. |
 | Background work | One orchestrated search run; bounded worker pool | Keeps UI responsive and ensures SQLite writes remain serialized/short. |
@@ -115,3 +115,18 @@ The correct next decision is external, not technical:
 A configuration-driven Playwright adapter exists for explicit manual runs. It extracts the category-card URL, title, price, location/date text, preview image URL, and listing-page title, price, description, publication text, and photo URLs using the currently recorded public-page selectors. It validates the OLX host and derives identity only from the verified listing URL format.
 
 Scheduled collection remains disabled by default. The adapter does not yet implement the approved request rate, retries, cancellation, image downloading, removal detection, browser lifecycle, or end-to-end orchestration. It also does not extract seller identity, profile inventory, phone data, or photographic-background signals. Those contracts must not be invented: they require permitted real fixtures and an approved operating policy before the scheduler can invoke the adapter.
+
+## Chrome collector decision — 2026-09-05
+
+The product will use a dedicated Google Chrome profile and a private Manifest V3 extension
+for autonomous OLX page collection. The extension is an infrastructure adapter: it owns
+controlled OLX tabs and verified DOM extraction, while the Python desktop application owns
+configuration, scheduling, validation, persistence, seller gating, OCR, analysis, scoring,
+and notifications. Communication uses an authenticated, versioned loopback protocol bound
+to `127.0.0.1`; Native Messaging is retained as a fallback deployment option.
+
+The detailed contract, security boundary, stages, failure model, and acceptance criteria are
+defined in [CHROME_EXTENSION_SPEC.md](CHROME_EXTENSION_SPEC.md). Automated collection stays
+disabled until fixture-backed parsing, circuit breakers, payload validation, and a controlled
+end-to-end run pass. The extension never solves CAPTCHA, conceals automation, rotates proxies,
+contacts sellers, or reads unrelated browser tabs.

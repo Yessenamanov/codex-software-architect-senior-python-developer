@@ -1,6 +1,36 @@
 # Changelog
 
+## Unreleased
+
+- Selected a dedicated Google Chrome Manifest V3 extension as the autonomous OLX collector.
+- Added the CTO-level extension specification covering system boundaries, authenticated
+  loopback transport, collection state machine, privacy, failure handling, delivery stages,
+  test matrix, and acceptance gates.
+- Added the Stage A Chrome collector: a strict TypeScript Manifest V3 extension, one-time
+  pairing popup, fixed loopback endpoint, versioned JSON contract, authenticated Python
+  WebSocket server, replay rejection, message bounds, and disabled-by-default settings.
+
 All notable changes are documented here.
+
+## Unreleased — 2026-09-05
+
+- Add dedicated Hot (90–100) and Potential (70–89) listing screens, restricted to active
+  seller-eligible records and ordered by rating, observation time, then price.
+- Add a price-history screen with previous/current prices, percentage direction, observation
+  time, and source opening.
+- Treat listings without a stable seller identity as eligible in the general listing view,
+  matching the documented safe seller policy.
+- Add an in-application settings screen for validated search interval, notification rating,
+  price-drop threshold, and city overrides. Writes are checked before atomic replacement and
+  preserve unrelated local configuration sections.
+- Record the user-confirmed Dell Latitude 7420 resale for 120,000 KZT, retaining its
+  stable import identity and 107,000 KZT effective purchase cost. Existing imported
+  deals are not overwritten; their outcomes can be edited through the Deals screen.
+- Restore a Python 3.12 development environment on the replacement computer.
+- Repair existing lint and strict typing failures: optional OCR import boundary,
+  browser operation protocols, migration resource types, nullable monetary values,
+  SQLite insert identifiers, and test fixture annotations.
+- Normalize source formatting and SQL line wrapping without changing scoring policy.
 
 ## [0.1.0] - 2026-08-11
 

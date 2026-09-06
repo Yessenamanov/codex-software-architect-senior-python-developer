@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import sqlite3
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from ai_laptop_hunter.domain.errors import PersistenceError
-from ai_laptop_hunter.infrastructure.migrations.runner import apply_migrations, known_migration_versions
+from ai_laptop_hunter.infrastructure.migrations.runner import (
+    apply_migrations,
+    known_migration_versions,
+)
 
 _BACKUP_SUFFIX = ".sqlite3"
 
@@ -25,7 +28,7 @@ def create_backup(
     if not database_path.is_file():
         raise PersistenceError("Cannot back up a missing database")
     backup_directory.mkdir(parents=True, exist_ok=True)
-    timestamp = (created_at or datetime.now(timezone.utc)).astimezone(timezone.utc)
+    timestamp = (created_at or datetime.now(UTC)).astimezone(UTC)
     backup_path = backup_directory / f"ai_laptop_hunter-{timestamp:%Y%m%dT%H%M%SZ}{_BACKUP_SUFFIX}"
     if backup_path.exists():
         raise PersistenceError("Backup filename collision")

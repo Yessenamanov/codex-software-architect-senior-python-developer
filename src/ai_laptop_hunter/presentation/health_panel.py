@@ -14,7 +14,11 @@ from PySide6.QtWidgets import (
 )
 
 from ai_laptop_hunter.application.health_service import HealthReport, HealthService, HealthStatus
-from ai_laptop_hunter.presentation.background_tasks import BackgroundTaskRunner, TaskContext, TaskHandle
+from ai_laptop_hunter.presentation.background_tasks import (
+    BackgroundTaskRunner,
+    TaskContext,
+    TaskHandle,
+)
 
 
 class HealthPanel(QWidget):

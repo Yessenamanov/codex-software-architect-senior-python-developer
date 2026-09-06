@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import sqlite3
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from ai_laptop_hunter.domain.errors import PersistenceError
 
@@ -84,13 +84,26 @@ class SQLiteDealRepository:
                     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
-                        draft.manufacturer, draft.model.strip(), draft.cpu, draft.ram_gb, draft.ssd_gb,
-                        draft.asking_price_minor, draft.purchase_price_minor, draft.sale_price_minor,
-                        draft.currency_code, draft.status, draft.comment, timestamp, timestamp,
-                        import_key, import_source,
+                        draft.manufacturer,
+                        draft.model.strip(),
+                        draft.cpu,
+                        draft.ram_gb,
+                        draft.ssd_gb,
+                        draft.asking_price_minor,
+                        draft.purchase_price_minor,
+                        draft.sale_price_minor,
+                        draft.currency_code,
+                        draft.status,
+                        draft.comment,
+                        timestamp,
+                        timestamp,
+                        import_key,
+                        import_source,
                     ),
                 )
-                deal_id = int(cursor.lastrowid)
+                if cursor.lastrowid is None:
+                    raise PersistenceError("SQLite did not return the created deal identifier")
+                deal_id = cursor.lastrowid
                 self._record_event(
                     deal_id=deal_id,
                     event_type="created",
@@ -102,7 +115,8 @@ class SQLiteDealRepository:
                 if draft.additional_cost_minor:
                     self._connection.execute(
                         """
-                        INSERT INTO deal_costs (deal_id, cost_type, amount_minor, currency_code, note, incurred_at)
+                        INSERT INTO deal_costs (deal_id, cost_type, amount_minor,
+                        currency_code, note, incurred_at)
                         VALUES (?, 'other', ?, ?, 'Combined user-recorded additional cost', ?)
                         """,
                         (deal_id, draft.additional_cost_minor, draft.currency_code, timestamp),
@@ -119,32 +133,61 @@ class SQLiteDealRepository:
                     self._connection.execute(
                         """
                         INSERT INTO negotiations (
-                            deal_id, listing_price_minor, first_offer_minor, counter_offer_minor,
-                            final_purchase_price_minor, currency_code, negotiation_notes, created_at, updated_at
+                            deal_id, listing_price_minor, first_offer_minor,
+                            counter_offer_minor,
+                            final_purchase_price_minor, currency_code, negotiation_notes,
+                            created_at, updated_at
                         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                         """,
-                        (deal_id, draft.asking_price_minor, draft.first_offer_minor, draft.counter_offer_minor,
-                         draft.purchase_price_minor, draft.currency_code, draft.negotiation_notes, timestamp, timestamp),
+                        (
+                            deal_id,
+                            draft.asking_price_minor,
+                            draft.first_offer_minor,
+                            draft.counter_offer_minor,
+                            draft.purchase_price_minor,
+                            draft.currency_code,
+                            draft.negotiation_notes,
+                            timestamp,
+                            timestamp,
+                        ),
                     )
                 return deal_id
         except sqlite3.Error as error:
             raise PersistenceError("Unable to save deal history") from error
 
     def _import_exists(self, import_key: str) -> bool:
-        return self._connection.execute(
-            "SELECT 1 FROM deals WHERE import_key = ?", (import_key,)
-        ).fetchone() is not None
+        return (
+            self._connection.execute(
+                "SELECT 1 FROM deals WHERE import_key = ?", (import_key,)
+            ).fetchone()
+            is not None
+        )
 
     def list_deals(self) -> list[DealListItem]:
         rows = self._connection.execute(
             """
-            SELECT d.id, d.model, d.asking_price_minor, d.purchase_price_minor, d.sale_price_minor,
-                   COALESCE((SELECT SUM(amount_minor) FROM deal_costs c WHERE c.deal_id = d.id), 0),
+            SELECT d.id, d.model, d.asking_price_minor, d.purchase_price_minor,
+            d.sale_price_minor,
+                   COALESCE((SELECT SUM(amount_minor) FROM deal_costs c WHERE c.deal_id =
+                   d.id), 0),
                    d.status, d.comment, d.created_at
             FROM deals d ORDER BY d.created_at DESC, d.id DESC
             """
         ).fetchall()
-        return [DealListItem(int(row[0]), str(row[1]), row[2], row[3], row[4], int(row[5]), str(row[6]), row[7], str(row[8])) for row in rows]
+        return [
+            DealListItem(
+                int(row[0]),
+                str(row[1]),
+                row[2],
+                row[3],
+                row[4],
+                int(row[5]),
+                str(row[6]),
+                row[7],
+                str(row[8]),
+            )
+            for row in rows
+        ]
 
     def update_outcome(
         self,
@@ -163,7 +206,8 @@ class SQLiteDealRepository:
                 cursor = self._connection.execute(
                     """
                     UPDATE deals
-                    SET status = ?, sale_price_minor = ?, comment = COALESCE(?, comment), updated_at = ?
+                    SET status = ?, sale_price_minor = ?, comment = COALESCE(?, comment),
+                    updated_at = ?
                     WHERE id = ?
                     """,
                     (status, sale_price_minor, comment, timestamp, deal_id),
@@ -205,7 +249,8 @@ class SQLiteDealRepository:
                     raise ValueError("Deal was not found")
                 self._connection.execute(
                     """
-                    INSERT INTO deal_costs (deal_id, cost_type, amount_minor, currency_code, note, incurred_at)
+                    INSERT INTO deal_costs (deal_id, cost_type, amount_minor, currency_code,
+                    note, incurred_at)
                     VALUES (?, ?, ?, ?, ?, ?)
                     """,
                     (deal_id, cost_type, amount_minor, str(currency_row[0]), note, timestamp),
@@ -224,12 +269,16 @@ class SQLiteDealRepository:
     def list_events(self, deal_id: int) -> list[DealEvent]:
         rows = self._connection.execute(
             """
-            SELECT event_type, occurred_at, status, sale_price_minor, cost_type, amount_minor, note
+            SELECT event_type, occurred_at, status, sale_price_minor, cost_type, amount_minor,
+            note
             FROM deal_events WHERE deal_id = ? ORDER BY occurred_at DESC, id DESC
             """,
             (deal_id,),
         ).fetchall()
-        return [DealEvent(str(row[0]), str(row[1]), row[2], row[3], row[4], row[5], row[6]) for row in rows]
+        return [
+            DealEvent(str(row[0]), str(row[1]), row[2], row[3], row[4], row[5], row[6])
+            for row in rows
+        ]
 
     def _record_event(
         self,
@@ -246,15 +295,30 @@ class SQLiteDealRepository:
         self._connection.execute(
             """
             INSERT INTO deal_events (
-                deal_id, event_type, occurred_at, status, sale_price_minor, cost_type, amount_minor, note
+                deal_id, event_type, occurred_at, status, sale_price_minor, cost_type,
+                amount_minor, note
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             """,
-            (deal_id, event_type, occurred_at, status, sale_price_minor, cost_type, amount_minor, note),
+            (
+                deal_id,
+                event_type,
+                occurred_at,
+                status,
+                sale_price_minor,
+                cost_type,
+                amount_minor,
+                note,
+            ),
         )
 
 
 def _validate_draft(draft: DealDraft) -> None:
-    if not draft.model.strip() or draft.status not in {"open", "held", "closed_sold", "closed_lost"}:
+    if not draft.model.strip() or draft.status not in {
+        "open",
+        "held",
+        "closed_sold",
+        "closed_lost",
+    }:
         raise ValueError("Deal has invalid required values")
     values = (
         draft.asking_price_minor,
@@ -284,4 +348,4 @@ def _validate_outcome(status: str, sale_price_minor: int | None) -> None:
 def _timestamp(value: datetime) -> str:
     if value.tzinfo is None:
         raise ValueError("Deal timestamp must include a timezone")
-    return value.astimezone(timezone.utc).isoformat(timespec="seconds")
+    return value.astimezone(UTC).isoformat(timespec="seconds")

@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import logging
 import re
-from logging.handlers import RotatingFileHandler
 from collections.abc import Iterable
+from logging.handlers import RotatingFileHandler
 
 from ai_laptop_hunter.config.models import LoggingSettings
 
@@ -19,9 +19,7 @@ def configure_logging(settings: LoggingSettings, redacted_fields: Iterable[str] 
         maxBytes=settings.max_bytes,
         backupCount=settings.backup_count,
     )
-    handler.setFormatter(
-        logging.Formatter("%(asctime)s %(levelname)s %(name)s %(message)s")
-    )
+    handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s %(message)s"))
     handler.addFilter(SecretRedactionFilter(tuple(redacted_fields)))
     root_logger = logging.getLogger()
     root_logger.handlers.clear()
@@ -42,9 +40,7 @@ class SecretRedactionFilter(logging.Filter):
             else re.compile(rf'(?i)(["\'](?:{names})["\']\s*:\s*)["\'][^"\']*["\']')
         )
         self._plain_pattern = (
-            None
-            if not names
-            else re.compile(rf"(?i)(\b(?:{names})\b\s*[=:]\s*)[^\s,;]+")
+            None if not names else re.compile(rf"(?i)(\b(?:{names})\b\s*[=:]\s*)[^\s,;]+")
         )
 
     def filter(self, record: logging.LogRecord) -> bool:

@@ -31,19 +31,29 @@ class SQLiteDashboardRepository:
         return DashboardStatistics(
             listings_total=_count(self._connection, "SELECT COUNT(*) FROM advertisements"),
             listings_eligible=_count(
-                self._connection, "SELECT COUNT(*) FROM advertisements WHERE eligibility_status = 'eligible'"
+                self._connection,
+                "SELECT COUNT(*) FROM advertisements WHERE eligibility_status = 'eligible'",
             ),
             listings_filtered=_count(
                 self._connection,
-                "SELECT COUNT(*) FROM advertisements WHERE eligibility_status IN ('filtered_blacklist', 'filtered_commercial')",
+                "SELECT COUNT(*) FROM advertisements WHERE eligibility_status IN "
+                "('filtered_blacklist', 'filtered_commercial')",
             ),
             sellers_total=_count(self._connection, "SELECT COUNT(*) FROM sellers"),
-            sellers_blacklisted=_count(self._connection, "SELECT COUNT(*) FROM sellers WHERE blacklist_status = 1"),
-            sellers_whitelisted=_count(self._connection, "SELECT COUNT(*) FROM sellers WHERE whitelist_status = 1"),
-            sellers_likely_commercial=_count(
-                self._connection, "SELECT COUNT(*) FROM sellers WHERE seller_type IN ('likely_commercial', 'commercial')"
+            sellers_blacklisted=_count(
+                self._connection, "SELECT COUNT(*) FROM sellers WHERE blacklist_status = 1"
             ),
-            pending_notifications=_count(self._connection, "SELECT COUNT(*) FROM notifications WHERE status = 'pending'"),
+            sellers_whitelisted=_count(
+                self._connection, "SELECT COUNT(*) FROM sellers WHERE whitelist_status = 1"
+            ),
+            sellers_likely_commercial=_count(
+                self._connection,
+                "SELECT COUNT(*) FROM sellers WHERE seller_type IN "
+                "('likely_commercial', 'commercial')",
+            ),
+            pending_notifications=_count(
+                self._connection, "SELECT COUNT(*) FROM notifications WHERE status = 'pending'"
+            ),
             deals_total=_count(self._connection, "SELECT COUNT(*) FROM deals"),
             deals_closed_sold=_count(
                 self._connection, "SELECT COUNT(*) FROM deals WHERE status = 'closed_sold'"
@@ -53,7 +63,8 @@ class SQLiteDashboardRepository:
                 """
                 SELECT COALESCE(SUM(
                     d.sale_price_minor - d.purchase_price_minor -
-                    COALESCE((SELECT SUM(c.amount_minor) FROM deal_costs c WHERE c.deal_id = d.id), 0)
+                    COALESCE((SELECT SUM(c.amount_minor) FROM deal_costs c WHERE c.deal_id =
+                    d.id), 0)
                 ), 0)
                 FROM deals d
                 WHERE d.status = 'closed_sold'

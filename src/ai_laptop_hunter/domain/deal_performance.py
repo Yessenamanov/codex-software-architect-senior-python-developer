@@ -36,7 +36,7 @@ def calculate_actual_deal_performance(
     )
     discount_percent = (
         None
-        if discount_absolute is None or asking_price_minor in {None, 0}
+        if discount_absolute is None or asking_price_minor is None or asking_price_minor == 0
         else discount_absolute / asking_price_minor * 100
     )
     realized_profit = (
@@ -44,7 +44,7 @@ def calculate_actual_deal_performance(
     )
     realized_roi = (
         None
-        if realized_profit is None or all_in_cost in {None, 0}
+        if realized_profit is None or all_in_cost is None or all_in_cost == 0
         else realized_profit / all_in_cost * 100
     )
     return ActualDealPerformance(

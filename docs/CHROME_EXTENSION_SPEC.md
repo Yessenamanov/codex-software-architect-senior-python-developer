@@ -1,0 +1,269 @@
+# AI Laptop Hunter Chrome Collector — technical specification
+
+Status: approved product direction, implementation pending  
+Decision date: 2026-09-05  
+Owner: AI Laptop Hunter  
+Target: Google Chrome on Windows 10/11, Manifest V3
+
+## 1. Product objective
+
+Build a private Chrome extension that discovers new OLX.kz laptop listings without daily
+user input and sends verified observations to the local AI Laptop Hunter desktop
+application. The desktop application remains the system of record and owns persistence,
+seller filtering, OCR, analysis, scoring, history, and notifications.
+
+The extension is a replaceable collection adapter. It must not purchase items, contact
+sellers, reveal phone numbers, solve CAPTCHA challenges, conceal automation, rotate
+proxies, or send browsing data to any remote service operated by this project.
+
+## 2. Definition of done
+
+The collector is complete when a user can configure searches in AI Laptop Hunter, leave
+Chrome and Hunter running, and receive one durable observation for every newly discovered
+eligible OLX listing without opening or pasting URLs manually. Duplicate page visits must
+not create duplicate advertisements or notifications. A changed price must create price
+history. Collection failures must be visible and recoverable without database corruption.
+
+## 3. System boundary
+
+```text
+AI Laptop Hunter scheduler
+        |
+        | authenticated loopback protocol
+        v
+Chrome extension service worker
+        |
+        +--> controlled OLX search tab --> search content script
+        |
+        +--> controlled OLX detail tab --> detail content script
+        |
+        v
+versioned observation envelope
+        |
+        v
+desktop ingestion -> seller gate -> images/OCR -> analysis -> score -> notification
+```
+
+### 3.1 Extension responsibilities
+
+- Receive enabled search definitions from the desktop application.
+- Schedule or accept collection runs while Chrome is running.
+- Reuse only a dedicated Chrome profile created for AI Laptop Hunter.
+- Open one controlled search/detail tab at a time by default.
+- Extract only fields proven against retained, anonymized fixtures.
+- Detect login walls, consent pages, CAPTCHA, HTTP denial, incomplete DOM, and selector
+  drift; stop the affected run and report a typed error.
+- Submit observations through the local authenticated transport.
+- Keep only short-lived operational state needed to finish or resume a run.
+
+### 3.2 Desktop responsibilities
+
+- Own search configuration, interval, city filters, run state, and pause/resume controls.
+- Authenticate every extension request and reject unknown protocol versions/origins.
+- Validate OLX host, canonical URL, listing ID, value types, and summary/detail identity.
+- Deduplicate observations and maintain immutable snapshots and price history.
+- Apply Seller Intelligence before image download, OCR, deep analysis, and notifications.
+- Own retries that cross browser restarts, health reporting, logs, and local backups.
+- Never trust extension payloads merely because they came from localhost.
+
+## 4. Technology and packaging
+
+- Chrome Extension Manifest V3.
+- TypeScript with strict type checking; emitted JavaScript contains no remote code.
+- Service worker for orchestration and content scripts for DOM extraction.
+- Minimal extension popup: connection, last run, pause/resume, and error state only.
+- No analytics, advertisements, remote configuration, CDN scripts, or third-party runtime
+  dependencies unless reviewed and pinned.
+- Development installation uses Chrome `Load unpacked`. A signed/store distribution
+  decision is a separate release gate.
+
+The extension source lives under `extension/chrome/`. It has its own lint, type-check, unit
+test, fixture test, and deterministic build commands. The built directory is generated and
+must not be committed unless the release process explicitly changes that policy.
+
+## 5. Local transport
+
+### 5.1 Chosen design
+
+Use a loopback WebSocket endpoint owned by AI Laptop Hunter, bound only to
+`127.0.0.1` on a configured fixed port. A dynamic port isn't used because a Chrome
+extension cannot read the desktop application's private filesystem to discover it. The
+desktop creates a random long-lived pairing token in its private
+`%LOCALAPPDATA%\AI Laptop Hunter` runtime directory. During one-time setup, the user pairs
+the extension through the desktop UI; the extension stores the token in
+`chrome.storage.local`. The token is never committed, logged, placed in URLs, or stored in
+SQLite.
+
+Chrome extension identity must be allow-listed during the handshake. Every message uses a
+request ID and protocol version. Invalid tokens, origins, oversized frames, replayed request
+IDs, and incompatible versions are rejected before payload parsing.
+
+Native Messaging remains a fallback if Chrome prevents a reliable loopback connection.
+It is not the first implementation because it requires per-machine host registration and
+couples installation to the final extension ID.
+
+### 5.2 Message contract
+
+Required message families:
+
+- `hello` / `hello_ack`: version and capability negotiation.
+- `searches_snapshot`: full enabled search configuration with revision number.
+- `run_requested`: run ID, search IDs, and deadline.
+- `run_started`, `run_progress`, `run_completed`, `run_failed`, `run_cancelled`.
+- `listing_summary`: source URL, stable listing ID, title, explicit price text, location/date
+  text, preview image URL, source search ID, observed timestamp, parser contract version.
+- `listing_detail`: matching listing ID/URL, title, explicit price text, description,
+  publication text, photo URLs, source timestamp, parser contract version.
+- `collector_health`: extension/browser version, last success, last typed error, CAPTCHA or
+  access-denial state, and fixture-contract version.
+
+Unknown fields are ignored only within a compatible minor protocol version. Missing
+required fields, invalid types, non-OLX hosts, and summary/detail ID mismatches reject that
+observation. Payload and image-size limits are mandatory.
+
+## 6. Collection workflow
+
+1. Hunter starts the loopback endpoint and scheduler.
+2. The extension connects, authenticates, and receives the current searches revision.
+3. At the requested interval, Hunter creates a durable run ID.
+4. The extension visits each enabled search URL in a controlled tab.
+5. The search script waits for a proven completion condition, then extracts visible cards.
+6. The desktop rejects known unchanged listing fingerprints before detail work.
+7. The extension visits unknown or changed listings sequentially and extracts detail data.
+8. The desktop validates and persists the observation transactionally.
+9. Seller gating runs before downloading photos or invoking OCR.
+10. The extension closes only tabs it created and reports the final run state.
+
+Only one run may be active. A new schedule tick while a run is active is coalesced into one
+future run. Cancellation stops new navigation and allows an in-flight message to reach a
+transaction boundary.
+
+## 7. Operating policy
+
+Initial defaults must be conservative and configurable in the desktop application:
+
+- 15-minute minimum interval per search until real measurements justify another value.
+- One OLX navigation at a time.
+- Bounded detail-page budget per run.
+- Cached known-listing fingerprints to avoid unnecessary detail visits.
+- Exponential backoff with jitter for transient navigation failures.
+- Immediate circuit breaker for CAPTCHA, repeated 403/429 responses, unexpected login
+  challenges, or repeated selector-contract failure.
+- No automatic retry while the circuit breaker is open. The UI explains the reason and
+  requires the user to resolve a browser challenge normally before collection resumes.
+
+These defaults are operational safeguards, not a claim of permission from OLX. The
+collector must remain disabled by default until current OLX pages have been captured as
+anonymized fixtures and the user-facing experimental-source notice is implemented.
+
+## 8. Data and privacy
+
+- Collect only fields needed by the existing listing, seller, price, OCR, and scoring
+  contracts.
+- Do not collect phone numbers, private messages, contacts, unrelated browsing history,
+  cookies, passwords, or data from non-OLX tabs.
+- Content scripts match only explicit `https://www.olx.kz/` URL patterns.
+- Host permissions use the narrowest OLX and loopback scopes supported by Chrome.
+- Raw page HTML is not retained in production. Sanitized fixtures remove seller contact
+  data, account identifiers, query secrets, and unrelated content before commit.
+- Images are temporary inputs and follow the existing local deletion/retention policy.
+- Logs contain run/listing IDs and typed errors, never tokens, cookies, full HTML, or
+  private browser state.
+
+## 9. Failure model
+
+The extension must report stable error codes rather than free-form-only messages:
+
+- `desktop_unavailable`
+- `authentication_failed`
+- `protocol_incompatible`
+- `navigation_timeout`
+- `access_denied`
+- `captcha_required`
+- `login_required`
+- `selector_contract_changed`
+- `listing_identity_mismatch`
+- `payload_rejected`
+- `run_cancelled`
+
+One malformed listing does not fail the whole run. Access denial, CAPTCHA, protocol
+failure, or broad selector drift stops the run to prevent repeated traffic and bad data.
+
+## 10. Delivery stages and acceptance gates
+
+### Stage A — skeleton and contract
+
+- Create Manifest V3 extension, strict TypeScript build, service worker, popup, and tests.
+- Define the versioned message schemas in one language-neutral JSON Schema source.
+- Add desktop loopback server behind a disabled feature flag.
+- Prove authenticated handshake, reconnect, size limits, and rejection paths locally.
+
+Acceptance: no OLX network access; all contract/security tests pass.
+
+### Stage B — fixture-backed extraction
+
+- Capture current search/detail pages through a normal user-visible Chrome session.
+- Sanitize and approve fixtures before committing them.
+- Implement search and detail content scripts only against those fixtures.
+- Add selector-change and malformed-page regression tests.
+
+Acceptance: required fields match the existing Python OLX contract; no invented seller
+identity or missing evidence is produced.
+
+### Stage C — controlled end-to-end run
+
+- Add controlled tab lifecycle, deduplication handshake, progress, cancellation, timeouts,
+  backoff, and circuit breaker.
+- Connect accepted observations to existing transactional ingestion.
+- Demonstrate a manual run against OLX with visible diagnostics.
+
+Acceptance: repeated run creates no duplicates; a price change creates exactly one history
+event; interruption leaves SQLite valid.
+
+### Stage D — autonomous scheduling
+
+- Connect the existing desktop scheduler to extension availability and collection runs.
+- Add startup/reconnect behavior, pause/resume, latest-success age, and actionable health UI.
+- Run a bounded soak test using the dedicated Chrome profile.
+
+Acceptance: automatic runs recover from Chrome/desktop restart, never overlap, stop on
+CAPTCHA/access denial, and notify only through the existing durable notification pipeline.
+
+### Stage E — release hardening
+
+- Package extension and desktop companion coherently.
+- Add upgrade compatibility tests for protocol and parser-contract versions.
+- Load-test 100,000 persisted listings and process interruption recovery.
+- Document installation, repair, uninstall, data retention, and emergency disable steps.
+
+Acceptance: Windows release checklist passes; no secrets or runtime data are present in
+source, artifacts, or logs.
+
+## 11. Test matrix
+
+- Unit: URL/ID validation, message schemas, state machine, backoff, circuit breaker.
+- Fixture: normal listing, negotiable/no price, promoted card, missing field, removed ad,
+  changed markup, duplicate card, conflicting summary/detail ID, multiple photo variants.
+- Integration: extension-to-loopback authentication, reconnect, replay rejection, payload
+  bounds, cancellation, desktop unavailable, Chrome restart.
+- End-to-end: discovery, unchanged repeat, price change, seller gate, OCR handoff,
+  notification idempotency, graceful shutdown.
+- Non-functional: bounded CPU/memory, no overlapping runs, no non-OLX tab access, no token
+  leakage, SQLite integrity after forced interruption.
+
+## 12. Scope exclusions for the first release
+
+- Firefox, Edge, Brave, macOS, Linux, and mobile browsers.
+- Chrome Web Store publication.
+- Cloud collection or synchronization.
+- CAPTCHA solving, fingerprint spoofing, proxy rotation, or access-control circumvention.
+- Automatic seller contact, phone extraction, messaging, or purchasing.
+- Scraping private account pages or unrelated tabs.
+
+## 13. Estimate
+
+With the existing desktop scheduler, ingestion, SQLite history, OCR adapter, rating core,
+and UI foundation, Stages A–D are estimated at 8–14 focused engineering days after Chrome
+is available for real-page fixture validation. Stage E depends on soak-test findings and
+the chosen extension distribution method. This estimate assumes one developer, OLX.kz
+only, sequential collection, and no CAPTCHA bypass requirement.

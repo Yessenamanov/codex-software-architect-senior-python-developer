@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -38,13 +38,50 @@ def test_current_listing_projection_can_separate_filtered_records(tmp_path: Path
     repository = SQLiteListingRepository(connection)
     repository.record_observation(_observation(price_minor=600_000))
     connection.execute(
-        "UPDATE advertisements SET eligibility_status = 'filtered_blacklist', eligibility_reason = 'manual blacklist'"
+        "UPDATE advertisements SET eligibility_status = "
+        "'filtered_blacklist', eligibility_reason = 'manual blacklist'"
     )
     connection.commit()
 
     assert repository.list_current("eligible") == []
     filtered = repository.list_current("filtered")
     assert filtered[0].eligibility_reason == "manual blacklist"
+    connection.close()
+
+
+def test_opportunity_bands_exclude_filtered_and_unrated_listings(tmp_path: Path) -> None:
+    connection = initialize_database(tmp_path / "application.sqlite3")
+    repository = SQLiteListingRepository(connection)
+    repository.record_observation(_observation(price_minor=100_000, listing_id="hot"))
+    repository.record_observation(_observation(price_minor=90_000, listing_id="potential"))
+    repository.record_observation(_observation(price_minor=80_000, listing_id="filtered"))
+    repository.record_observation(_observation(price_minor=70_000, listing_id="unrated"))
+    connection.execute("UPDATE advertisements SET rating = 95 WHERE listing_id = 'hot'")
+    connection.execute("UPDATE advertisements SET rating = 81 WHERE listing_id = 'potential'")
+    connection.execute(
+        "UPDATE advertisements SET rating = 99, "
+        "eligibility_status = 'filtered_commercial' WHERE listing_id = 'filtered'"
+    )
+    connection.commit()
+
+    assert [item.listing_id for item in repository.list_opportunities(90, 100)] == ["hot"]
+    assert [item.listing_id for item in repository.list_opportunities(70, 89)] == ["potential"]
+    connection.close()
+
+
+def test_price_history_projection_includes_listing_context(tmp_path: Path) -> None:
+    connection = initialize_database(tmp_path / "application.sqlite3")
+    repository = SQLiteListingRepository(connection)
+    repository.record_observation(_observation(price_minor=100_000))
+    repository.record_observation(_observation(price_minor=85_000))
+
+    history = repository.list_price_history()
+
+    assert len(history) == 1
+    assert history[0].title == "Example laptop"
+    assert history[0].previous_price_minor == 100_000
+    assert history[0].new_price_minor == 85_000
+    assert history[0].change_percent == -15.0
     connection.close()
 
 
@@ -73,10 +110,10 @@ def test_observation_rolls_back_all_records_when_snapshot_insert_fails(tmp_path:
     assert (current_count, snapshot_count, price_history_count) == (0, 0, 0)
 
 
-def _observation(price_minor: int) -> ListingObservation:
+def _observation(price_minor: int, listing_id: str = "example-id") -> ListingObservation:
     return ListingObservation(
-        listing_id="example-id",
-        source_url="https://www.olx.kz/d/obyavlenie/example-IDexample.html",
+        listing_id=listing_id,
+        source_url=f"https://www.olx.kz/d/obyavlenie/example-ID{listing_id}.html",
         title="Example laptop",
         description="Verified source text",
         price_minor=price_minor,
@@ -84,5 +121,5 @@ def _observation(price_minor: int) -> ListingObservation:
         location_text="Example city",
         published_at_text="Published today",
         photo_urls=("https://example.invalid/photo.jpg",),
-        observed_at=datetime(2026, 8, 11, 12, 0, tzinfo=timezone.utc),
+        observed_at=datetime(2026, 8, 11, 12, 0, tzinfo=UTC),
     )

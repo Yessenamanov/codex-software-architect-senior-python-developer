@@ -10,9 +10,7 @@ def test_logging_redacts_configured_plain_and_json_secrets(tmp_path: Path) -> No
         LoggingSettings(directory=tmp_path, level="INFO", max_bytes=100_000, backup_count=1),
         ("token", "password"),
     )
-    logging.getLogger("test").info(
-        'token=plain-secret payload={"password": "json-secret"}'
-    )
+    logging.getLogger("test").info('token=plain-secret payload={"password": "json-secret"}')
     for handler in logging.getLogger().handlers:
         handler.flush()
 

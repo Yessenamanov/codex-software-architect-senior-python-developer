@@ -45,10 +45,10 @@ def evaluate_deal_economics(inputs: DealEconomicsInput) -> DealEconomicsResult:
         if inputs.quick_sale_value_minor is None
         else inputs.quick_sale_value_minor - additional_costs - inputs.minimum_desired_profit_minor
     )
-    maximum_safe_price = (
-        None if raw_maximum_safe_price is None else max(0, raw_maximum_safe_price)
+    maximum_safe_price = None if raw_maximum_safe_price is None else max(0, raw_maximum_safe_price)
+    asking_profit, asking_roi = _scenario(
+        inputs.quick_sale_value_minor, inputs.asking_price_minor, additional_costs
     )
-    asking_profit, asking_roi = _scenario(inputs.quick_sale_value_minor, inputs.asking_price_minor, additional_costs)
     negotiated_profit, negotiated_roi = _scenario(
         inputs.quick_sale_value_minor, inputs.negotiated_price_minor, additional_costs
     )
@@ -65,7 +65,9 @@ def evaluate_deal_economics(inputs: DealEconomicsInput) -> DealEconomicsResult:
 
 
 def _scenario(
-    quick_sale_value_minor: int | None, purchase_price_minor: int | None, additional_costs_minor: int
+    quick_sale_value_minor: int | None,
+    purchase_price_minor: int | None,
+    additional_costs_minor: int,
 ) -> tuple[int | None, float | None]:
     if quick_sale_value_minor is None or purchase_price_minor is None:
         return None, None

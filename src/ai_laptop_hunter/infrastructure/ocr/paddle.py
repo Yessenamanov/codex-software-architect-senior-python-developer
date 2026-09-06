@@ -36,9 +36,11 @@ class PaddleOcrAdapter:
 def create_local_paddle_ocr(*, language: str | None, device: str | None) -> PaddleOcrAdapter:
     """Create a local PaddleOCR 3.x engine; importing the optional package happens here."""
     try:
-        from paddleocr import PaddleOCR
+        from paddleocr import PaddleOCR  # type: ignore[import-not-found]
     except ImportError as error:
-        raise ExternalServiceError("PaddleOCR is not installed; install the 'ocr' optional dependency") from error
+        raise ExternalServiceError(
+            "PaddleOCR is not installed; install the 'ocr' optional dependency"
+        ) from error
     engine = PaddleOCR(
         lang=language,
         device=device,

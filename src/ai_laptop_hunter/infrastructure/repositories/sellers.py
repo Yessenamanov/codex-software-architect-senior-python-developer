@@ -6,10 +6,14 @@ import hashlib
 import json
 import sqlite3
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from ai_laptop_hunter.domain.errors import PersistenceError
-from ai_laptop_hunter.domain.sellers import SellerClassification, SellerClassificationSource, SellerIdentity
+from ai_laptop_hunter.domain.sellers import (
+    SellerClassification,
+    SellerClassificationSource,
+    SellerIdentity,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -81,8 +85,16 @@ class SQLiteSellerRepository:
                         title_fingerprint, description_fingerprint, eligibility_status
                     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                     """,
-                    (seller_id, listing_id, timestamp, city_text, int(is_laptop), title_fingerprint,
-                     description_fingerprint, eligibility_status),
+                    (
+                        seller_id,
+                        listing_id,
+                        timestamp,
+                        city_text,
+                        int(is_laptop),
+                        title_fingerprint,
+                        description_fingerprint,
+                        eligibility_status,
+                    ),
                 )
                 self._update_aggregate_counts(seller_id, timestamp)
                 self._link_listing(seller_id, listing_id, eligibility_status)
@@ -91,27 +103,43 @@ class SQLiteSellerRepository:
             raise PersistenceError("Unable to persist seller observation") from error
 
     def record_classification(
-        self, seller_id: int, classification: SellerClassification, seller_type: str, observed_at: datetime
+        self,
+        seller_id: int,
+        classification: SellerClassification,
+        seller_type: str,
+        observed_at: datetime,
     ) -> None:
         try:
             with self._connection:
                 self._connection.execute(
                     """
-                    UPDATE sellers SET commercial_score = ?, commercial_confidence = ?, seller_type = ?,
+                    UPDATE sellers SET commercial_score = ?, commercial_confidence = ?,
+                    seller_type = ?,
                     updated_at = ? WHERE internal_id = ?
                     """,
-                    (classification.commercial_score, classification.commercial_confidence, seller_type,
-                     _timestamp(observed_at), seller_id),
+                    (
+                        classification.commercial_score,
+                        classification.commercial_confidence,
+                        seller_type,
+                        _timestamp(observed_at),
+                        seller_id,
+                    ),
                 )
                 self._connection.execute(
                     """
                     INSERT INTO seller_classifications (
-                        seller_id, source, commercial_score, commercial_confidence, reasons_json, created_at
+                        seller_id, source, commercial_score, commercial_confidence,
+                        reasons_json, created_at
                     ) VALUES (?, ?, ?, ?, ?, ?)
                     """,
-                    (seller_id, SellerClassificationSource.AUTOMATIC.value, classification.commercial_score,
-                     classification.commercial_confidence, json.dumps(classification.reasons, ensure_ascii=False),
-                     _timestamp(observed_at)),
+                    (
+                        seller_id,
+                        SellerClassificationSource.AUTOMATIC.value,
+                        classification.commercial_score,
+                        classification.commercial_confidence,
+                        json.dumps(classification.reasons, ensure_ascii=False),
+                        _timestamp(observed_at),
+                    ),
                 )
         except sqlite3.Error as error:
             raise PersistenceError("Unable to persist seller classification") from error
@@ -123,13 +151,15 @@ class SQLiteSellerRepository:
                 self._connection.execute(
                     """
                     UPDATE seller_observations SET eligibility_status = ?
-                    WHERE id = (SELECT MAX(id) FROM seller_observations WHERE seller_id = ? AND listing_id = ?)
+                    WHERE id = (SELECT MAX(id) FROM seller_observations WHERE seller_id = ? AND
+                    listing_id = ?)
                     """,
                     (status, seller_id, listing_id),
                 )
                 self._connection.execute(
                     """
-                    UPDATE advertisements SET seller_id = ?, eligibility_status = ?, eligibility_reason = ?
+                    UPDATE advertisements SET seller_id = ?, eligibility_status = ?,
+                    eligibility_reason = ?
                     WHERE listing_id = ?
                     """,
                     (seller_id, status, reason, listing_id),
@@ -150,7 +180,9 @@ class SQLiteSellerRepository:
                     "UPDATE sellers SET whitelist_status = 1, updated_at = ? WHERE internal_id = ?",
                     (_timestamp(at), seller_id),
                 )
-                self._record_manual_event(seller_id, SellerClassificationSource.MANUAL_WHITELIST, (), at)
+                self._record_manual_event(
+                    seller_id, SellerClassificationSource.MANUAL_WHITELIST, (), at
+                )
                 self._update_listing_eligibility(seller_id, "eligible", "manual whitelist")
         except sqlite3.Error as error:
             raise PersistenceError("Unable to whitelist seller") from error
@@ -179,7 +211,8 @@ class SQLiteSellerRepository:
                    s.first_seen_at, s.last_seen_at,
                    (SELECT COUNT(*) FROM advertisements a WHERE a.seller_id = s.internal_id
                     AND a.eligibility_status IN ('filtered_blacklist', 'filtered_commercial')),
-                   (SELECT reasons_json FROM seller_classifications c WHERE c.seller_id = s.internal_id
+                   (SELECT reasons_json FROM seller_classifications c
+                    WHERE c.seller_id = s.internal_id
                     ORDER BY c.id DESC LIMIT 1)
             FROM sellers s {where}
             ORDER BY s.last_seen_at DESC, s.internal_id DESC
@@ -188,12 +221,20 @@ class SQLiteSellerRepository:
         ).fetchall()
         return [
             SellerListItem(
-                internal_id=int(row[0]), display_name=row[1], profile_url=row[2],
-                total_seen_listings=int(row[3]), laptop_listing_count=int(row[4]),
+                internal_id=int(row[0]),
+                display_name=row[1],
+                profile_url=row[2],
+                total_seen_listings=int(row[3]),
+                laptop_listing_count=int(row[4]),
                 commercial_score=None if row[5] is None else int(row[5]),
-                commercial_confidence=None if row[6] is None else float(row[6]), seller_type=str(row[7]),
-                blacklisted=bool(row[8]), whitelisted=bool(row[9]), blacklist_reason=row[10],
-                first_seen_at=str(row[11]), last_seen_at=str(row[12]), filtered_listing_count=int(row[13]),
+                commercial_confidence=None if row[6] is None else float(row[6]),
+                seller_type=str(row[7]),
+                blacklisted=bool(row[8]),
+                whitelisted=bool(row[9]),
+                blacklist_reason=row[10],
+                first_seen_at=str(row[11]),
+                last_seen_at=str(row[12]),
+                filtered_listing_count=int(row[13]),
                 latest_reasons=tuple(json.loads(row[14])) if row[14] else (),
             )
             for row in rows
@@ -203,20 +244,34 @@ class SQLiteSellerRepository:
         self._connection.execute(
             """
             INSERT INTO sellers (
-                platform, identity_key, platform_seller_id, profile_url, display_name, normalized_name,
+                platform, identity_key, platform_seller_id, profile_url, display_name,
+                normalized_name,
                 first_seen_at, last_seen_at, created_at, updated_at
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(identity_key) DO UPDATE SET
-                platform_seller_id = COALESCE(excluded.platform_seller_id, sellers.platform_seller_id),
+                platform_seller_id = COALESCE(excluded.platform_seller_id,
+                sellers.platform_seller_id),
                 profile_url = COALESCE(excluded.profile_url, sellers.profile_url),
                 display_name = COALESCE(excluded.display_name, sellers.display_name),
                 normalized_name = COALESCE(excluded.normalized_name, sellers.normalized_name),
                 last_seen_at = excluded.last_seen_at, updated_at = excluded.updated_at
             """,
-            (identity.platform, key, identity.platform_seller_id, identity.profile_url, identity.display_name,
-             identity.normalized_name, timestamp, timestamp, timestamp, timestamp),
+            (
+                identity.platform,
+                key,
+                identity.platform_seller_id,
+                identity.profile_url,
+                identity.display_name,
+                identity.normalized_name,
+                timestamp,
+                timestamp,
+                timestamp,
+                timestamp,
+            ),
         )
-        row = self._connection.execute("SELECT internal_id FROM sellers WHERE identity_key = ?", (key,)).fetchone()
+        row = self._connection.execute(
+            "SELECT internal_id FROM sellers WHERE identity_key = ?", (key,)
+        ).fetchone()
         if row is None:
             raise PersistenceError("Seller upsert did not produce an identifier")
         return int(row[0])
@@ -225,10 +280,14 @@ class SQLiteSellerRepository:
         self._connection.execute(
             """
             UPDATE sellers SET
-                total_seen_listings = (SELECT COUNT(DISTINCT listing_id) FROM seller_observations WHERE seller_id = ?),
-                active_seen_listings = (SELECT COUNT(DISTINCT listing_id) FROM seller_observations WHERE seller_id = ?),
-                laptop_listing_count = (SELECT COUNT(DISTINCT listing_id) FROM seller_observations WHERE seller_id = ? AND is_laptop = 1),
-                other_listing_count = (SELECT COUNT(DISTINCT listing_id) FROM seller_observations WHERE seller_id = ? AND is_laptop = 0),
+                total_seen_listings = (SELECT COUNT(DISTINCT listing_id) FROM
+                seller_observations WHERE seller_id = ?),
+                active_seen_listings = (SELECT COUNT(DISTINCT listing_id) FROM
+                seller_observations WHERE seller_id = ?),
+                laptop_listing_count = (SELECT COUNT(DISTINCT listing_id) FROM
+                seller_observations WHERE seller_id = ? AND is_laptop = 1),
+                other_listing_count = (SELECT COUNT(DISTINCT listing_id) FROM
+                seller_observations WHERE seller_id = ? AND is_laptop = 0),
                 updated_at = ?
             WHERE internal_id = ?
             """,
@@ -238,7 +297,8 @@ class SQLiteSellerRepository:
     def _link_listing(self, seller_id: int, listing_id: str, status: str) -> None:
         self._connection.execute(
             """
-            UPDATE advertisements SET seller_id = ?, eligibility_status = ?, eligibility_reason = ?
+            UPDATE advertisements SET seller_id = ?, eligibility_status = ?, eligibility_reason
+            = ?
             WHERE listing_id = ?
             """,
             (seller_id, status, "seller intelligence", listing_id),
@@ -258,15 +318,28 @@ class SQLiteSellerRepository:
         repeated_titles = self._repeated_count(seller_id, "title_fingerprint")
         repeated_descriptions = self._repeated_count(seller_id, "description_fingerprint")
         models = self._connection.execute(
-            "SELECT COUNT(DISTINCT title_fingerprint) FROM seller_observations WHERE seller_id = ? AND is_laptop = 1",
+            "SELECT COUNT(DISTINCT title_fingerprint) FROM "
+            "seller_observations WHERE seller_id = ? AND is_laptop = 1",
             (seller_id,),
         ).fetchone()[0]
         recent = self._connection.execute(
-            "SELECT COUNT(DISTINCT listing_id) FROM seller_observations WHERE seller_id = ? AND observed_at >= datetime('now', '-30 days')",
+            "SELECT COUNT(DISTINCT listing_id) FROM seller_observations WHERE "
+            "seller_id = ? AND observed_at >= datetime('now', '-30 days')",
             (seller_id,),
         ).fetchone()[0]
-        return SellerState(int(row[0]), bool(row[1]), bool(row[2]), int(row[3]), int(row[4]), int(row[5]),
-                           int(row[6]), repeated_titles, repeated_descriptions, int(models), int(recent))
+        return SellerState(
+            int(row[0]),
+            bool(row[1]),
+            bool(row[2]),
+            int(row[3]),
+            int(row[4]),
+            int(row[5]),
+            int(row[6]),
+            repeated_titles,
+            repeated_descriptions,
+            int(models),
+            int(recent),
+        )
 
     def _repeated_count(self, seller_id: int, column: str) -> int:
         row = self._connection.execute(
@@ -278,33 +351,50 @@ class SQLiteSellerRepository:
         ).fetchone()
         return int(row[0])
 
-    def _set_manual_status(self, seller_id: int, blacklist: bool, reason: str | None, at: datetime) -> None:
+    def _set_manual_status(
+        self, seller_id: int, blacklist: bool, reason: str | None, at: datetime
+    ) -> None:
         try:
             with self._connection:
                 self._connection.execute(
-                    "UPDATE sellers SET blacklist_status = ?, blacklist_reason = ?, updated_at = ? WHERE internal_id = ?",
+                    "UPDATE sellers SET blacklist_status = ?, blacklist_reason = ?, "
+                    "updated_at = ? WHERE internal_id = ?",
                     (int(blacklist), reason if blacklist else None, _timestamp(at), seller_id),
                 )
                 if blacklist:
-                    self._record_manual_event(seller_id, SellerClassificationSource.MANUAL_BLACKLIST,
-                                              (reason or "manual blacklist",), at)
+                    self._record_manual_event(
+                        seller_id,
+                        SellerClassificationSource.MANUAL_BLACKLIST,
+                        (reason or "manual blacklist",),
+                        at,
+                    )
                 self._update_listing_eligibility(
                     seller_id,
                     "filtered_blacklist" if blacklist else "eligible",
-                    "manual blacklist" if blacklist else "blacklist removed; re-evaluate on next observation",
+                    "manual blacklist"
+                    if blacklist
+                    else "blacklist removed; re-evaluate on next observation",
                 )
         except sqlite3.Error as error:
             raise PersistenceError("Unable to update seller blacklist") from error
 
-    def _record_manual_event(self, seller_id: int, source: SellerClassificationSource, reasons: tuple[str, ...], at: datetime) -> None:
+    def _record_manual_event(
+        self,
+        seller_id: int,
+        source: SellerClassificationSource,
+        reasons: tuple[str, ...],
+        at: datetime,
+    ) -> None:
         self._connection.execute(
-            "INSERT INTO seller_classifications (seller_id, source, reasons_json, created_at) VALUES (?, ?, ?, ?)",
+            "INSERT INTO seller_classifications (seller_id, source, "
+            "reasons_json, created_at) VALUES (?, ?, ?, ?)",
             (seller_id, source.value, json.dumps(reasons, ensure_ascii=False), _timestamp(at)),
         )
 
     def _update_listing_eligibility(self, seller_id: int, status: str, reason: str) -> None:
         self._connection.execute(
-            "UPDATE advertisements SET eligibility_status = ?, eligibility_reason = ? WHERE seller_id = ?",
+            "UPDATE advertisements SET eligibility_status = ?, "
+            "eligibility_reason = ? WHERE seller_id = ?",
             (status, reason, seller_id),
         )
 
@@ -312,7 +402,7 @@ class SQLiteSellerRepository:
 def _timestamp(value: datetime) -> str:
     if value.tzinfo is None:
         raise ValueError("Seller observation timestamp must include a timezone")
-    return value.astimezone(timezone.utc).isoformat(timespec="seconds")
+    return value.astimezone(UTC).isoformat(timespec="seconds")
 
 
 def _fingerprint(value: str) -> str:

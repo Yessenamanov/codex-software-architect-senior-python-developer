@@ -4,6 +4,7 @@
 
 - [x] Confirm target marketplace: OLX Kazakhstan (`olx.kz`).
 - [x] Verify official API scope: it cannot read other sellers' listings; unsuitable for market monitoring.
+- [x] Select a dedicated Google Chrome Manifest V3 extension as the autonomous browser-collection architecture.
 - [ ] Request written OLX approval for a rate-limited public-listing monitoring integration or access to a partner API.
 - [ ] Record OLX-approved access method, rate limit, scope, and retention rules before implementing any collection adapter.
 - [ ] Collect anonymized real listing fixtures (search page, listing page, image variants, removal/change cases) and version their contract tests.
@@ -29,6 +30,10 @@
 
 - [x] Verify the public OLX.kz category and listing-page field contract.
 - [x] Add configuration-driven, manual browser extraction for listing summaries and detail pages.
+- [x] Complete Chrome collector Stage A: Manifest V3 skeleton, strict protocol, pairing store, and authenticated loopback transport.
+- [ ] Implement `docs/CHROME_EXTENSION_SPEC.md` Stages B-D with fixture-backed extraction and autonomous scheduling.
+- [ ] Capture, sanitize, review, and commit current Chrome search/detail fixtures before enabling collection.
+- [ ] Add circuit breakers for CAPTCHA, access denial, login walls, and broad selector drift.
 - [ ] Record the authorized request limit and add a rate limiter before enabling scheduled collection.
 - [ ] Add approved, anonymized contract fixtures for page-change regression tests.
 
@@ -61,6 +66,7 @@
 - [x] Implement configurable single-instance and graceful system-tray lifecycle.
 - [x] Add a bounded cancellable Qt worker with progress and move diagnostics off the UI thread.
 - [ ] Complete responsive PySide6 UI polish and connect approved collection progress states.
+- [x] Add validated local search settings for interval, notification score, price-drop threshold, and cities.
 
 ## Scheduling
 
@@ -75,6 +81,7 @@
 - [x] Add the first PySide6 Sellers screen with filters, explainability, blacklist/whitelist, and profile opening.
 - [x] Add the desktop application shell and operational overview counters.
 - [x] Add the current-listings screen with separate eligible and filtered evidence views.
+- [x] Add dedicated hot/potential opportunity screens and an immutable price-history view.
 - [ ] Add seller import/edit workflow and a listing-card seller action when seller identity is available from an approved source.
 - [ ] Calibrate commercial thresholds against user-labelled sellers; do not infer them from unlabelled OLX data.
 

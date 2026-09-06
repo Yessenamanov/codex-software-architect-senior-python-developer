@@ -41,10 +41,15 @@ Mutable runtime data belongs under `%LOCALAPPDATA%\AI Laptop Hunter`, not inside
 
 - Lenovo IdeaPad S340: asking 100,000 KZT, bought 50,000 KZT, sold 83,000 KZT, confirmed profit 33,000 KZT, ROI 66%.
 - Acer Swift 3 SF314-54: asking 35,000 KZT, bought 15,000 KZT, repair/upgrade 20,000 KZT, sold 52,000 KZT, confirmed all-in cost 35,000 KZT, profit 17,000 KZT, ROI about 48.57%.
-- Dell Latitude 7420: asking 170,000 KZT, initially bought 137,000 KZT, 30,000 KZT refunded after BIOS-password discovery, effective purchase cost 107,000 KZT; not a confirmed resale.
+- Dell Latitude 7420: asking 170,000 KZT, initially bought 137,000 KZT, 30,000 KZT refunded after BIOS-password discovery, effective purchase cost 107,000 KZT; resale for 120,000 KZT confirmed by the user on 2026-09-05. Profit before unreported additional costs: 13,000 KZT. Actual sale date is unknown.
 
 These are calibration seeds and historical evidence, not permanent market-price norms. Do not overfit scoring or negotiation estimates to three examples.
 
-## Current external blocker
+## Current OLX collection direction
 
-The main product gap is an authorized, rate-limited, fixture-backed OLX collection contract. Until it exists, continue only work that does not fabricate external behavior: UI hardening, local workflows, tests, documentation, knowledge-base curation from authoritative sources, and labelled-data tooling.
+The user selected a dedicated Google Chrome Manifest V3 extension connected to the desktop
+application through an authenticated loopback protocol. Read
+`docs/CHROME_EXTENSION_SPEC.md` before implementing it. Automated collection remains disabled
+until real pages are captured as anonymized fixtures, parsing and failure contracts pass,
+and conservative operating limits and circuit breakers are present. Do not fabricate page
+fields, seller identities, permissions, or access behavior.

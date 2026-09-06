@@ -41,6 +41,14 @@ listing_description_selector = "[data-testid='ad_description']"
 listing_published_at_selector = "[data-testid='ad-posted-at']"
 listing_photo_selector = "[data-testid='ad-photo'] img"
 
+[chrome_collector]
+enabled = false
+host = "127.0.0.1"
+port = 17654
+allowed_extension_ids = []
+max_message_bytes = 65536
+handshake_timeout_seconds = 5
+
 [privacy]
 # Tokens and chat identifiers are intentionally absent. Store secrets in the OS credential vault.
 redacted_log_fields = ["token", "chat_id", "password"]

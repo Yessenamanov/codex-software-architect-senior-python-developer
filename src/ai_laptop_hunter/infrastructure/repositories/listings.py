@@ -6,7 +6,7 @@ import hashlib
 import json
 import sqlite3
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from ai_laptop_hunter.domain.errors import PersistenceError
 from ai_laptop_hunter.domain.observations import ListingObservation, ObservationResult
@@ -24,6 +24,21 @@ class ListingListItem:
     eligibility_status: str
     eligibility_reason: str | None
     last_seen_at: str
+    manufacturer: str | None
+    model: str | None
+    cpu: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class PriceHistoryItem:
+    listing_id: str
+    source_url: str
+    title: str
+    observed_at: str
+    previous_price_minor: int
+    new_price_minor: int
+    currency_code: str
+    change_percent: float
 
 
 class SQLiteListingRepository:
@@ -39,11 +54,11 @@ class SQLiteListingRepository:
         try:
             with self._connection:
                 existing_price = self._current_price(observation.listing_id)
-                is_new_listing = existing_price is None and not self._listing_exists(observation.listing_id)
-                self._upsert_current_listing(observation, observed_at)
-                _, created_snapshot = self._create_snapshot(
-                    observation, observed_at, content_hash
+                is_new_listing = existing_price is None and not self._listing_exists(
+                    observation.listing_id
                 )
+                self._upsert_current_listing(observation, observed_at)
+                _, created_snapshot = self._create_snapshot(observation, observed_at, content_hash)
                 price_changed = created_snapshot and self._record_price_change(
                     observation, existing_price, observed_at
                 )
@@ -57,10 +72,10 @@ class SQLiteListingRepository:
         )
 
     def list_current(self, filter_name: str = "eligible") -> list[ListingListItem]:
-        """Return current listing projections; eligibility prevents filtered entries posing as deals."""
+        """Return listing projections, separating eligible and filtered entries."""
         where = {
             "all": "",
-            "eligible": "WHERE eligibility_status = 'eligible'",
+            "eligible": "WHERE eligibility_status IN ('eligible', 'unknown_seller')",
             "filtered": "WHERE eligibility_status IN ('filtered_blacklist', 'filtered_commercial')",
         }.get(filter_name)
         if where is None:
@@ -68,15 +83,54 @@ class SQLiteListingRepository:
         rows = self._connection.execute(
             f"""
             SELECT listing_id, source_url, title, current_price_minor, currency_code, location_text,
-                   rating, eligibility_status, eligibility_reason, last_seen_at
+                   rating, eligibility_status, eligibility_reason, last_seen_at,
+                   manufacturer, model, cpu
             FROM advertisements {where} ORDER BY last_seen_at DESC, listing_id DESC
             """
         ).fetchall()
+        return [_listing_item(row) for row in rows]
+
+    def list_opportunities(self, minimum_rating: int, maximum_rating: int) -> list[ListingListItem]:
+        """Return active, seller-eligible listings in one explicit rating band."""
+        if not 0 <= minimum_rating <= maximum_rating <= 100:
+            raise ValueError("Rating band must be within 0..100")
+        rows = self._connection.execute(
+            """
+            SELECT listing_id, source_url, title, current_price_minor, currency_code,
+                   location_text, rating, eligibility_status, eligibility_reason, last_seen_at,
+                   manufacturer, model, cpu
+            FROM advertisements
+            WHERE status = 'active'
+              AND eligibility_status IN ('eligible', 'unknown_seller')
+              AND rating BETWEEN ? AND ?
+            ORDER BY rating DESC, last_seen_at DESC, current_price_minor ASC
+            """,
+            (minimum_rating, maximum_rating),
+        ).fetchall()
+        return [_listing_item(row) for row in rows]
+
+    def list_price_history(self) -> list[PriceHistoryItem]:
+        """Return immutable price changes with enough context to open the listing."""
+        rows = self._connection.execute(
+            """
+            SELECT h.listing_id, a.source_url, a.title, h.observed_at,
+                   h.previous_price_minor, h.new_price_minor,
+                   h.currency_code, h.change_percent
+            FROM price_history h
+            JOIN advertisements a ON a.listing_id = h.listing_id
+            ORDER BY h.observed_at DESC, h.id DESC
+            """
+        ).fetchall()
         return [
-            ListingListItem(
-                listing_id=str(row[0]), source_url=str(row[1]), title=str(row[2]), current_price_minor=row[3],
-                currency_code=row[4], location_text=row[5], rating=row[6], eligibility_status=str(row[7]),
-                eligibility_reason=row[8], last_seen_at=str(row[9]),
+            PriceHistoryItem(
+                listing_id=str(row[0]),
+                source_url=str(row[1]),
+                title=str(row[2]),
+                observed_at=str(row[3]),
+                previous_price_minor=int(row[4]),
+                new_price_minor=int(row[5]),
+                currency_code=str(row[6]),
+                change_percent=float(row[7]),
             )
             for row in rows
         ]
@@ -98,7 +152,8 @@ class SQLiteListingRepository:
             """
             INSERT INTO advertisements (
                 listing_id, source_url, title, description, current_price_minor, currency_code,
-                location_text, published_at_text, first_seen_at, last_seen_at, status, photo_count
+                location_text, published_at_text, first_seen_at, last_seen_at, status,
+                photo_count
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?)
             ON CONFLICT(listing_id) DO UPDATE SET
                 source_url = excluded.source_url,
@@ -150,7 +205,9 @@ class SQLiteListingRepository:
             ),
         )
         if cursor.rowcount == 1:
-            return int(cursor.lastrowid), True
+            if cursor.lastrowid is None:
+                raise PersistenceError("SQLite did not return the created snapshot identifier")
+            return cursor.lastrowid, True
         row = self._connection.execute(
             """
             SELECT id FROM listing_snapshots
@@ -195,7 +252,33 @@ class SQLiteListingRepository:
 def _storage_timestamp(value: datetime) -> str:
     if value.tzinfo is None:
         raise ValueError("Observation timestamp must include a timezone")
-    return value.astimezone(timezone.utc).isoformat(timespec="seconds")
+    return value.astimezone(UTC).isoformat(timespec="seconds")
+
+
+def _listing_item(row: tuple[object, ...]) -> ListingListItem:
+    return ListingListItem(
+        listing_id=str(row[0]),
+        source_url=str(row[1]),
+        title=str(row[2]),
+        current_price_minor=_optional_int(row[3]),
+        currency_code=None if row[4] is None else str(row[4]),
+        location_text=None if row[5] is None else str(row[5]),
+        rating=_optional_int(row[6]),
+        eligibility_status=str(row[7]),
+        eligibility_reason=None if row[8] is None else str(row[8]),
+        last_seen_at=str(row[9]),
+        manufacturer=None if row[10] is None else str(row[10]),
+        model=None if row[11] is None else str(row[11]),
+        cpu=None if row[12] is None else str(row[12]),
+    )
+
+
+def _optional_int(value: object) -> int | None:
+    if value is None:
+        return None
+    if not isinstance(value, int):
+        raise PersistenceError("SQLite returned a non-integer listing value")
+    return value
 
 
 def _content_hash(observation: ListingObservation) -> str:

@@ -1,5 +1,5 @@
 import sqlite3
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from ai_laptop_hunter.infrastructure.backups import create_backup, restore_backup, verify_backup
@@ -13,7 +13,8 @@ def test_backup_is_valid_and_retention_is_bounded(tmp_path: Path) -> None:
         """
         INSERT INTO advertisements (
             listing_id, source_url, title, first_seen_at, last_seen_at, status
-        ) VALUES ('listing', 'https://example.invalid/listing', 'Laptop', 'now', 'now', 'active')
+        ) VALUES ('listing', 'https://example.invalid/listing', 'Laptop', 'now', 'now',
+        'active')
         """
     )
     connection.commit()
@@ -24,13 +25,13 @@ def test_backup_is_valid_and_retention_is_bounded(tmp_path: Path) -> None:
         database_path,
         backup_directory,
         retention_count=1,
-        created_at=datetime(2026, 8, 11, 10, 0, tzinfo=timezone.utc),
+        created_at=datetime(2026, 8, 11, 10, 0, tzinfo=UTC),
     )
     second_backup = create_backup(
         database_path,
         backup_directory,
         retention_count=1,
-        created_at=datetime(2026, 8, 11, 11, 0, tzinfo=timezone.utc),
+        created_at=datetime(2026, 8, 11, 11, 0, tzinfo=UTC),
     )
 
     backup_connection = initialize_database(second_backup)
@@ -58,7 +59,7 @@ def test_restore_validates_source_and_preserves_pre_restore_safety_copy(tmp_path
         database_path,
         backup_directory,
         retention_count=3,
-        created_at=datetime(2026, 8, 12, 10, 0, tzinfo=timezone.utc),
+        created_at=datetime(2026, 8, 12, 10, 0, tzinfo=UTC),
     )
     connection.execute("DELETE FROM advertisements")
     connection.execute(
@@ -76,7 +77,7 @@ def test_restore_validates_source_and_preserves_pre_restore_safety_copy(tmp_path
         active_connection=connection,
         backup_directory=backup_directory,
         retention_count=2,
-        restored_at=datetime(2026, 8, 12, 11, 0, tzinfo=timezone.utc),
+        restored_at=datetime(2026, 8, 12, 11, 0, tzinfo=UTC),
     )
 
     verify_backup(safety_backup)
@@ -84,7 +85,9 @@ def test_restore_validates_source_and_preserves_pre_restore_safety_copy(tmp_path
     assert connection.execute("SELECT listing_id FROM advertisements").fetchall() == [("before",)]
     safety_connection = sqlite3.connect(safety_backup)
     try:
-        assert safety_connection.execute("SELECT listing_id FROM advertisements").fetchall() == [("after",)]
+        assert safety_connection.execute("SELECT listing_id FROM advertisements").fetchall() == [
+            ("after",)
+        ]
     finally:
         safety_connection.close()
         connection.close()

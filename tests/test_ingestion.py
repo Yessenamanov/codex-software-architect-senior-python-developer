@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from ai_laptop_hunter.application.ingestion import IngestOlxListing
@@ -68,4 +68,4 @@ def _details() -> ListingDetails:
 
 
 def _observed_at() -> datetime:
-    return datetime(2026, 8, 11, 12, 0, tzinfo=timezone.utc)
+    return datetime(2026, 8, 11, 12, 0, tzinfo=UTC)

@@ -9,6 +9,9 @@ htmlcov/
 build/
 dist/
 artifacts/
+work/
+node_modules/
+extension/chrome/dist/
 
 # Runtime data and secrets
 data/

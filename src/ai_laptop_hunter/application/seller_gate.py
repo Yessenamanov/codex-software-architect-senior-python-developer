@@ -6,7 +6,10 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 
-from ai_laptop_hunter.application.seller_intelligence import SellerIntelligenceService, SellerListingInput
+from ai_laptop_hunter.application.seller_intelligence import (
+    SellerIntelligenceService,
+    SellerListingInput,
+)
 from ai_laptop_hunter.domain.sellers import SellerDecision, SellerEligibility
 
 
@@ -38,7 +41,10 @@ class SellerProcessingGate:
         expensive_pipeline: Callable[[], None],
     ) -> SellerDecision:
         decision = self._intelligence.evaluate(listing, observed_at)
-        if decision.eligibility in {SellerEligibility.FILTERED_BLACKLIST, SellerEligibility.FILTERED_COMMERCIAL}:
+        if decision.eligibility in {
+            SellerEligibility.FILTERED_BLACKLIST,
+            SellerEligibility.FILTERED_COMMERCIAL,
+        }:
             self._metrics = SellerGateMetrics(
                 self._metrics.listings_discovered + 1,
                 self._metrics.listings_filtered_by_blacklist

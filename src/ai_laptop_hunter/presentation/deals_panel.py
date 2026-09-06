@@ -2,21 +2,33 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from PySide6.QtWidgets import (
-    QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLabel, QLineEdit,
-    QMessageBox, QPushButton, QTableWidget, QTableWidgetItem, QTextEdit, QVBoxLayout, QWidget,
+    QComboBox,
+    QDialog,
+    QDialogButtonBox,
+    QFormLayout,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QMessageBox,
+    QPushButton,
+    QTableWidget,
+    QTableWidgetItem,
+    QTextEdit,
+    QVBoxLayout,
+    QWidget,
 )
 
+from ai_laptop_hunter.application.seed_deal_import import SeedDealImporter
+from ai_laptop_hunter.domain.deal_performance import calculate_actual_deal_performance
 from ai_laptop_hunter.infrastructure.repositories.deals import (
     DealDraft,
     DealEvent,
     DealListItem,
     SQLiteDealRepository,
 )
-from ai_laptop_hunter.application.seed_deal_import import SeedDealImporter
-from ai_laptop_hunter.domain.deal_performance import calculate_actual_deal_performance
 
 
 class DealsPanel(QWidget):
@@ -49,8 +61,17 @@ class DealsPanel(QWidget):
         self._table = QTableWidget(0, 11)
         self._table.setHorizontalHeaderLabels(
             [
-                "Модель", "Объявление", "Покупка", "Скидка", "Расходы", "Себестоимость",
-                "Продажа", "Прибыль", "ROI", "Статус", "Добавлено",
+                "Модель",
+                "Объявление",
+                "Покупка",
+                "Скидка",
+                "Расходы",
+                "Себестоимость",
+                "Продажа",
+                "Прибыль",
+                "ROI",
+                "Статус",
+                "Добавлено",
             ]
         )
         self._table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
@@ -66,7 +87,7 @@ class DealsPanel(QWidget):
 
     def _import_seed_deals(self) -> None:
         try:
-            result = self._seed_importer.import_all(datetime.now(timezone.utc))
+            result = self._seed_importer.import_all(datetime.now(UTC))
         except ValueError as error:
             QMessageBox.warning(self, "Ошибка импорта", str(error))
             return
@@ -110,7 +131,7 @@ class DealsPanel(QWidget):
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
         try:
-            self._repository.create(dialog.draft(), datetime.now(timezone.utc))
+            self._repository.create(dialog.draft(), datetime.now(UTC))
         except ValueError as error:
             QMessageBox.warning(self, "Некорректная сделка", str(error))
             return
@@ -135,7 +156,7 @@ class DealsPanel(QWidget):
                 status=status,
                 sale_price_minor=sale_price,
                 comment=comment,
-                at=datetime.now(timezone.utc),
+                at=datetime.now(UTC),
             )
         except ValueError as error:
             QMessageBox.warning(self, "Некорректный результат", str(error))
@@ -157,7 +178,7 @@ class DealsPanel(QWidget):
                 cost_type=cost_type,
                 amount_minor=amount,
                 note=note,
-                at=datetime.now(timezone.utc),
+                at=datetime.now(UTC),
             )
         except ValueError as error:
             QMessageBox.warning(self, "Некорректный расход", str(error))
@@ -192,20 +213,36 @@ class _DealDialog(QDialog):
         self._status.addItem("Продан", "closed_sold")
         self._status.addItem("Не состоялась", "closed_lost")
         self._notes = QTextEdit()
-        for label, field in (("Модель*", self._model), ("Цена объявления, ₸", self._asking), ("Покупка, ₸", self._purchase), ("Доп. расходы, ₸", self._costs), ("Продажа, ₸", self._sale), ("Первое предложение, ₸", self._first_offer), ("Контрпредложение, ₸", self._counter_offer), ("Статус", self._status), ("Заметки", self._notes)):
+        for label, field in (
+            ("Модель*", self._model),
+            ("Цена объявления, ₸", self._asking),
+            ("Покупка, ₸", self._purchase),
+            ("Доп. расходы, ₸", self._costs),
+            ("Продажа, ₸", self._sale),
+            ("Первое предложение, ₸", self._first_offer),
+            ("Контрпредложение, ₸", self._counter_offer),
+            ("Статус", self._status),
+            ("Заметки", self._notes),
+        ):
             layout.addRow(label, field)
-        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel
+        )
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         layout.addRow(buttons)
 
     def draft(self) -> DealDraft:
         return DealDraft(
-            model=self._model.text(), asking_price_minor=_optional_money(self._asking.text()),
-            purchase_price_minor=_optional_money(self._purchase.text()), sale_price_minor=_optional_money(self._sale.text()),
-            status=str(self._status.currentData()), comment=self._notes.toPlainText().strip() or None,
+            model=self._model.text(),
+            asking_price_minor=_optional_money(self._asking.text()),
+            purchase_price_minor=_optional_money(self._purchase.text()),
+            sale_price_minor=_optional_money(self._sale.text()),
+            status=str(self._status.currentData()),
+            comment=self._notes.toPlainText().strip() or None,
             additional_cost_minor=_optional_money(self._costs.text()) or 0,
-            first_offer_minor=_optional_money(self._first_offer.text()), counter_offer_minor=_optional_money(self._counter_offer.text()),
+            first_offer_minor=_optional_money(self._first_offer.text()),
+            counter_offer_minor=_optional_money(self._counter_offer.text()),
             negotiation_notes=self._notes.toPlainText().strip() or None,
         )
 
@@ -231,7 +268,9 @@ class _OutcomeDialog(QDialog):
         layout.addRow("Статус", self._status)
         layout.addRow("Фактическая продажа, ₸", self._sale)
         layout.addRow("Комментарий к изменению", self._comment)
-        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel
+        )
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         layout.addRow(buttons)
@@ -259,7 +298,9 @@ class _CostDialog(QDialog):
         layout.addRow("Тип", self._type)
         layout.addRow("Сумма, ₸", self._amount)
         layout.addRow("Комментарий", self._note)
-        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel
+        )
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         layout.addRow(buttons)
@@ -287,7 +328,12 @@ def _percent(value: float | None) -> str:
 
 
 def _status(value: str) -> str:
-    return {"open": "В работе", "held": "Оставлен себе", "closed_sold": "Продан", "closed_lost": "Не состоялась"}[value]
+    return {
+        "open": "В работе",
+        "held": "Оставлен себе",
+        "closed_sold": "Продан",
+        "closed_lost": "Не состоялась",
+    }[value]
 
 
 def _event_text(event: DealEvent) -> str:

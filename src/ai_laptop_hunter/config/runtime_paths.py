@@ -81,7 +81,9 @@ def _asset(bundled: Path, source_fallback: Path) -> Path:
     raise ConfigurationError(f"Required packaged asset is missing: {bundled.name}")
 
 
-def _unique_existing_candidates(candidates: tuple[Path, ...], *, excluded: Path) -> tuple[Path, ...]:
+def _unique_existing_candidates(
+    candidates: tuple[Path, ...], *, excluded: Path
+) -> tuple[Path, ...]:
     unique: list[Path] = []
     excluded_resolved = excluded.resolve()
     for candidate in candidates:

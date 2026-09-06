@@ -1,4 +1,5 @@
-from datetime import datetime, timezone
+import sqlite3
+from datetime import UTC, datetime
 from pathlib import Path
 
 from ai_laptop_hunter.domain.notifications import NotificationIntent
@@ -43,14 +44,15 @@ def test_pending_windows_queue_excludes_filtered_and_other_channels(tmp_path: Pa
     assert [item.idempotency_key for item in repository.list_pending_windows()] == ["windows:1"]
 
     connection.execute(
-        "UPDATE advertisements SET eligibility_status = 'filtered_commercial' WHERE listing_id = 'listing'"
+        "UPDATE advertisements SET eligibility_status = "
+        "'filtered_commercial' WHERE listing_id = 'listing'"
     )
     connection.commit()
     assert repository.list_pending_windows() == []
     connection.close()
 
 
-def _create_listing(connection: object) -> None:
+def _create_listing(connection: sqlite3.Connection) -> None:
     SQLiteListingRepository(connection).record_observation(
         ListingObservation(
             listing_id="listing",
@@ -68,4 +70,4 @@ def _create_listing(connection: object) -> None:
 
 
 def _now() -> datetime:
-    return datetime(2026, 8, 11, 12, 0, tzinfo=timezone.utc)
+    return datetime(2026, 8, 11, 12, 0, tzinfo=UTC)

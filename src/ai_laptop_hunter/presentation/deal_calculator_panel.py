@@ -9,13 +9,14 @@ from ai_laptop_hunter.domain.deal_economics import DealEconomicsInput, evaluate_
 
 
 class DealCalculatorPanel(QWidget):
-    """Compare asking and negotiated scenarios without predicting either market value or discount."""
+    """Compare user-supplied asking and negotiated scenarios."""
 
     def __init__(self) -> None:
         super().__init__()
         layout = QVBoxLayout(self)
         explanation = QLabel(
-            "Введите только известные или самостоятельно оценённые значения. Калькулятор не выводит "
+            "Введите только известные или самостоятельно оценённые значения. "
+            "Калькулятор не выводит "
             "рыночную цену и скидку из трёх исторических примеров."
         )
         explanation.setWordWrap(True)
@@ -72,13 +73,17 @@ class DealCalculatorPanel(QWidget):
         self._result.setText(
             "\n".join(
                 (
-                    f"Максимальная безопасная цена покупки: {_money(result.maximum_safe_purchase_price_minor)}",
+                    "Максимальная безопасная цена покупки: "
+                    f"{_money(result.maximum_safe_purchase_price_minor)}",
                     f"Прибыль по цене объявления: {_money(result.profit_at_asking_price_minor)}",
                     f"ROI по цене объявления: {_percent(result.roi_at_asking_percent)}",
-                    f"Прибыль после предполагаемого торга: {_money(result.profit_after_negotiation_minor)}",
-                    f"ROI после предполагаемого торга: {_percent(result.roi_after_negotiation_percent)}",
+                    "Прибыль после предполагаемого торга: "
+                    f"{_money(result.profit_after_negotiation_minor)}",
+                    "ROI после предполагаемого торга: "
+                    f"{_percent(result.roi_after_negotiation_percent)}",
                     f"Допустимость цели: {feasibility}.",
-                    "Negotiation Potential: не рассчитывается без откалиброванной модели и достаточной истории.",
+                    "Negotiation Potential: не рассчитывается без откалиброванной "
+                    "модели и достаточной истории.",
                 )
             )
         )

@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-laptop-hunter.local/protocol/chrome-collector-v1.schema.json",
+  "title": "AI Laptop Hunter Chrome collector protocol",
+  "type": "object",
+  "oneOf": [
+    { "$ref": "#/$defs/hello" },
+    { "$ref": "#/$defs/helloAck" },
+    { "$ref": "#/$defs/ping" },
+    { "$ref": "#/$defs/pong" }
+  ],
+  "$defs": {
+    "base": {
+      "type": "object",
+      "required": ["type", "protocol_version", "request_id"],
+      "properties": {
+        "type": { "type": "string" },
+        "protocol_version": { "const": "1.0" },
+        "request_id": { "type": "string", "minLength": 1, "maxLength": 128 }
+      }
+    },
+    "hello": {
+      "allOf": [
+        { "$ref": "#/$defs/base" },
+        {
+          "type": "object",
+          "required": ["type", "extension_id", "client_version", "token"],
+          "properties": {
+            "type": { "const": "hello" },
+            "extension_id": { "type": "string", "pattern": "^[a-p]{32}$" },
+            "client_version": { "type": "string", "minLength": 1, "maxLength": 32 },
+            "token": { "type": "string", "minLength": 32, "maxLength": 256 }
+          }
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+    "helloAck": {
+      "allOf": [
+        { "$ref": "#/$defs/base" },
+        {
+          "type": "object",
+          "required": ["type", "server_version"],
+          "properties": {
+            "type": { "const": "hello_ack" },
+            "server_version": { "type": "string", "minLength": 1, "maxLength": 32 }
+          }
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+    "ping": {
+      "allOf": [
+        { "$ref": "#/$defs/base" },
+        {
+          "type": "object",
+          "required": ["type"],
+          "properties": { "type": { "const": "ping" } }
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+    "pong": {
+      "allOf": [
+        { "$ref": "#/$defs/base" },
+        {
+          "type": "object",
+          "required": ["type"],
+          "properties": { "type": { "const": "pong" } }
+        }
+      ],
+      "unevaluatedProperties": false
+    }
+  }
+}

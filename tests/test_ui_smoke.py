@@ -9,6 +9,7 @@ from PySide6.QtWidgets import QApplication, QTabWidget
 
 from ai_laptop_hunter.application.backup_service import BackupService
 from ai_laptop_hunter.application.health_service import HealthService
+from ai_laptop_hunter.application.local_settings import LocalSettingsService
 from ai_laptop_hunter.application.seed_deal_import import SeedDealImporter
 from ai_laptop_hunter.config.loader import load_settings
 from ai_laptop_hunter.infrastructure.repositories.dashboard import SQLiteDashboardRepository
@@ -38,12 +39,21 @@ def test_dashboard_constructs_all_tabs_offscreen(tmp_path: Path) -> None:
             active_connection=connection,
         ),
         HealthService(settings, database_path),
+        LocalSettingsService(
+            Path("config/default.toml"),
+            tmp_path / "config" / "local.toml",
+            tmp_path,
+        ),
     )
     try:
         tabs = window.findChild(QTabWidget)
         assert tabs is not None
-        assert tabs.count() == 7
+        assert tabs.count() == 11
         assert tabs.tabText(0) == "Обзор"
+        assert tabs.tabText(1) == "Горячие"
+        assert tabs.tabText(2) == "Потенциальные"
+        assert tabs.tabText(4) == "История цен"
+        assert tabs.tabText(8) == "Настройки"
         assert window.windowTitle() == "AI Laptop Hunter 0.1.0"
         hidden_events: list[bool] = []
         window.hidden_to_tray.connect(lambda: hidden_events.append(True))

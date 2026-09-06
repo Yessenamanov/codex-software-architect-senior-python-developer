@@ -29,7 +29,7 @@ def test_knowledge_base_returns_only_unambiguous_curated_match(tmp_path: Path) -
 
 def test_knowledge_base_rejects_duplicate_aliases(tmp_path: Path) -> None:
     knowledge_path = tmp_path / "knowledge.json"
-    records = [
+    records: list[dict[str, object]] = [
         {
             "manufacturer": "Example",
             "product_line": "Business",

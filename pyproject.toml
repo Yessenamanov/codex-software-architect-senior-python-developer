@@ -24,6 +24,7 @@ ai-laptop-hunter = "ai_laptop_hunter.presentation.main:main"
 olx = ["playwright>=1.49,<2"]
 ocr = ["paddleocr[all]>=3.2,<4", "paddlepaddle>=3.2,<4"]
 notifications = ["httpx>=0.28,<1", "keyring>=25,<26"]
+collector = ["websockets>=17,<18"]
 dev = ["mypy>=1.14,<2", "pytest>=8.3,<9", "ruff>=0.8,<1"]
 package = ["pyinstaller>=6.21,<7"]
 

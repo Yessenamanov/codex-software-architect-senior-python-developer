@@ -94,7 +94,9 @@ class SellerDecision:
     reason: str
 
 
-def classify_seller(signals: SellerSignals, policy: SellerIntelligencePolicy) -> SellerClassification:
+def classify_seller(
+    signals: SellerSignals, policy: SellerIntelligencePolicy
+) -> SellerClassification:
     """Score multiple independent, explainable signals without a single-word verdict."""
     _validate_signals(signals)
     score = 0
@@ -115,7 +117,9 @@ def classify_seller(signals: SellerSignals, policy: SellerIntelligencePolicy) ->
     if signals.listings_last_30_days >= policy.frequency_threshold:
         score += policy.frequency_weight
         reasons.append(f"{signals.listings_last_30_days} listings observed in the last 30 days")
-    indicators = tuple(sorted(set(indicator.casefold() for indicator in signals.commercial_indicators)))
+    indicators = tuple(
+        sorted(set(indicator.casefold() for indicator in signals.commercial_indicators))
+    )
     if indicators:
         score += policy.commercial_indicator_weight
         reasons.append("commercial indicators: " + ", ".join(indicators))
@@ -137,15 +141,21 @@ def decide_seller_eligibility(
     if whitelisted:
         return SellerDecision(SellerEligibility.ELIGIBLE, classification, "manual whitelist")
     if blacklisted:
-        return SellerDecision(SellerEligibility.FILTERED_BLACKLIST, classification, "manual blacklist")
+        return SellerDecision(
+            SellerEligibility.FILTERED_BLACKLIST, classification, "manual blacklist"
+        )
     if classification is None or not policy.enabled:
-        return SellerDecision(SellerEligibility.ELIGIBLE, classification, "seller classification unavailable")
+        return SellerDecision(
+            SellerEligibility.ELIGIBLE, classification, "seller classification unavailable"
+        )
     if (
         policy.auto_ignore_enabled
         and classification.commercial_score >= policy.auto_ignore_score_threshold
         and classification.commercial_confidence >= policy.auto_ignore_confidence_threshold
     ):
-        return SellerDecision(SellerEligibility.FILTERED_COMMERCIAL, classification, "automatic commercial policy")
+        return SellerDecision(
+            SellerEligibility.FILTERED_COMMERCIAL, classification, "automatic commercial policy"
+        )
     return SellerDecision(SellerEligibility.ELIGIBLE, classification, "seller remains eligible")
 
 

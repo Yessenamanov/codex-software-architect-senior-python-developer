@@ -42,11 +42,11 @@
       "ssd_gb": null,
       "asking_price_minor": 170000,
       "purchase_price_minor": 107000,
-      "sale_price_minor": null,
+      "sale_price_minor": 120000,
       "repair_cost_minor": 0,
       "upgrade_cost_minor": 0,
-      "status": "held",
-      "notes": "Initial purchase 137000 KZT plus 30000 KZT post-sale compensation for BIOS password."
+      "status": "closed_sold",
+      "notes": "Initial purchase 137000 KZT, with 30000 KZT refunded for BIOS password: effective purchase 107000 KZT. User confirmed resale for 120000 KZT on 2026-09-05 (confirmation date, not sale date). Profit before any unreported additional costs is 13000 KZT."
     }
   ]
 }

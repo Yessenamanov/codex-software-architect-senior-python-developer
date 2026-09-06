@@ -13,6 +13,7 @@ from ai_laptop_hunter.__about__ import __version__
 from ai_laptop_hunter.application.backup_service import BackupService
 from ai_laptop_hunter.application.health_service import HealthService
 from ai_laptop_hunter.application.legacy_data_import import import_legacy_database
+from ai_laptop_hunter.application.local_settings import LocalSettingsService
 from ai_laptop_hunter.application.notification_delivery import WindowsNotificationDispatcher
 from ai_laptop_hunter.application.seed_deal_import import SeedDealImporter
 from ai_laptop_hunter.config.loader import load_settings
@@ -24,8 +25,8 @@ from ai_laptop_hunter.infrastructure.repositories.deals import SQLiteDealReposit
 from ai_laptop_hunter.infrastructure.repositories.listings import SQLiteListingRepository
 from ai_laptop_hunter.infrastructure.repositories.notifications import SQLiteNotificationRepository
 from ai_laptop_hunter.infrastructure.repositories.sellers import SQLiteSellerRepository
-from ai_laptop_hunter.infrastructure.sqlite import initialize_database
 from ai_laptop_hunter.infrastructure.single_instance import SingleInstanceGuard
+from ai_laptop_hunter.infrastructure.sqlite import initialize_database
 from ai_laptop_hunter.presentation.dashboard_window import DashboardWindow
 from ai_laptop_hunter.presentation.desktop_lifecycle import DesktopLifecycle
 
@@ -58,7 +59,9 @@ def main() -> int:
                 settings.storage.database_path,
             )
         except PersistenceError as error:
-            QMessageBox.critical(None, settings.name, f"Не удалось импортировать прежнюю базу:\n{error}")
+            QMessageBox.critical(
+                None, settings.name, f"Не удалось импортировать прежнюю базу:\n{error}"
+            )
             return 3
         if legacy_import.source is not None:
             logging.getLogger(__name__).info(
@@ -80,6 +83,11 @@ def main() -> int:
                 active_connection=connection,
             ),
             HealthService(settings),
+            LocalSettingsService(
+                runtime.default_config,
+                runtime.local_config,
+                runtime.application_data,
+            ),
         )
         lifecycle = DesktopLifecycle(application, window, settings.desktop)
         notification_dispatcher = WindowsNotificationDispatcher(

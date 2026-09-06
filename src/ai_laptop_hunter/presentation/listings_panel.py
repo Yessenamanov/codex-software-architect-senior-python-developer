@@ -4,9 +4,21 @@ from __future__ import annotations
 
 from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import QDesktopServices
-from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (
+    QComboBox,
+    QHBoxLayout,
+    QLabel,
+    QPushButton,
+    QTableWidget,
+    QTableWidgetItem,
+    QVBoxLayout,
+    QWidget,
+)
 
-from ai_laptop_hunter.infrastructure.repositories.listings import ListingListItem, SQLiteListingRepository
+from ai_laptop_hunter.infrastructure.repositories.listings import (
+    ListingListItem,
+    SQLiteListingRepository,
+)
 
 
 class ListingsPanel(QWidget):
@@ -32,7 +44,17 @@ class ListingsPanel(QWidget):
         controls.addWidget(refresh)
         layout.addLayout(controls)
         self._table = QTableWidget(0, 7)
-        self._table.setHorizontalHeaderLabels(["Заголовок", "Цена", "Город", "Рейтинг", "Eligibility", "Причина", "Последнее наблюдение"])
+        self._table.setHorizontalHeaderLabels(
+            [
+                "Заголовок",
+                "Цена",
+                "Город",
+                "Рейтинг",
+                "Eligibility",
+                "Причина",
+                "Последнее наблюдение",
+            ]
+        )
         self._table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self._table.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
         self._table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
@@ -44,7 +66,15 @@ class ListingsPanel(QWidget):
         self._items = self._repository.list_current(str(self._filter.currentData()))
         self._table.setRowCount(len(self._items))
         for row, item in enumerate(self._items):
-            values = (item.title, _money(item.current_price_minor, item.currency_code), item.location_text or "—", "—" if item.rating is None else str(item.rating), _eligibility(item.eligibility_status), item.eligibility_reason or "—", item.last_seen_at)
+            values = (
+                item.title,
+                _money(item.current_price_minor, item.currency_code),
+                item.location_text or "—",
+                "—" if item.rating is None else str(item.rating),
+                _eligibility(item.eligibility_status),
+                item.eligibility_reason or "—",
+                item.last_seen_at,
+            )
             for column, value in enumerate(values):
                 cell = QTableWidgetItem(value)
                 cell.setData(Qt.ItemDataRole.UserRole, item.source_url)
@@ -61,4 +91,9 @@ def _money(value: int | None, currency: str | None) -> str:
 
 
 def _eligibility(value: str) -> str:
-    return {"eligible": "Допущено", "filtered_blacklist": "Blacklist", "filtered_commercial": "Коммерческий", "unknown_seller": "Продавец неизвестен"}[value]
+    return {
+        "eligible": "Допущено",
+        "filtered_blacklist": "Blacklist",
+        "filtered_commercial": "Коммерческий",
+        "unknown_seller": "Продавец неизвестен",
+    }[value]
