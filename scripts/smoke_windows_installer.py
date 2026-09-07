@@ -53,6 +53,9 @@ def main(arguments: list[str] | None = None) -> int:
     uninstaller = install_directory / "unins000.exe"
     if not uninstaller.is_file():
         raise RuntimeError("Installer did not create an uninstaller")
+    extension_manifest = install_directory / "chrome-extension" / "manifest.json"
+    if not extension_manifest.is_file():
+        raise RuntimeError("Installer did not include the Chrome extension")
     _run_hidden(
         uninstaller,
         "/VERYSILENT",
@@ -62,6 +65,8 @@ def main(arguments: list[str] | None = None) -> int:
 
     if (install_directory / "AI Laptop Hunter.exe").exists():
         raise RuntimeError("Uninstaller left the application executable behind")
+    if extension_manifest.exists():
+        raise RuntimeError("Uninstaller left the Chrome extension behind")
     if not all(database.is_file() for database in databases):
         raise RuntimeError("Uninstaller removed isolated application data")
 

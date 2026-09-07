@@ -1,6 +1,7 @@
 # AI Laptop Hunter Chrome Collector — technical specification
 
-Status: Stage C implementation complete; dedicated-Chrome live acceptance pending
+Status: Stages A-D implementation complete; Stage E hardening in progress and
+dedicated-Chrome live acceptance pending
 Decision date: 2026-09-05  
 Owner: AI Laptop Hunter  
 Target: Google Chrome on Windows 10/11, Manifest V3
@@ -242,10 +243,16 @@ CAPTCHA/access denial, and notify only through the existing durable notification
 
 ### Stage E — release hardening
 
-- Package extension and desktop companion coherently.
-- Add upgrade compatibility tests for protocol and parser-contract versions.
-- Load-test 100,000 persisted listings and process interruption recovery.
+- Package extension and desktop companion coherently. **Complete:** the verified Windows
+  ZIP and installer now contain the rebuilt unpacked extension under `chrome-extension`.
+- Add upgrade compatibility tests for protocol and parser-contract versions. **Complete:**
+  Python, TypeScript, and the shared JSON Schema must expose the same version constants;
+  uncoordinated protocol or parser upgrades are rejected.
+- Load-test 100,000 persisted listings and process interruption recovery. **Complete:** the
+  2026-09-07 synthetic acceptance run verified 100,000 current rows, deduplicated replay,
+  price history, forced uncommitted-transaction rollback, integrity, and foreign keys.
 - Document installation, repair, uninstall, data retention, and emergency disable steps.
+  **Complete:** see `docs/OPERATIONS.md`.
 
 Acceptance: Windows release checklist passes; no secrets or runtime data are present in
 source, artifacts, or logs.

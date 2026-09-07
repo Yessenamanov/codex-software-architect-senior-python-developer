@@ -1,11 +1,15 @@
 param(
-    [string]$PythonExecutable = ".\.venv\Scripts\python.exe"
+    [string]$PythonExecutable = ".\.venv\Scripts\python.exe",
+    [string]$NodeExecutable = "node"
 )
 
 $ErrorActionPreference = "Stop"
 $projectRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $specPath = Join-Path $projectRoot "packaging\ai_laptop_hunter.spec"
 $distribution = Join-Path $projectRoot "dist\AI Laptop Hunter"
+$extensionRoot = Join-Path $projectRoot "extension\chrome"
+$extensionDistribution = Join-Path $extensionRoot "dist"
+$packagedExtension = Join-Path $distribution "chrome-extension"
 $artifacts = Join-Path $projectRoot "artifacts"
 $archive = Join-Path $artifacts "ai-laptop-hunter-windows-x64.zip"
 $hashFile = "$archive.sha256"
@@ -19,8 +23,16 @@ $env:PYTHONPATH = if ($previousPythonPath) {
 
 Push-Location $projectRoot
 try {
+    & $NodeExecutable (Join-Path $extensionRoot "scripts\build.mjs")
+    if ($LASTEXITCODE -ne 0) { throw "Chrome extension build failed" }
+
     & $PythonExecutable -m PyInstaller --noconfirm --clean $specPath
     if ($LASTEXITCODE -ne 0) { throw "PyInstaller build failed" }
+
+    if (Test-Path -LiteralPath $packagedExtension) {
+        Remove-Item -LiteralPath $packagedExtension -Recurse -Force
+    }
+    Copy-Item -LiteralPath $extensionDistribution -Destination $packagedExtension -Recurse
 
     & $PythonExecutable scripts\check_distribution.py $distribution
     if ($LASTEXITCODE -ne 0) { throw "Windows distribution validation failed" }

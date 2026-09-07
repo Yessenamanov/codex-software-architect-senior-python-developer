@@ -1,10 +1,29 @@
 # -*- mode: python ; coding: utf-8 -*-
 
+import os
+import sys
 from pathlib import Path
 
 
 PROJECT_ROOT = Path(SPECPATH).resolve().parent
 PACKAGE_DESTINATION = "ai_laptop_hunter"
+
+# PyInstaller resolves native imports against PATH. Build agents may expose unrelated
+# DLL toolchains there (for example Poppler's incompatible generic ICU DLL names), so
+# limit discovery to Windows and the active Python environment.
+_system_root = Path(os.environ["SystemRoot"])
+_native_search_paths = (
+    Path(sys.prefix),
+    Path(sys.prefix) / "Scripts",
+    Path(sys.base_prefix),
+    Path(sys.base_prefix) / "DLLs",
+    _system_root,
+    _system_root / "System32",
+)
+os.environ["PATH"] = os.pathsep.join(
+    str(path) for path in dict.fromkeys(_native_search_paths) if path.is_dir()
+)
+
 datas = [
     (str(PROJECT_ROOT / "config" / "default.toml"), f"{PACKAGE_DESTINATION}/_bundled"),
     (str(PROJECT_ROOT / "resources" / "seed_deals.json"), f"{PACKAGE_DESTINATION}/_bundled"),

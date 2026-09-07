@@ -19,8 +19,9 @@ collector disabled until its acceptance gates pass:
 4. **MVP completion:** validate local PaddleOCR on this Windows machine, curate the initial
    knowledge base, calibrate comparable keys and rating policy from labelled data, and
    finish responsive UI states.
-5. **Release hardening:** run large-data/interruption acceptance tests, settle Telegram and
-   signing decisions, and complete release packaging and operating documentation.
+5. **Release hardening (partially complete):** large-data/interruption acceptance and a
+   coherent desktop-plus-extension package are complete. Settle Telegram and signing
+   decisions, add protocol upgrade coverage, and finish approved live acceptance.
 
 External permission, retention, rate-limit, and labelled-dataset decisions remain explicit
 gates. Engineering may proceed behind disabled feature flags, but autonomous OLX collection
@@ -103,7 +104,8 @@ must not be enabled until those gates and the relevant stage acceptance tests pa
 ## Scheduling
 
 - [x] Implement a serialized, low-overhead scheduler with manual-run requests and error isolation.
-- [ ] Connect scheduler to the approved-rate-limited collection use case and UI progress state.
+- [x] Connect the scheduler to the disabled-by-default collector runtime and UI state.
+- [ ] Accept scheduled collection after the approved request limit and live Stage D soak are recorded.
 
 ## Seller Intelligence
 
@@ -121,7 +123,10 @@ must not be enabled until those gates and the relevant stage acceptance tests pa
 
 - [x] Add a non-admin, per-user Inno Setup installer contract that preserves all application data.
 - [x] Compile and smoke-test installation, packaged startup, legacy-data migration, uninstall, and data retention.
+- [x] Package the rebuilt Chrome extension and desktop companion in one verified Windows artifact.
+- [x] Document installation, pairing, repair, emergency disable, retention, and uninstall.
+- [x] Add upgrade compatibility tests for protocol and parser-contract versions.
 - [ ] Sign executable and installer after choosing a release channel and obtaining a trusted certificate.
 - [ ] Add Telegram delivery after secrets and retry policy are validated.
-- [ ] Load-test 100,000 listings and recovery from process interruption.
+- [x] Load-test 100,000 listings and recovery from process interruption.
 - [ ] Run acceptance tests on real approved fixtures and tune only against labelled outcomes.

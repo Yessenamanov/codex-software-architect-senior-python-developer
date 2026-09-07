@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import sqlite3
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
@@ -57,21 +58,37 @@ class SQLiteListingRepository:
 
     def record_observation(self, observation: ListingObservation) -> ObservationResult:
         """Atomically persist an observation, snapshot, and possible price change."""
-        observed_at = _storage_timestamp(observation.observed_at)
-        content_hash = _content_hash(observation)
         try:
             with self._connection:
-                existing_price = self._current_price(observation.listing_id)
-                is_new_listing = existing_price is None and not self._listing_exists(
-                    observation.listing_id
-                )
-                self._upsert_current_listing(observation, observed_at)
-                _, created_snapshot = self._create_snapshot(observation, observed_at, content_hash)
-                price_changed = created_snapshot and self._record_price_change(
-                    observation, existing_price, observed_at
-                )
+                result = self._record_observation(observation)
         except sqlite3.Error as error:
             raise PersistenceError("Unable to persist listing observation") from error
+        return result
+
+    def record_observations(
+        self, observations: Sequence[ListingObservation]
+    ) -> tuple[ObservationResult, ...]:
+        """Persist a bounded batch atomically for imports and large recovery runs."""
+        if not observations:
+            return ()
+        try:
+            with self._connection:
+                return tuple(self._record_observation(item) for item in observations)
+        except sqlite3.Error as error:
+            raise PersistenceError("Unable to persist listing observation batch") from error
+
+    def _record_observation(self, observation: ListingObservation) -> ObservationResult:
+        observed_at = _storage_timestamp(observation.observed_at)
+        content_hash = _content_hash(observation)
+        existing_price = self._current_price(observation.listing_id)
+        is_new_listing = existing_price is None and not self._listing_exists(
+            observation.listing_id
+        )
+        self._upsert_current_listing(observation, observed_at)
+        _, created_snapshot = self._create_snapshot(observation, observed_at, content_hash)
+        price_changed = created_snapshot and self._record_price_change(
+            observation, existing_price, observed_at
+        )
         return ObservationResult(
             listing_id=observation.listing_id,
             is_new_listing=is_new_listing,

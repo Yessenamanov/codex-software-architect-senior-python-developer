@@ -27,6 +27,15 @@
   last-success age, and actionable error state, plus matching health diagnostics.
 - Added a dedicated GitHub Actions Node 22 gate for extension type-checking, building, and
   tests before Windows packaging starts.
+- Added a locked Node dependency graph and one coherent Windows artifact containing both
+  the desktop executable and rebuilt unpacked Chrome extension.
+- Prevented PyInstaller from resolving native imports against unrelated tools on the build
+  machine after an incompatible ambient ICU DLL was detected during packaged startup.
+- Added atomic bounded listing batches and a 100,000-listing acceptance run proving crash
+  rollback, replay deduplication, price-history integrity, and sub-second full projection on
+  the current machine.
+- Added installation, pairing, repair, emergency-disable, data-retention, and uninstall
+  operating procedures.
 - Kept collection disabled while dedicated Chrome-profile validation and the external access,
   rate-limit, and retention gates remain open.
 

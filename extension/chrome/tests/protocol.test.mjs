@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import test from "node:test";
 
-import { buildHello, parseServerMessage } from "../dist/protocol.js";
+import { OLX_PARSER_CONTRACT_VERSION } from "../dist/olx_extractor.js";
+import { PROTOCOL_VERSION, buildHello, parseServerMessage } from "../dist/protocol.js";
 
 test("buildHello creates a versioned strict envelope", () => {
   const message = buildHello("a".repeat(32), "0.1.0", "x".repeat(32), "request-one");
@@ -15,6 +17,25 @@ test("parseServerMessage rejects incompatible versions", () => {
     parseServerMessage(
       JSON.stringify({ type: "pong", protocol_version: "2.0", request_id: "request-one" }),
     ),
+  );
+  assert.throws(() =>
+    parseServerMessage(
+      JSON.stringify({ type: "pong", protocol_version: "1.1", request_id: "request-one" }),
+    ),
+  );
+});
+
+test("shared schema versions match the built extension", async () => {
+  const schemaPath = new URL("../../../protocol/chrome_collector_v1.schema.json", import.meta.url);
+  const schema = JSON.parse(await readFile(schemaPath, "utf8"));
+  assert.equal(schema.$defs.base.properties.protocol_version.const, PROTOCOL_VERSION);
+  assert.equal(
+    schema.$defs.listingSummary.allOf[1].properties.parser_contract_version.const,
+    OLX_PARSER_CONTRACT_VERSION,
+  );
+  assert.equal(
+    schema.$defs.listingDetail.allOf[1].properties.parser_contract_version.const,
+    OLX_PARSER_CONTRACT_VERSION,
   );
 });
 

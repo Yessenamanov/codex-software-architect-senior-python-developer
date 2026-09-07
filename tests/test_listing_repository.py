@@ -110,6 +110,61 @@ def test_observation_rolls_back_all_records_when_snapshot_insert_fails(tmp_path:
     assert (current_count, snapshot_count, price_history_count) == (0, 0, 0)
 
 
+def test_observation_batch_is_atomic_and_deduplicates_on_replay(tmp_path: Path) -> None:
+    connection = initialize_database(tmp_path / "application.sqlite3")
+    repository = SQLiteListingRepository(connection)
+    observations = tuple(
+        _observation(price_minor=100_000 + index, listing_id=f"batch-{index}")
+        for index in range(10)
+    )
+
+    created = repository.record_observations(observations)
+    replayed = repository.record_observations(observations)
+
+    counts = connection.execute(
+        "SELECT (SELECT COUNT(*) FROM advertisements), "
+        "(SELECT COUNT(*) FROM listing_snapshots), "
+        "(SELECT COUNT(*) FROM price_history)"
+    ).fetchone()
+    connection.close()
+
+    assert all(item.is_new_listing and item.created_snapshot for item in created)
+    assert all(not item.is_new_listing and not item.created_snapshot for item in replayed)
+    assert counts == (10, 10, 0)
+
+
+def test_observation_batch_rolls_back_every_item_on_failure(tmp_path: Path) -> None:
+    connection = initialize_database(tmp_path / "application.sqlite3")
+    repository = SQLiteListingRepository(connection)
+    connection.execute(
+        """
+        CREATE TRIGGER fail_second_batch_item
+        BEFORE INSERT ON listing_snapshots
+        WHEN NEW.listing_id = 'batch-fail'
+        BEGIN
+            SELECT RAISE(ABORT, 'forced batch failure');
+        END
+        """
+    )
+    connection.commit()
+
+    with pytest.raises(PersistenceError, match="Unable to persist listing observation batch"):
+        repository.record_observations(
+            (
+                _observation(price_minor=100_000, listing_id="batch-first"),
+                _observation(price_minor=100_000, listing_id="batch-fail"),
+            )
+        )
+
+    counts = connection.execute(
+        "SELECT (SELECT COUNT(*) FROM advertisements), "
+        "(SELECT COUNT(*) FROM listing_snapshots)"
+    ).fetchone()
+    connection.close()
+
+    assert counts == (0, 0)
+
+
 def _observation(price_minor: int, listing_id: str = "example-id") -> ListingObservation:
     return ListingObservation(
         listing_id=listing_id,

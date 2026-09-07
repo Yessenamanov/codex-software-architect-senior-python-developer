@@ -43,10 +43,17 @@ private and must not be committed to GitHub.
 
 Update 2026-09-07: GitHub Desktop now has a normal clone at
 `C:\Users\Mi Gaming\Documents\GitHub\codex-software-architect-senior-python-developer`.
-Commit `eae9663` is confirmed on `origin/main`. Stage C controlled collection and Stage D
-scheduling/health implementation were completed in a separate writable development clone
-and copied with SHA-256 equality checks into the GitHub Desktop clone for review and push.
+Commit `99ec790` is confirmed on `origin/main`; its complete tree matches the prepared Stage
+C/D and CI work. Stage C controlled collection and Stage D scheduling/health implementation
+are therefore preserved remotely.
 The collector remains disabled by default. Automated and simulated transport tests pass, but
 live acceptance is still blocked because Codex computer use exposes only its in-app browser,
 not the installed Google Chrome profile. Complete the dedicated-profile visible run,
 restart-recovery check, and bounded live soak before enabling autonomous collection.
+
+Stage E update 2026-09-07: the release-scale SQLite acceptance passed with 100,000 listings,
+forced process interruption, replay deduplication, price changes, integrity, and foreign-key
+checks. Windows packaging now rebuilds and includes the Chrome extension. A packaged-startup
+failure exposed an incompatible ICU DLL inherited from the build machine's ambient PATH;
+the PyInstaller specification now limits native discovery to Windows and the active Python
+environment, and the rebuilt packaged startup passes.

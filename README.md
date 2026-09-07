@@ -125,14 +125,25 @@ See [the architecture decision record](docs/architecture.md) and [the delivery p
 
 ## Windows development build
 
-Install the packaging extra and create a verified `onedir` archive:
+Install Node.js 22 with npm plus the packaging extra, then create a verified `onedir`
+archive:
 
 ```powershell
+cd extension\chrome
+npm ci
+cd ..\..
 .\.venv\Scripts\python.exe -m pip install -e ".[package]"
 .\scripts\build_windows.ps1
 ```
 
-The script validates the executable, embedded configuration, seed data, knowledge base, and SQLite migrations. It then runs the packaged application with isolated `%LOCALAPPDATA%`, verifies legacy import and database integrity, and confirms that the source database was not modified before creating `artifacts\ai-laptop-hunter-windows-x64.zip` plus its SHA-256 file. This remains an unsigned development artifact. GitHub Actions builds the same artifact on Windows and retains it for 14 days; trusted code signing remains a release gate.
+The script rebuilds and includes the unpacked Manifest V3 extension under
+`chrome-extension`, validates the executable, configuration, seed data, knowledge base,
+SQLite migrations, and extension manifest, then runs the packaged application with
+isolated `%LOCALAPPDATA%`. It verifies legacy import and database integrity and confirms
+that the source database was not modified before creating
+`artifacts\ai-laptop-hunter-windows-x64.zip` plus its SHA-256 file. This remains an
+unsigned development artifact. GitHub Actions builds the same artifact on Windows and
+retains it for 14 days; trusted code signing remains a release gate.
 
 For personal non-commercial distribution, install Inno Setup 6 and build the per-user installer after the Windows distribution:
 
@@ -143,3 +154,8 @@ For personal non-commercial distribution, install Inno Setup 6 and build the per
 The installer writes program binaries under `%LOCALAPPDATA%\Programs\AI Laptop Hunter` without requesting administrator privileges. Upgrade replaces only installed binaries. Uninstall removes only that program directory and shortcuts; `%LOCALAPPDATA%\AI Laptop Hunter` data, backups, logs, and local configuration are deliberately retained. The development installer remains unsigned until a trusted code-signing certificate is configured.
 
 The build creates `artifacts\ai-laptop-hunter-setup-0.1.0-windows-x64.exe` and a matching SHA-256 file. It also runs an isolated lifecycle check covering installation, packaged startup, database migration, uninstall, and user-data retention.
+
+Installation, pairing, repair, emergency-disable, backup, and uninstall procedures are in
+[the operations guide](docs/OPERATIONS.md). Release-scale SQLite acceptance can be repeated
+with `python scripts/load_test_sqlite.py`; it defaults to 100,000 synthetic listings and
+verifies rollback after a forced process interruption.
