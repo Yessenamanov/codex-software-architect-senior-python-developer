@@ -2,12 +2,22 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://ai-laptop-hunter.local/protocol/chrome-collector-v1.schema.json",
   "title": "AI Laptop Hunter Chrome collector protocol",
-  "type": "object",
   "oneOf": [
     { "$ref": "#/$defs/hello" },
     { "$ref": "#/$defs/helloAck" },
     { "$ref": "#/$defs/ping" },
-    { "$ref": "#/$defs/pong" }
+    { "$ref": "#/$defs/pong" },
+    { "$ref": "#/$defs/runRequested" },
+    { "$ref": "#/$defs/cancelRun" },
+    { "$ref": "#/$defs/runStarted" },
+    { "$ref": "#/$defs/listingSummary" },
+    { "$ref": "#/$defs/listingDisposition" },
+    { "$ref": "#/$defs/listingDetail" },
+    { "$ref": "#/$defs/listingAccepted" },
+    { "$ref": "#/$defs/runProgress" },
+    { "$ref": "#/$defs/runCompleted" },
+    { "$ref": "#/$defs/runFailed" },
+    { "$ref": "#/$defs/runCancelled" }
   ],
   "$defs": {
     "base": {
@@ -19,12 +29,97 @@
         "request_id": { "type": "string", "minLength": 1, "maxLength": 128 }
       }
     },
+    "runBase": {
+      "allOf": [
+        { "$ref": "#/$defs/base" },
+        {
+          "type": "object",
+          "required": ["run_id"],
+          "properties": {
+            "run_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9._-]+$"
+            }
+          }
+        }
+      ]
+    },
+    "olxSearchUrl": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2048,
+      "pattern": "^https://www\\.olx\\.kz(?:/|$)"
+    },
+    "olxListingUrl": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2048,
+      "pattern": "^https://www\\.olx\\.kz/d/obyavlenie/[^?#]+\\.html$"
+    },
+    "timestamp": { "type": "string", "format": "date-time" },
+    "searchDefinition": {
+      "type": "object",
+      "required": ["search_id", "url"],
+      "properties": {
+        "search_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "url": { "$ref": "#/$defs/olxSearchUrl" }
+      },
+      "additionalProperties": false
+    },
+    "listingSummaryPayload": {
+      "type": "object",
+      "required": [
+        "listing_id",
+        "listing_url",
+        "title",
+        "price_text",
+        "location_date_text",
+        "preview_image_url"
+      ],
+      "properties": {
+        "listing_id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[A-Za-z0-9]+$" },
+        "listing_url": { "$ref": "#/$defs/olxListingUrl" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 512 },
+        "price_text": { "type": ["string", "null"], "maxLength": 128 },
+        "location_date_text": { "type": ["string", "null"], "maxLength": 512 },
+        "preview_image_url": { "type": ["string", "null"], "maxLength": 2048, "pattern": "^https://" }
+      },
+      "additionalProperties": false
+    },
+    "listingDetailPayload": {
+      "type": "object",
+      "required": [
+        "listing_id",
+        "listing_url",
+        "title",
+        "price_text",
+        "description",
+        "published_at_text",
+        "photo_urls"
+      ],
+      "properties": {
+        "listing_id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[A-Za-z0-9]+$" },
+        "listing_url": { "$ref": "#/$defs/olxListingUrl" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 512 },
+        "price_text": { "type": ["string", "null"], "maxLength": 128 },
+        "description": { "type": ["string", "null"], "maxLength": 20000 },
+        "published_at_text": { "type": ["string", "null"], "maxLength": 512 },
+        "photo_urls": {
+          "type": "array",
+          "maxItems": 50,
+          "items": { "type": "string", "format": "uri", "pattern": "^https://" }
+        }
+      },
+      "additionalProperties": false
+    },
     "hello": {
       "allOf": [
         { "$ref": "#/$defs/base" },
         {
           "type": "object",
-          "required": ["type", "extension_id", "client_version", "token"],
+          "required": ["extension_id", "client_version", "token"],
           "properties": {
             "type": { "const": "hello" },
             "extension_id": { "type": "string", "pattern": "^[a-p]{32}$" },
@@ -40,7 +135,7 @@
         { "$ref": "#/$defs/base" },
         {
           "type": "object",
-          "required": ["type", "server_version"],
+          "required": ["server_version"],
           "properties": {
             "type": { "const": "hello_ack" },
             "server_version": { "type": "string", "minLength": 1, "maxLength": 32 }
@@ -52,22 +147,185 @@
     "ping": {
       "allOf": [
         { "$ref": "#/$defs/base" },
-        {
-          "type": "object",
-          "required": ["type"],
-          "properties": { "type": { "const": "ping" } }
-        }
+        { "type": "object", "properties": { "type": { "const": "ping" } } }
       ],
       "unevaluatedProperties": false
     },
     "pong": {
       "allOf": [
         { "$ref": "#/$defs/base" },
+        { "type": "object", "properties": { "type": { "const": "pong" } } }
+      ],
+      "unevaluatedProperties": false
+    },
+    "runRequested": {
+      "allOf": [
+        { "$ref": "#/$defs/runBase" },
         {
           "type": "object",
-          "required": ["type"],
-          "properties": { "type": { "const": "pong" } }
+          "required": ["searches", "deadline", "max_detail_pages", "navigation_timeout_ms", "minimum_delay_ms"],
+          "properties": {
+            "type": { "const": "run_requested" },
+            "searches": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 32,
+              "items": { "$ref": "#/$defs/searchDefinition" }
+            },
+            "deadline": { "$ref": "#/$defs/timestamp" },
+            "max_detail_pages": { "type": "integer", "minimum": 1, "maximum": 200 },
+            "navigation_timeout_ms": { "type": "integer", "minimum": 5000, "maximum": 120000 },
+            "minimum_delay_ms": { "type": "integer", "minimum": 0, "maximum": 300000 }
+          }
         }
+      ],
+      "unevaluatedProperties": false
+    },
+    "cancelRun": {
+      "allOf": [
+        { "$ref": "#/$defs/runBase" },
+        { "type": "object", "properties": { "type": { "const": "cancel_run" } } }
+      ],
+      "unevaluatedProperties": false
+    },
+    "runStarted": {
+      "allOf": [
+        { "$ref": "#/$defs/runBase" },
+        { "type": "object", "properties": { "type": { "const": "run_started" } } }
+      ],
+      "unevaluatedProperties": false
+    },
+    "listingSummary": {
+      "allOf": [
+        { "$ref": "#/$defs/runBase" },
+        {
+          "type": "object",
+          "required": ["search_id", "parser_contract_version", "observed_at", "listing"],
+          "properties": {
+            "type": { "const": "listing_summary" },
+            "search_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+            "parser_contract_version": { "const": "olx.kz-2026-09-07.1" },
+            "observed_at": { "$ref": "#/$defs/timestamp" },
+            "listing": { "$ref": "#/$defs/listingSummaryPayload" }
+          }
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+    "listingDisposition": {
+      "allOf": [
+        { "$ref": "#/$defs/runBase" },
+        {
+          "type": "object",
+          "required": ["reply_to", "listing_id", "needs_detail"],
+          "properties": {
+            "type": { "const": "listing_disposition" },
+            "reply_to": { "type": "string", "minLength": 1, "maxLength": 128 },
+            "listing_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+            "needs_detail": { "type": "boolean" }
+          }
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+    "listingDetail": {
+      "allOf": [
+        { "$ref": "#/$defs/runBase" },
+        {
+          "type": "object",
+          "required": ["parser_contract_version", "observed_at", "listing"],
+          "properties": {
+            "type": { "const": "listing_detail" },
+            "parser_contract_version": { "const": "olx.kz-2026-09-07.1" },
+            "observed_at": { "$ref": "#/$defs/timestamp" },
+            "listing": { "$ref": "#/$defs/listingDetailPayload" }
+          }
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+    "listingAccepted": {
+      "allOf": [
+        { "$ref": "#/$defs/runBase" },
+        {
+          "type": "object",
+          "required": ["reply_to", "listing_id", "is_new_listing", "created_snapshot", "price_changed"],
+          "properties": {
+            "type": { "const": "listing_accepted" },
+            "reply_to": { "type": "string", "minLength": 1, "maxLength": 128 },
+            "listing_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+            "is_new_listing": { "type": "boolean" },
+            "created_snapshot": { "type": "boolean" },
+            "price_changed": { "type": "boolean" }
+          }
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+    "runProgress": {
+      "allOf": [
+        { "$ref": "#/$defs/runBase" },
+        {
+          "type": "object",
+          "required": ["phase", "completed", "total"],
+          "properties": {
+            "type": { "const": "run_progress" },
+            "phase": { "enum": ["search", "detail", "ingestion"] },
+            "completed": { "type": "integer", "minimum": 0 },
+            "total": { "type": "integer", "minimum": 0 }
+          }
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+    "runCompleted": {
+      "allOf": [
+        { "$ref": "#/$defs/runBase" },
+        {
+          "type": "object",
+          "required": ["discovered_count", "detail_count"],
+          "properties": {
+            "type": { "const": "run_completed" },
+            "discovered_count": { "type": "integer", "minimum": 0 },
+            "detail_count": { "type": "integer", "minimum": 0 }
+          }
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+    "runFailed": {
+      "allOf": [
+        { "$ref": "#/$defs/runBase" },
+        {
+          "type": "object",
+          "required": ["error_code", "detail"],
+          "properties": {
+            "type": { "const": "run_failed" },
+            "error_code": {
+              "enum": [
+                "desktop_unavailable",
+                "authentication_failed",
+                "protocol_incompatible",
+                "navigation_timeout",
+                "access_denied",
+                "captcha_required",
+                "login_required",
+                "selector_contract_changed",
+                "listing_identity_mismatch",
+                "payload_rejected",
+                "run_cancelled"
+              ]
+            },
+            "detail": { "type": "string", "minLength": 1, "maxLength": 512 }
+          }
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+    "runCancelled": {
+      "allOf": [
+        { "$ref": "#/$defs/runBase" },
+        { "type": "object", "properties": { "type": { "const": "run_cancelled" } } }
       ],
       "unevaluatedProperties": false
     }

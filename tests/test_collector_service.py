@@ -1,0 +1,177 @@
+import asyncio
+import json
+import socket
+from pathlib import Path
+from typing import Any
+
+from ai_laptop_hunter.application.collector_run import CollectorRunCoordinator
+from ai_laptop_hunter.application.collector_service import ChromeCollectorRunService
+from ai_laptop_hunter.application.ingestion import IngestOlxListing
+from ai_laptop_hunter.config.models import ChromeCollectorSettings
+from ai_laptop_hunter.infrastructure.collector.loopback import ChromeCollectorLoopbackServer
+from ai_laptop_hunter.infrastructure.collector.pairing import PairingTokenStore
+from ai_laptop_hunter.infrastructure.collector.protocol import (
+    ClientMessage,
+    SearchDefinition,
+    ServerMessage,
+)
+from ai_laptop_hunter.infrastructure.repositories.listings import SQLiteListingRepository
+from ai_laptop_hunter.infrastructure.sqlite import initialize_database
+
+
+def test_manual_service_deduplicates_repeat_and_records_one_price_change(tmp_path: Path) -> None:
+    asyncio.run(_exercise_three_runs(tmp_path, _unused_tcp_port()))
+
+
+def _unused_tcp_port() -> int:
+    with socket.socket() as candidate:
+        candidate.bind(("127.0.0.1", 0))
+        return int(candidate.getsockname()[1])
+
+
+async def _exercise_three_runs(tmp_path: Path, port: int) -> None:
+    from websockets.asyncio.client import connect
+    from websockets.typing import Origin
+
+    extension_id = "a" * 32
+    store = PairingTokenStore(tmp_path / "pairing.json")
+    connection = initialize_database(tmp_path / "application.sqlite3")
+    repository = SQLiteListingRepository(connection)
+    coordinator = CollectorRunCoordinator(repository, IngestOlxListing(repository))
+
+    async def handle(message: ClientMessage) -> ServerMessage | None:
+        return coordinator.handle(message)
+
+    server = ChromeCollectorLoopbackServer(
+        ChromeCollectorSettings(
+            enabled=True,
+            host="127.0.0.1",
+            port=port,
+            allowed_extension_ids=(extension_id,),
+            max_message_bytes=65536,
+            handshake_timeout_seconds=2,
+        ),
+        store,
+        handle,
+    )
+    service = ChromeCollectorRunService(server, coordinator)
+    await service.start()
+    try:
+        async with connect(
+            f"ws://127.0.0.1:{port}", origin=Origin(f"chrome-extension://{extension_id}")
+        ) as websocket:
+            await websocket.send(
+                json.dumps(
+                    {
+                        "type": "hello",
+                        "protocol_version": "1.0",
+                        "request_id": "hello-one",
+                        "extension_id": extension_id,
+                        "client_version": "0.1.0",
+                        "token": store.load_or_create().get_secret_value(),
+                    }
+                )
+            )
+            assert json.loads(await websocket.recv())["type"] == "hello_ack"
+            await service.wait_for_extension(1)
+
+            detail_counts = []
+            for index, price in enumerate(("175 000 тг.", "175 000 тг.", "160 000 тг."), 1):
+                extension = asyncio.create_task(_simulate_extension_run(websocket, index, price))
+                snapshot = await service.run_once(
+                    (
+                        SearchDefinition(
+                            search_id="notebooks",
+                            url="https://www.olx.kz/list/q-notebook/",
+                        ),
+                    ),
+                    run_timeout_seconds=5,
+                    minimum_delay_ms=0,
+                )
+                detail_counts.append(await extension)
+                assert snapshot.state == "completed"
+
+            assert detail_counts == [1, 0, 1]
+            assert connection.execute("SELECT COUNT(*) FROM advertisements").fetchone()[0] == 1
+            assert connection.execute("SELECT COUNT(*) FROM listing_snapshots").fetchone()[0] == 2
+            assert connection.execute("SELECT COUNT(*) FROM price_history").fetchone()[0] == 1
+            assert connection.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+    finally:
+        await service.stop()
+        connection.close()
+
+
+async def _simulate_extension_run(websocket: Any, index: int, price: str) -> int:
+    request = json.loads(await websocket.recv())
+    assert request["type"] == "run_requested"
+    run_id = request["run_id"]
+    await _send(websocket, "run_started", f"started-{index}", run_id)
+    listing = {
+        "listing_id": "fixture1",
+        "listing_url": "https://www.olx.kz/d/obyavlenie/example-IDfixture1.html",
+        "title": "Example notebook",
+        "price_text": price,
+        "location_date_text": "Example city - today",
+        "preview_image_url": None,
+    }
+    await _send(
+        websocket,
+        "listing_summary",
+        f"summary-{index}",
+        run_id,
+        search_id="notebooks",
+        parser_contract_version="olx.kz-2026-09-07.1",
+        observed_at="2026-09-07T09:30:00Z",
+        listing=listing,
+    )
+    disposition = json.loads(await websocket.recv())
+    assert disposition["type"] == "listing_disposition"
+    detail_count = int(disposition["needs_detail"])
+    if detail_count:
+        await _send(
+            websocket,
+            "listing_detail",
+            f"detail-{index}",
+            run_id,
+            parser_contract_version="olx.kz-2026-09-07.1",
+            observed_at="2026-09-07T09:30:00Z",
+            listing={
+                "listing_id": listing["listing_id"],
+                "listing_url": listing["listing_url"],
+                "title": listing["title"],
+                "price_text": price,
+                "description": "Intel Core i5, 16 GB RAM, 512 GB SSD",
+                "published_at_text": "Published today",
+                "photo_urls": [],
+            },
+        )
+        assert json.loads(await websocket.recv())["type"] == "listing_accepted"
+    await _send(
+        websocket,
+        "run_completed",
+        f"completed-{index}",
+        run_id,
+        discovered_count=1,
+        detail_count=detail_count,
+    )
+    return detail_count
+
+
+async def _send(
+    websocket: Any,
+    message_type: str,
+    request_id: str,
+    run_id: str,
+    **fields: object,
+) -> None:
+    await websocket.send(
+        json.dumps(
+            {
+                "type": message_type,
+                "protocol_version": "1.0",
+                "request_id": request_id,
+                "run_id": run_id,
+                **fields,
+            }
+        )
+    )

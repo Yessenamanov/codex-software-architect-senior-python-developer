@@ -5,16 +5,19 @@ from __future__ import annotations
 import logging
 import sqlite3
 import sys
+from datetime import timedelta
 
 from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QApplication, QMessageBox
 
 from ai_laptop_hunter.__about__ import __version__
 from ai_laptop_hunter.application.backup_service import BackupService
+from ai_laptop_hunter.application.collector_runtime import ChromeCollectorRuntime
 from ai_laptop_hunter.application.health_service import HealthService
 from ai_laptop_hunter.application.legacy_data_import import import_legacy_database
 from ai_laptop_hunter.application.local_settings import LocalSettingsService
 from ai_laptop_hunter.application.notification_delivery import WindowsNotificationDispatcher
+from ai_laptop_hunter.application.scheduler import SearchScheduler
 from ai_laptop_hunter.application.seed_deal_import import SeedDealImporter
 from ai_laptop_hunter.config.loader import load_settings
 from ai_laptop_hunter.config.runtime_paths import resolve_runtime_paths
@@ -52,6 +55,8 @@ def main() -> int:
         return 2
     connection: sqlite3.Connection | None = None
     lifecycle: DesktopLifecycle | None = None
+    collector_runtime: ChromeCollectorRuntime | None = None
+    scheduler: SearchScheduler | None = None
     try:
         try:
             legacy_import = import_legacy_database(
@@ -69,6 +74,7 @@ def main() -> int:
                 legacy_import.source,
             )
         connection = initialize_database(settings.storage.database_path)
+        collector_runtime = ChromeCollectorRuntime(settings, runtime.application_data)
         deal_repository = SQLiteDealRepository(connection)
         window = DashboardWindow(
             SQLiteDashboardRepository(connection),
@@ -82,12 +88,13 @@ def main() -> int:
                 retention_count=settings.storage.backup_retention_count,
                 active_connection=connection,
             ),
-            HealthService(settings),
+            HealthService(settings, collector_status=collector_runtime.snapshot),
             LocalSettingsService(
                 runtime.default_config,
                 runtime.local_config,
                 runtime.application_data,
             ),
+            collector_runtime,
         )
         lifecycle = DesktopLifecycle(application, window, settings.desktop)
         notification_dispatcher = WindowsNotificationDispatcher(
@@ -95,9 +102,20 @@ def main() -> int:
             lifecycle.send_windows_notification,
         )
         window.show()
+        collector_runtime.start()
+        scheduler = SearchScheduler(
+            timedelta(minutes=settings.search.interval_minutes),
+            collector_runtime.request_run,
+            collector_runtime.record_scheduler_error,
+        )
+        scheduler.start()
         QTimer.singleShot(0, notification_dispatcher.deliver_pending)
         return application.exec()
     finally:
+        if scheduler is not None:
+            scheduler.stop(timeout=5)
+        if collector_runtime is not None:
+            collector_runtime.stop()
         if lifecycle is not None:
             lifecycle.exit_application()
         if connection is not None:

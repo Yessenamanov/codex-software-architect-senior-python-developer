@@ -12,6 +12,7 @@ from enum import StrEnum
 from pathlib import Path
 
 from ai_laptop_hunter.__about__ import __version__
+from ai_laptop_hunter.application.collector_runtime import CollectorRuntimeSnapshot
 from ai_laptop_hunter.config.models import ApplicationSettings
 from ai_laptop_hunter.domain.errors import PersistenceError
 from ai_laptop_hunter.infrastructure.backups import list_backups, verify_backup
@@ -50,9 +51,11 @@ class HealthService:
         self,
         settings: ApplicationSettings,
         database_path: Path | None = None,
+        collector_status: Callable[[], CollectorRuntimeSnapshot] | None = None,
     ) -> None:
         self._settings = settings
         self._database_path = database_path or settings.storage.database_path
+        self._collector_status = collector_status
 
     def run(
         self,
@@ -71,7 +74,14 @@ class HealthService:
             ("Проверка PySide6", lambda: self._dependency("PySide6", required=True)),
             ("Проверка Playwright", lambda: self._dependency("playwright", required=False)),
             ("Проверка PaddleOCR", lambda: self._dependency("paddleocr", required=False)),
+            (
+                "Проверка Chrome collector",
+                lambda: self._dependency(
+                    "websockets", required=self._settings.chrome_collector.enabled
+                ),
+            ),
             ("Проверка режима OLX", self._olx_state),
+            ("Проверка соединения Chrome", self._chrome_collector_state),
         )
         checks: list[HealthCheck] = []
         try:
@@ -104,6 +114,37 @@ class HealthService:
             "Отключён конфигурацией до фиксации разрешённого способа и лимитов"
             if not self._settings.olx.enabled
             else "Включён конфигурацией; проверьте записанные разрешения и лимиты",
+        )
+
+    def _chrome_collector_state(self) -> HealthCheck:
+        if not self._settings.chrome_collector.enabled:
+            return HealthCheck(
+                "chrome_collector",
+                "Соединение Chrome",
+                HealthStatus.WARNING,
+                "Отключено; настройте ID расширения и разрешённый режим сбора",
+            )
+        if self._collector_status is None:
+            return HealthCheck(
+                "chrome_collector",
+                "Соединение Chrome",
+                HealthStatus.WARNING,
+                "Состояние коллектора недоступно в этой диагностике",
+            )
+        snapshot = self._collector_status()
+        if snapshot.state == "failed":
+            return _fail(
+                "chrome_collector",
+                "Соединение Chrome",
+                snapshot.error or "Collector завершился с ошибкой",
+            )
+        return HealthCheck(
+            "chrome_collector",
+            "Соединение Chrome",
+            HealthStatus.PASS if snapshot.connected else HealthStatus.WARNING,
+            "Расширение подключено"
+            if snapshot.connected
+            else "Ожидается подключение расширения в выделенном профиле Chrome",
         )
 
     def _database_integrity(self, connection: sqlite3.Connection) -> HealthCheck:

@@ -1,6 +1,6 @@
 # AI Laptop Hunter Chrome Collector — technical specification
 
-Status: approved product direction, implementation pending  
+Status: Stage C implementation complete; dedicated-Chrome live acceptance pending
 Decision date: 2026-09-05  
 Owner: AI Laptop Hunter  
 Target: Google Chrome on Windows 10/11, Manifest V3
@@ -215,6 +215,10 @@ identity or missing evidence is produced.
 
 ### Stage C — controlled end-to-end run
 
+Implementation status: complete on 2026-09-07 in automated unit, protocol, loopback, and
+SQLite integration tests. The required user-visible run in the dedicated Google Chrome
+profile remains an acceptance gate.
+
 - Add controlled tab lifecycle, deduplication handshake, progress, cancellation, timeouts,
   backoff, and circuit breaker.
 - Connect accepted observations to existing transactional ingestion.
@@ -224,6 +228,10 @@ Acceptance: repeated run creates no duplicates; a price change creates exactly o
 event; interruption leaves SQLite valid.
 
 ### Stage D — autonomous scheduling
+
+Implementation status: complete on 2026-09-07 behind the disabled-by-default collection
+gates. Dedicated-profile restart recovery and the real bounded soak test remain acceptance
+work.
 
 - Connect the existing desktop scheduler to extension availability and collection runs.
 - Add startup/reconnect behavior, pause/resume, latest-success age, and actionable health UI.

@@ -1,0 +1,302 @@
+"""Long-lived desktop runtime for scheduled Chrome collector runs."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import os
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from pathlib import Path
+from threading import Event, Lock, Thread
+from typing import cast
+from urllib.parse import urljoin
+
+from ai_laptop_hunter.application.collector_run import (
+    CollectorRunCoordinator,
+    CollectorRunSnapshot,
+)
+from ai_laptop_hunter.application.collector_service import ChromeCollectorRunService
+from ai_laptop_hunter.application.ingestion import IngestOlxListing
+from ai_laptop_hunter.config.models import ApplicationSettings
+from ai_laptop_hunter.domain.errors import PersistenceError
+from ai_laptop_hunter.infrastructure.collector.loopback import ChromeCollectorLoopbackServer
+from ai_laptop_hunter.infrastructure.collector.pairing import PairingTokenStore
+from ai_laptop_hunter.infrastructure.collector.protocol import (
+    ClientMessage,
+    SearchDefinition,
+    ServerMessage,
+)
+from ai_laptop_hunter.infrastructure.repositories.listings import SQLiteListingRepository
+from ai_laptop_hunter.infrastructure.sqlite import initialize_database
+
+LOGGER = logging.getLogger(__name__)
+_UNSET = object()
+
+
+@dataclass(frozen=True, slots=True)
+class CollectorRuntimeSnapshot:
+    state: str
+    enabled: bool
+    paused: bool
+    connected: bool
+    last_success_at: datetime | None
+    error: str | None
+
+
+class ChromeCollectorRuntime:
+    """Own the collector event loop and its thread-confined SQLite connection."""
+
+    def __init__(self, settings: ApplicationSettings, application_data: Path) -> None:
+        self._settings = settings
+        self._pairing_store = PairingTokenStore(application_data / "collector" / "pairing.json")
+        self._state_store = _RuntimeStateStore(application_data / "collector" / "state.json")
+        try:
+            paused, last_success = self._state_store.load()
+            state_error = None
+        except PersistenceError as error:
+            paused, last_success = False, None
+            state_error = str(error)
+        enabled = settings.chrome_collector.enabled and settings.olx.enabled
+        initial_error: str | None
+        if not settings.chrome_collector.enabled:
+            initial_state = "disabled"
+            initial_error = "Chrome collector отключён в локальной конфигурации"
+        elif not settings.olx.enabled:
+            initial_state = "disabled"
+            initial_error = "Сбор OLX отключён до подтверждения разрешённого режима"
+        else:
+            initial_state = "starting"
+            initial_error = state_error
+        self._snapshot = CollectorRuntimeSnapshot(
+            state=initial_state,
+            enabled=enabled,
+            paused=paused,
+            connected=False,
+            last_success_at=last_success,
+            error=initial_error,
+        )
+        self._snapshot_lock = Lock()
+        self._run_requested = Event()
+        self._stop_requested = Event()
+        self._thread: Thread | None = None
+        self._loop: asyncio.AbstractEventLoop | None = None
+        self._active_run: asyncio.Task[CollectorRunSnapshot] | None = None
+        self._service: ChromeCollectorRunService | None = None
+
+    def start(self) -> None:
+        if not self.snapshot().enabled:
+            return
+        if self._thread is not None and self._thread.is_alive():
+            return
+        self._stop_requested.clear()
+        self._thread = Thread(target=self._thread_main, name="chrome-collector", daemon=True)
+        self._thread.start()
+
+    def stop(self, timeout: float = 10) -> None:
+        self._stop_requested.set()
+        loop = self._loop
+        if loop is not None:
+            loop.call_soon_threadsafe(lambda: None)
+        thread = self._thread
+        if thread is not None:
+            thread.join(timeout)
+            if not thread.is_alive():
+                self._thread = None
+
+    def request_run(self) -> None:
+        snapshot = self.snapshot()
+        if not snapshot.enabled or snapshot.paused or snapshot.state == "running":
+            return
+        self._run_requested.set()
+
+    def pause(self) -> None:
+        snapshot = self.snapshot()
+        if not snapshot.enabled:
+            return
+        self._state_store.save(True, snapshot.last_success_at)
+        self._replace_snapshot(paused=True, state="paused")
+        loop = self._loop
+        service = self._service
+        if loop is not None and service is not None and snapshot.state == "running":
+            asyncio.run_coroutine_threadsafe(service.cancel(), loop)
+
+    def resume(self) -> None:
+        snapshot = self.snapshot()
+        if not snapshot.enabled:
+            return
+        self._state_store.save(False, snapshot.last_success_at)
+        self._replace_snapshot(paused=False, state="ready" if snapshot.connected else "waiting")
+
+    def pairing_code(self) -> str:
+        return self._pairing_store.load_or_create().get_secret_value()
+
+    def snapshot(self) -> CollectorRuntimeSnapshot:
+        with self._snapshot_lock:
+            return self._snapshot
+
+    def record_scheduler_error(self, error: Exception) -> None:
+        LOGGER.error("Chrome collection scheduler failed: %s", error)
+        self._replace_snapshot(state="failed", error=str(error))
+
+    def _thread_main(self) -> None:
+        try:
+            asyncio.run(self._supervise())
+        except Exception as error:  # Thread boundary retains an actionable state for the UI.
+            LOGGER.exception("Chrome collector runtime failed")
+            self._replace_snapshot(state="failed", connected=False, error=str(error))
+
+    async def _supervise(self) -> None:
+        self._loop = asyncio.get_running_loop()
+        connection = initialize_database(self._settings.storage.database_path)
+        repository = SQLiteListingRepository(connection)
+        coordinator = CollectorRunCoordinator(repository, IngestOlxListing(repository))
+
+        async def handle(message: ClientMessage) -> ServerMessage | None:
+            return coordinator.handle(message)
+
+        server = ChromeCollectorLoopbackServer(
+            self._settings.chrome_collector,
+            self._pairing_store,
+            handle,
+        )
+        service = ChromeCollectorRunService(server, coordinator)
+        self._service = service
+        await service.start()
+        try:
+            while not self._stop_requested.is_set():
+                self._observe_active_run(server)
+                snapshot = self.snapshot()
+                if self._active_run is None:
+                    if snapshot.paused:
+                        state = "paused"
+                    elif snapshot.state in {"succeeded", "failed", "cancelled"}:
+                        state = snapshot.state
+                    else:
+                        state = "ready" if server.connected else "waiting"
+                    self._replace_snapshot(state=state, connected=server.connected)
+                    if self._run_requested.is_set() and server.connected and not snapshot.paused:
+                        self._run_requested.clear()
+                        self._replace_snapshot(state="running", connected=True, error=None)
+                        self._active_run = asyncio.create_task(
+                            service.run_once(
+                                (self._default_search(),),
+                                run_timeout_seconds=300,
+                                max_detail_pages=25,
+                                navigation_timeout_ms=30_000,
+                                minimum_delay_ms=2_000,
+                            )
+                        )
+                await asyncio.sleep(0.1)
+        finally:
+            if self._active_run is not None:
+                self._active_run.cancel()
+                await asyncio.gather(self._active_run, return_exceptions=True)
+                self._active_run = None
+            await service.stop()
+            connection.close()
+            self._service = None
+            self._loop = None
+
+    def _observe_active_run(self, server: ChromeCollectorLoopbackServer) -> None:
+        task = self._active_run
+        if task is None or not task.done():
+            return
+        self._active_run = None
+        try:
+            result = task.result()
+        except Exception as error:
+            LOGGER.warning("Chrome collection run failed: %s", error)
+            self._replace_snapshot(
+                state="failed",
+                connected=server.connected,
+                error=str(error),
+            )
+            return
+        if result.state == "completed":
+            completed_at = datetime.now(UTC)
+            self._state_store.save(self.snapshot().paused, completed_at)
+            self._replace_snapshot(
+                state="succeeded",
+                connected=server.connected,
+                last_success_at=completed_at,
+                error=None,
+            )
+        else:
+            self._replace_snapshot(
+                state=result.state,
+                connected=server.connected,
+                error=result.error_detail,
+            )
+
+    def _default_search(self) -> SearchDefinition:
+        return SearchDefinition(
+            search_id="notebooks",
+            url=urljoin(
+                f"{self._settings.olx.base_url}/",
+                self._settings.olx.laptop_category_path,
+            ),
+        )
+
+    def _replace_snapshot(
+        self,
+        *,
+        state: str | None = None,
+        paused: bool | None = None,
+        connected: bool | None = None,
+        last_success_at: datetime | None | object = _UNSET,
+        error: str | None | object = _UNSET,
+    ) -> None:
+        with self._snapshot_lock:
+            current = self._snapshot
+            self._snapshot = CollectorRuntimeSnapshot(
+                state=current.state if state is None else state,
+                enabled=current.enabled,
+                paused=current.paused if paused is None else paused,
+                connected=current.connected if connected is None else connected,
+                last_success_at=(
+                    current.last_success_at
+                    if last_success_at is _UNSET
+                    else cast(datetime | None, last_success_at)
+                ),
+                error=current.error if error is _UNSET else cast(str | None, error),
+            )
+
+
+class _RuntimeStateStore:
+    def __init__(self, path: Path) -> None:
+        self._path = path
+        self._lock = Lock()
+
+    def load(self) -> tuple[bool, datetime | None]:
+        if not self._path.exists():
+            return False, None
+        try:
+            payload = json.loads(self._path.read_text(encoding="utf-8"))
+            paused = payload.get("paused", False)
+            raw_success = payload.get("last_success_at")
+            if not isinstance(paused, bool):
+                raise ValueError("invalid pause state")
+            last_success = None if raw_success is None else datetime.fromisoformat(raw_success)
+            if last_success is not None and last_success.tzinfo is None:
+                raise ValueError("invalid success timestamp")
+            return paused, last_success
+        except (OSError, json.JSONDecodeError, TypeError, ValueError) as error:
+            raise PersistenceError("Chrome collector runtime state is invalid") from error
+
+    def save(self, paused: bool, last_success_at: datetime | None) -> None:
+        payload = {
+            "paused": paused,
+            "last_success_at": None if last_success_at is None else last_success_at.isoformat(),
+        }
+        temporary = self._path.with_suffix(".tmp")
+        with self._lock:
+            try:
+                self._path.parent.mkdir(parents=True, exist_ok=True)
+                temporary.write_text(json.dumps(payload), encoding="utf-8")
+                os.replace(temporary, self._path)
+            except OSError as error:
+                if temporary.exists():
+                    temporary.unlink()
+                raise PersistenceError("Cannot persist Chrome collector runtime state") from error

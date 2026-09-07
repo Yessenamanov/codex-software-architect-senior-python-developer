@@ -12,14 +12,17 @@ from ai_laptop_hunter.config.models import ChromeCollectorSettings
 from ai_laptop_hunter.domain.errors import ConfigurationError, SourceContractError
 from ai_laptop_hunter.infrastructure.collector.pairing import PairingTokenStore
 from ai_laptop_hunter.infrastructure.collector.protocol import (
+    ClientMessage,
     HelloMessage,
     PingMessage,
+    ServerMessage,
     hello_ack,
     parse_client_message,
     pong,
+    serialize_server_message,
 )
 
-MessageHandler = Callable[[object], Awaitable[None]]
+MessageHandler = Callable[[ClientMessage], Awaitable[ServerMessage | None]]
 
 
 class ChromeCollectorLoopbackServer:
@@ -33,6 +36,8 @@ class ChromeCollectorLoopbackServer:
         self._pairing_store = pairing_store
         self._message_handler = message_handler
         self._server: Any | None = None
+        self._connection: Any | None = None
+        self._send_lock = asyncio.Lock()
 
     async def start(self) -> None:
         if not self._settings.enabled:
@@ -73,6 +78,17 @@ class ChromeCollectorLoopbackServer:
         await self._server.wait_closed()
         self._server = None
 
+    @property
+    def connected(self) -> bool:
+        return self._connection is not None
+
+    async def send(self, message: ServerMessage) -> None:
+        """Send one validated server message to the authenticated extension."""
+        connection = self._connection
+        if connection is None:
+            raise ConnectionError("Chrome collector is not connected")
+        await self._send_to(connection, serialize_server_message(message))
+
     async def _handle_connection(self, connection: Any) -> None:
         try:
             raw = await asyncio.wait_for(
@@ -85,7 +101,11 @@ class ChromeCollectorLoopbackServer:
             if not isinstance(hello, HelloMessage) or not self._authenticate(hello):
                 await connection.close(code=1008, reason="authentication failed")
                 return
-            await connection.send(hello_ack(hello.request_id, __version__))
+            if self._connection is not None:
+                await connection.close(code=1013, reason="collector already connected")
+                return
+            self._connection = connection
+            await self._send_to(connection, hello_ack(hello.request_id, __version__))
             seen_request_ids = {hello.request_id}
             async for frame in connection:
                 if not isinstance(frame, str):
@@ -97,14 +117,23 @@ class ChromeCollectorLoopbackServer:
                     return
                 seen_request_ids.add(message.request_id)
                 if isinstance(message, PingMessage):
-                    await connection.send(pong(message.request_id))
+                    await self._send_to(connection, pong(message.request_id))
                 elif self._message_handler is not None:
-                    await self._message_handler(message)
+                    response = await self._message_handler(message)
+                    if response is not None:
+                        await self._send_to(connection, serialize_server_message(response))
         except (TimeoutError, SourceContractError):
             await connection.close(code=1008, reason="invalid collector message")
+        finally:
+            if self._connection is connection:
+                self._connection = None
 
     def _authenticate(self, hello: HelloMessage) -> bool:
         if hello.extension_id not in self._settings.allowed_extension_ids:
             return False
         expected = self._pairing_store.load_or_create().get_secret_value()
         return hmac.compare_digest(hello.token.get_secret_value(), expected)
+
+    async def _send_to(self, connection: Any, payload: str) -> None:
+        async with self._send_lock:
+            await connection.send(payload)

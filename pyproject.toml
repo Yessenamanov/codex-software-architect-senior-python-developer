@@ -15,6 +15,7 @@ dependencies = [
   "pydantic>=2.10,<3",
   "PySide6>=6.8,<7",
   "SQLAlchemy>=2.0,<3",
+  "websockets>=17,<18",
 ]
 
 [project.scripts]
@@ -24,8 +25,13 @@ ai-laptop-hunter = "ai_laptop_hunter.presentation.main:main"
 olx = ["playwright>=1.49,<2"]
 ocr = ["paddleocr[all]>=3.2,<4", "paddlepaddle>=3.2,<4"]
 notifications = ["httpx>=0.28,<1", "keyring>=25,<26"]
-collector = ["websockets>=17,<18"]
-dev = ["mypy>=1.14,<2", "pytest>=8.3,<9", "ruff>=0.8,<1"]
+dev = [
+  "jsonschema>=4.23,<5",
+  "mypy>=1.14,<2",
+  "pytest>=8.3,<9",
+  "ruff>=0.8,<1",
+  "types-jsonschema>=4.23,<5",
+]
 package = ["pyinstaller>=6.21,<7"]
 
 [tool.hatch.build.targets.wheel]

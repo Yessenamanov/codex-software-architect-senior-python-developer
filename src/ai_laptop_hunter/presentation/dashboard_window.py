@@ -8,6 +8,7 @@ from PySide6.QtWidgets import QLabel, QMainWindow, QPushButton, QTabWidget, QVBo
 
 from ai_laptop_hunter.__about__ import __version__
 from ai_laptop_hunter.application.backup_service import BackupService
+from ai_laptop_hunter.application.collector_runtime import ChromeCollectorRuntime
 from ai_laptop_hunter.application.health_service import HealthService
 from ai_laptop_hunter.application.local_settings import LocalSettingsService
 from ai_laptop_hunter.application.seed_deal_import import SeedDealImporter
@@ -16,6 +17,7 @@ from ai_laptop_hunter.infrastructure.repositories.deals import SQLiteDealReposit
 from ai_laptop_hunter.infrastructure.repositories.listings import SQLiteListingRepository
 from ai_laptop_hunter.infrastructure.repositories.sellers import SQLiteSellerRepository
 from ai_laptop_hunter.presentation.backup_panel import BackupPanel
+from ai_laptop_hunter.presentation.collector_panel import CollectorPanel
 from ai_laptop_hunter.presentation.deal_calculator_panel import DealCalculatorPanel
 from ai_laptop_hunter.presentation.deals_panel import DealsPanel
 from ai_laptop_hunter.presentation.health_panel import HealthPanel
@@ -41,6 +43,7 @@ class DashboardWindow(QMainWindow):
         backup_service: BackupService,
         health_service: HealthService,
         settings_service: LocalSettingsService,
+        collector_runtime: ChromeCollectorRuntime | None = None,
     ) -> None:
         super().__init__()
         self._dashboard_repository = dashboard_repository
@@ -70,6 +73,9 @@ class DashboardWindow(QMainWindow):
         self._backups = BackupPanel(backup_service)
         self._health = HealthPanel(health_service)
         self._settings = SettingsPanel(settings_service)
+        self._collector = (
+            None if collector_runtime is None else CollectorPanel(collector_runtime)
+        )
         tabs.addTab(self._overview, "Обзор")
         tabs.addTab(self._hot, "Горячие")
         tabs.addTab(self._potential, "Потенциальные")
@@ -79,6 +85,8 @@ class DashboardWindow(QMainWindow):
         tabs.addTab(self._sellers, "Продавцы")
         tabs.addTab(self._deals, "Сделки")
         tabs.addTab(self._settings, "Настройки")
+        if self._collector is not None:
+            tabs.addTab(self._collector, "Сбор OLX")
         tabs.addTab(self._backups, "Резервные копии")
         tabs.addTab(self._health, "Диагностика")
         tabs.currentChanged.connect(self._on_tab_changed)
@@ -164,6 +172,9 @@ class DashboardWindow(QMainWindow):
             self._deals.refresh()
         elif current is self._settings:
             self._settings.refresh()
+        elif current is self._collector:
+            if self._collector is not None:
+                self._collector.refresh()
         elif current is self._backups:
             self._backups.refresh()
         elif current is self._health:

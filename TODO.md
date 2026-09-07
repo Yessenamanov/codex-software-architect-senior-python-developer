@@ -8,10 +8,14 @@ collector disabled until its acceptance gates pass:
 1. **Chrome Stage B (implementation complete; Chrome acceptance pending):** passive
    fixture-backed extraction and its regression tests are implemented. Re-run the captured
    contracts in the dedicated Chrome profile before accepting the stage.
-2. **Chrome Stage C:** connect controlled Chrome tabs to transactional ingestion with
-   deduplication, progress, cancellation, timeouts, backoff, and circuit breakers.
-3. **Chrome Stage D:** connect the existing scheduler and desktop health/progress UI, then
-   verify restart recovery and non-overlapping bounded runs.
+2. **Chrome Stage C (implementation complete; Chrome acceptance pending):** controlled
+   Chrome tabs, transactional ingestion, deduplication, progress, cancellation, timeouts,
+   backoff, circuit breakers, and a manual diagnostic are implemented. Run the diagnostic
+   in the dedicated Chrome profile before accepting the stage.
+3. **Chrome Stage D (implementation complete; acceptance pending):** the existing scheduler,
+   persistent pause state, extension reconnect, latest-success age, collection controls, and
+   actionable diagnostics are connected. Verify restart recovery and a bounded live soak in
+   the dedicated Chrome profile.
 4. **MVP completion:** validate local PaddleOCR on this Windows machine, curate the initial
    knowledge base, calibrate comparable keys and rating policy from labelled data, and
    finish responsive UI states.
@@ -56,9 +60,12 @@ must not be enabled until those gates and the relevant stage acceptance tests pa
 - [x] Complete Chrome collector Stage A: Manifest V3 skeleton, strict protocol, pairing store, and authenticated loopback transport.
 - [x] Implement Stage B passive fixture-backed search/detail extraction and regression tests.
 - [ ] Validate the Stage B content script in the dedicated Google Chrome profile.
-- [ ] Implement Stages C-D with controlled navigation, ingestion, and autonomous scheduling.
+- [x] Implement Stage C controlled navigation, ingestion, deduplication, and failure handling.
+- [ ] Accept Stage C with a visible manual run in the dedicated Google Chrome profile.
+- [x] Implement Stage D autonomous scheduling, reconnect recovery, and collection health UI.
+- [ ] Accept Stage D through dedicated-profile restart recovery and a bounded live soak.
 - [x] Capture, sanitize, review, and commit current search/detail fixtures before enabling collection.
-- [ ] Add circuit breakers for CAPTCHA, access denial, login walls, and broad selector drift.
+- [x] Add circuit breakers for CAPTCHA, access denial, login walls, and broad selector drift.
 - [ ] Record the authorized request limit and add a rate limiter before enabling scheduled collection.
 - [ ] Add approved, anonymized contract fixtures for page-change regression tests.
 

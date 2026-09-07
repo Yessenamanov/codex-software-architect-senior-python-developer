@@ -40,3 +40,13 @@ OLX collection. The implementation contract is `docs/CHROME_EXTENSION_SPEC.md`. 
 local database now contains the three preserved seed deals, including the confirmed Dell
 sale for 120,000 KZT. A verified SQLite backup was created after import; runtime backups stay
 private and must not be committed to GitHub.
+
+Update 2026-09-07: GitHub Desktop now has a normal clone at
+`C:\Users\Mi Gaming\Documents\GitHub\codex-software-architect-senior-python-developer`.
+Commit `eae9663` is confirmed on `origin/main`. Stage C controlled collection and Stage D
+scheduling/health implementation were completed in a separate writable development clone
+and copied with SHA-256 equality checks into the GitHub Desktop clone for review and push.
+The collector remains disabled by default. Automated and simulated transport tests pass, but
+live acceptance is still blocked because Codex computer use exposes only its in-app browser,
+not the installed Google Chrome profile. Complete the dedicated-profile visible run,
+restart-recovery check, and bounded live soak before enabling autonomous collection.

@@ -41,6 +41,14 @@ class PriceHistoryItem:
     change_percent: float
 
 
+@dataclass(frozen=True, slots=True)
+class CollectionFingerprint:
+    source_url: str
+    title: str
+    current_price_minor: int | None
+    location_text: str | None
+
+
 class SQLiteListingRepository:
     """Maintains one current projection and append-only evidence per listing."""
 
@@ -69,6 +77,24 @@ class SQLiteListingRepository:
             is_new_listing=is_new_listing,
             created_snapshot=created_snapshot,
             price_changed=price_changed,
+        )
+
+    def find_collection_fingerprint(self, listing_id: str) -> CollectionFingerprint | None:
+        """Return search-card fields used to avoid unchanged detail-page visits."""
+        row = self._connection.execute(
+            """
+            SELECT source_url, title, current_price_minor, location_text
+            FROM advertisements WHERE listing_id = ?
+            """,
+            (listing_id,),
+        ).fetchone()
+        if row is None:
+            return None
+        return CollectionFingerprint(
+            source_url=str(row[0]),
+            title=str(row[1]),
+            current_price_minor=None if row[2] is None else int(row[2]),
+            location_text=None if row[3] is None else str(row[3]),
         )
 
     def list_current(self, filter_name: str = "eligible") -> list[ListingListItem]:

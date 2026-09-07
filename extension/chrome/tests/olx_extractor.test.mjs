@@ -137,4 +137,5 @@ test("built manifest loads a narrow classic loader for the module content script
     },
   ]);
   assert.equal(manifest.web_accessible_resources[0].use_dynamic_url, true);
+  assert.deepEqual(manifest.permissions, ["alarms", "storage", "tabs"]);
 });

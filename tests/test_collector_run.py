@@ -1,0 +1,219 @@
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+import pytest
+
+from ai_laptop_hunter.application.collector_run import CollectorRunCoordinator
+from ai_laptop_hunter.application.ingestion import IngestOlxListing
+from ai_laptop_hunter.domain.errors import SourceContractError
+from ai_laptop_hunter.infrastructure.collector.protocol import (
+    PROTOCOL_VERSION,
+    ListingAcceptedMessage,
+    ListingDetailMessage,
+    ListingDetailPayload,
+    ListingDispositionMessage,
+    ListingSummaryMessage,
+    ListingSummaryPayload,
+    RunCancelledMessage,
+    RunCompletedMessage,
+    RunStartedMessage,
+    SearchDefinition,
+)
+from ai_laptop_hunter.infrastructure.repositories.listings import SQLiteListingRepository
+from ai_laptop_hunter.infrastructure.sqlite import initialize_database
+
+NOW = datetime(2026, 9, 7, 9, 30, tzinfo=UTC)
+LISTING_URL = "https://www.olx.kz/d/obyavlenie/example-IDfixture1.html"
+
+
+def test_repeated_summary_skips_detail_and_price_change_creates_one_history_event(
+    tmp_path: Path,
+) -> None:
+    connection = initialize_database(tmp_path / "application.sqlite3")
+    repository = SQLiteListingRepository(connection)
+
+    first = _coordinator(repository)
+    _start(first, "run-one")
+    disposition = first.handle(_summary("run-one", "175 000 тг."))
+    assert isinstance(disposition, ListingDispositionMessage)
+    assert disposition.needs_detail is True
+    accepted = first.handle(_detail("run-one", "175 000 тг."))
+    assert isinstance(accepted, ListingAcceptedMessage)
+    assert accepted.is_new_listing is True
+    first.handle(_completed("run-one", detail_count=1))
+
+    repeated = _coordinator(repository)
+    _start(repeated, "run-two")
+    unchanged = repeated.handle(_summary("run-two", "175 000 тг."))
+    assert isinstance(unchanged, ListingDispositionMessage)
+    assert unchanged.needs_detail is False
+    repeated.handle(_completed("run-two", detail_count=0))
+
+    changed = _coordinator(repository)
+    _start(changed, "run-three")
+    changed_disposition = changed.handle(_summary("run-three", "160 000 тг."))
+    assert isinstance(changed_disposition, ListingDispositionMessage)
+    assert changed_disposition.needs_detail is True
+    changed_accepted = changed.handle(_detail("run-three", "160 000 тг."))
+    assert isinstance(changed_accepted, ListingAcceptedMessage)
+    assert changed_accepted.price_changed is True
+    changed.handle(_completed("run-three", detail_count=1))
+
+    assert connection.execute("SELECT COUNT(*) FROM advertisements").fetchone()[0] == 1
+    assert connection.execute("SELECT COUNT(*) FROM price_history").fetchone()[0] == 1
+    connection.close()
+
+
+def test_detail_budget_and_cancellation_are_enforced(tmp_path: Path) -> None:
+    connection = initialize_database(tmp_path / "application.sqlite3")
+    coordinator = _coordinator(SQLiteListingRepository(connection))
+    _start(coordinator, "budget-run", max_detail_pages=1)
+
+    first = coordinator.handle(_summary("budget-run", "100 000 тг.", "fixture1"))
+    second = coordinator.handle(_summary("budget-run", "90 000 тг.", "fixture2"))
+    assert isinstance(first, ListingDispositionMessage)
+    assert isinstance(second, ListingDispositionMessage)
+    assert first.needs_detail is True
+    assert second.needs_detail is False
+
+    cancel = coordinator.create_cancel_request()
+    assert cancel.run_id == "budget-run"
+    coordinator.handle(
+        RunCancelledMessage(
+            type="run_cancelled",
+            protocol_version=PROTOCOL_VERSION,
+            request_id="cancelled-1",
+            run_id="budget-run",
+        )
+    )
+    assert coordinator.snapshot().state == "cancelled"
+    connection.close()
+
+
+def test_unrequested_or_mismatched_detail_is_rejected_without_database_writes(
+    tmp_path: Path,
+) -> None:
+    connection = initialize_database(tmp_path / "application.sqlite3")
+    coordinator = _coordinator(SQLiteListingRepository(connection))
+    _start(coordinator, "invalid-run")
+
+    with pytest.raises(SourceContractError, match="unrequested"):
+        coordinator.handle(_detail("invalid-run", "100 000 тг."))
+    assert connection.execute("SELECT COUNT(*) FROM advertisements").fetchone()[0] == 0
+    connection.close()
+
+
+def test_bounded_soak_of_100_unchanged_runs_creates_no_duplicate_evidence(
+    tmp_path: Path,
+) -> None:
+    connection = initialize_database(tmp_path / "application.sqlite3")
+    repository = SQLiteListingRepository(connection)
+    initial = _coordinator(repository)
+    _start(initial, "soak-initial")
+    initial.handle(_summary("soak-initial", "175 000 тг."))
+    initial.handle(_detail("soak-initial", "175 000 тг."))
+    initial.handle(_completed("soak-initial", detail_count=1))
+
+    for index in range(100):
+        coordinator = _coordinator(repository)
+        run_id = f"soak-{index}"
+        _start(coordinator, run_id)
+        disposition = coordinator.handle(_summary(run_id, "175 000 тг."))
+        assert isinstance(disposition, ListingDispositionMessage)
+        assert disposition.needs_detail is False
+        coordinator.handle(_completed(run_id, detail_count=0))
+
+    assert connection.execute("SELECT COUNT(*) FROM advertisements").fetchone()[0] == 1
+    assert connection.execute("SELECT COUNT(*) FROM listing_snapshots").fetchone()[0] == 1
+    assert connection.execute("SELECT COUNT(*) FROM price_history").fetchone()[0] == 0
+    assert connection.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+    connection.close()
+
+
+def _coordinator(
+    repository: SQLiteListingRepository,
+) -> CollectorRunCoordinator:
+    return CollectorRunCoordinator(repository, IngestOlxListing(repository))
+
+
+def _start(
+    coordinator: CollectorRunCoordinator,
+    run_id: str,
+    max_detail_pages: int = 10,
+) -> None:
+    coordinator.create_run_request(
+        (
+            SearchDefinition(
+                search_id="notebooks", url="https://www.olx.kz/list/q-notebook/"
+            ),
+        ),
+        NOW + timedelta(minutes=10),
+        max_detail_pages=max_detail_pages,
+        navigation_timeout_ms=30_000,
+        minimum_delay_ms=1_000,
+        run_id=run_id,
+    )
+    coordinator.handle(
+        RunStartedMessage(
+            type="run_started",
+            protocol_version=PROTOCOL_VERSION,
+            request_id=f"started-{run_id}",
+            run_id=run_id,
+        )
+    )
+
+
+def _summary(
+    run_id: str,
+    price_text: str,
+    listing_id: str = "fixture1",
+) -> ListingSummaryMessage:
+    url = LISTING_URL.replace("fixture1", listing_id)
+    return ListingSummaryMessage(
+        type="listing_summary",
+        protocol_version=PROTOCOL_VERSION,
+        request_id=f"summary-{run_id}-{listing_id}",
+        run_id=run_id,
+        search_id="notebooks",
+        parser_contract_version="olx.kz-2026-09-07.1",
+        observed_at=NOW,
+        listing=ListingSummaryPayload(
+            listing_id=listing_id,
+            listing_url=url,
+            title="Example notebook",
+            price_text=price_text,
+            location_date_text="Example city - today",
+            preview_image_url="https://images.example.invalid/preview.jpg",
+        ),
+    )
+
+
+def _detail(run_id: str, price_text: str) -> ListingDetailMessage:
+    return ListingDetailMessage(
+        type="listing_detail",
+        protocol_version=PROTOCOL_VERSION,
+        request_id=f"detail-{run_id}",
+        run_id=run_id,
+        parser_contract_version="olx.kz-2026-09-07.1",
+        observed_at=NOW,
+        listing=ListingDetailPayload(
+            listing_id="fixture1",
+            listing_url=LISTING_URL,
+            title="Example notebook",
+            price_text=price_text,
+            description="Intel Core i5, 16 GB RAM, 512 GB SSD",
+            published_at_text="Published today",
+            photo_urls=("https://images.example.invalid/one.jpg",),
+        ),
+    )
+
+
+def _completed(run_id: str, detail_count: int) -> RunCompletedMessage:
+    return RunCompletedMessage(
+        type="run_completed",
+        protocol_version=PROTOCOL_VERSION,
+        request_id=f"completed-{run_id}",
+        run_id=run_id,
+        discovered_count=1,
+        detail_count=detail_count,
+    )

@@ -12,8 +12,11 @@ adapter, and Seller Intelligence. Seller Intelligence applies manual whitelist, 
 blacklist, then a conservative automatic commercial-seller policy before expensive
 image/OCR/analysis work. The approved automated collection workflow remains in progress.
 The selected collection architecture is a dedicated Google Chrome Manifest V3 extension
-connected to the local desktop application through an authenticated loopback protocol; its
-implementation contract is documented in `docs/CHROME_EXTENSION_SPEC.md`.
+connected to the local desktop application through an authenticated loopback protocol.
+Controlled Stage C runs, transactional deduplication, and the disabled-by-default Stage D
+scheduler and health UI are implemented. Visible Stage C and restart/soak Stage D checks in
+the dedicated Chrome profile are still required before acceptance. The implementation
+contract is documented in `docs/CHROME_EXTENSION_SPEC.md`.
 
 ## Prerequisites
 

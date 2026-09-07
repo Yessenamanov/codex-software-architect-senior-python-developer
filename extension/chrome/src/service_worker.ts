@@ -1,23 +1,52 @@
-import { buildHello, parseServerMessage, PROTOCOL_VERSION, SERVER_URL } from "./protocol.js";
+import { ChromeTabCollector } from "./browser_collector.js";
+import {
+  buildHello,
+  parseServerMessage,
+  PROTOCOL_VERSION,
+  SERVER_URL,
+  type ServerMessage,
+} from "./protocol.js";
+import { CollectorRunController } from "./run_controller.js";
+import { WebSocketRunTransport } from "./run_transport.js";
 
 const CLIENT_VERSION = "0.1.0";
 const TOKEN_KEY = "pairingToken";
 const KEEPALIVE_MILLISECONDS = 20_000;
+const RECONNECT_ALARM = "collector-reconnect";
 
 type PublicStatus = "unpaired" | "connecting" | "connected" | "disconnected" | "error";
 
 let socket: WebSocket | undefined;
+let runController: CollectorRunController | undefined;
+let runTransport: WebSocketRunTransport | undefined;
 let keepaliveTimer: ReturnType<typeof setInterval> | undefined;
 let status: PublicStatus = "unpaired";
 let detail = "Код сопряжения не настроен";
+let reconnectAttempt = 0;
 
 chrome.runtime.onInstalled.addListener(() => {
   void connectIfPaired();
 });
+chrome.runtime.onStartup.addListener(() => {
+  void connectIfPaired();
+});
+chrome.alarms.onAlarm.addListener((alarm) => {
+  if (alarm.name === RECONNECT_ALARM) {
+    void connectIfPaired();
+  }
+});
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (isCommand(message, "collector_status")) {
-    sendResponse({ status, detail, extensionId: chrome.runtime.id });
+    const runStatus = runController?.status;
+    sendResponse({
+      status,
+      detail:
+        runStatus === undefined || runStatus.phase === "idle"
+          ? detail
+          : `${detail}. ${runStatus.detail}`,
+      extensionId: chrome.runtime.id,
+    });
     return;
   }
   if (isPairCommand(message)) {
@@ -47,6 +76,7 @@ async function saveTokenAndConnect(token: string): Promise<void> {
     throw new Error("Код сопряжения слишком короткий");
   }
   await chrome.storage.local.set({ [TOKEN_KEY]: token });
+  reconnectAttempt = 0;
   connect(token);
 }
 
@@ -56,7 +86,17 @@ function connect(token: string): void {
   setStatus("connecting", "Подключение к AI Laptop Hunter…");
   const candidate = new WebSocket(SERVER_URL);
   socket = candidate;
+  const transport = new WebSocketRunTransport((payload) => {
+    if (candidate.readyState !== WebSocket.OPEN || socket !== candidate) {
+      throw new Error("Hunter connection is closed");
+    }
+    candidate.send(payload);
+  });
+  const controller = new CollectorRunController(new ChromeTabCollector(), transport);
+  runTransport = transport;
+  runController = controller;
   const helloRequestId = crypto.randomUUID();
+  let authenticated = false;
 
   candidate.addEventListener("open", () => {
     candidate.send(
@@ -71,23 +111,72 @@ function connect(token: string): void {
     try {
       const message = parseServerMessage(event.data);
       if (message.type === "hello_ack" && message.request_id === helloRequestId) {
+        authenticated = true;
+        reconnectAttempt = 0;
+        void chrome.alarms.clear(RECONNECT_ALARM);
         setStatus("connected", `Подключено к Hunter ${message.server_version}`);
         startKeepalive(candidate);
+        return;
       }
+      if (!authenticated) {
+        throw new Error("Hunter sent a command before authentication");
+      }
+      handleCollectorMessage(message, controller, transport);
     } catch {
       setStatus("error", "Hunter прислал несовместимый ответ");
       candidate.close(1002, "invalid server message");
     }
   });
-  candidate.addEventListener("close", () => {
-    clearKeepalive();
-    if (socket === candidate && status !== "error") {
-      setStatus("disconnected", "Hunter недоступен или отклонил подключение");
+  candidate.addEventListener("close", (event: CloseEvent) => {
+    transport.rejectAll("Hunter connection closed");
+    const activeRunId = controller.status.runId;
+    if (activeRunId !== null) {
+      void controller.cancel(activeRunId);
+    }
+    if (socket === candidate) {
+      clearKeepalive();
+      if (status !== "error") {
+        setStatus("disconnected", "Hunter недоступен или отклонил подключение");
+      }
+      if (runTransport === transport) {
+        runTransport = undefined;
+      }
+      if (runController === controller) {
+        runController = undefined;
+      }
+      if (event.code !== 1002 && event.code !== 1008) {
+        scheduleReconnect();
+      }
     }
   });
   candidate.addEventListener("error", () => {
     setStatus("error", "Не удалось подключиться к локальному Hunter");
   });
+}
+
+function scheduleReconnect(): void {
+  reconnectAttempt += 1;
+  const delaySeconds = Math.min(60, 5 * 2 ** Math.min(reconnectAttempt - 1, 4));
+  chrome.alarms.create(RECONNECT_ALARM, { delayInMinutes: delaySeconds / 60 });
+}
+
+function handleCollectorMessage(
+  message: ServerMessage,
+  controller: CollectorRunController,
+  transport: WebSocketRunTransport,
+): void {
+  if (transport.accept(message)) {
+    return;
+  }
+  if (message.type === "run_requested") {
+    void controller.start(message);
+    return;
+  }
+  if (message.type === "cancel_run") {
+    void controller.cancel(message.run_id).then(() => {
+      transport.rejectAll("Collection run cancelled");
+    });
+  }
 }
 
 function startKeepalive(connection: WebSocket): void {

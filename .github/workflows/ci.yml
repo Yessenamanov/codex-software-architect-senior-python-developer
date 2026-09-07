@@ -13,6 +13,35 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  chrome-extension:
+    name: Chrome extension / Node 22
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: extension/chrome
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install extension development dependencies
+        run: npm install --ignore-scripts --no-audit --no-fund
+
+      - name: Type-check extension
+        run: npm run typecheck
+
+      - name: Build extension
+        run: npm run build
+
+      - name: Test extension
+        run: npm test
+
   quality:
     name: Windows / Python 3.12
     runs-on: windows-latest
@@ -59,7 +88,7 @@ jobs:
 
   package-windows:
     name: Package Windows application
-    needs: quality
+    needs: [chrome-extension, quality]
     runs-on: windows-latest
     timeout-minutes: 30
 

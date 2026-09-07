@@ -12,6 +12,21 @@
 - Added Stage B passive OLX search/detail extraction, versioned sanitized fixtures captured
   from current public pages, strict origin and listing-identity validation, typed page-block
   failures, malformed-card tolerance, broad selector-drift stopping, and fixture tests.
+- Added Stage C controlled sequential Chrome tabs, strict run messages, correlated
+  summary/detail acknowledgements, database-backed deduplication, transactional ingestion,
+  progress and cancellation, bounded navigation retry backoff, typed circuit breakers, and a
+  manual visible-run diagnostic.
+- Added cross-transport integration coverage proving that an unchanged repeat creates no
+  duplicate while one later price change creates exactly one immutable price-history event
+  and leaves SQLite integrity intact.
+- Added Stage D desktop orchestration behind the disabled collection gates: the existing
+  serialized scheduler now signals a long-lived collector runtime with a thread-confined
+  database connection, persistent pause state, non-overlapping runs, clean shutdown, and
+  reconnect-aware extension transport.
+- Added an OLX collection screen with run-now, pause/resume, pairing-code copy, connection,
+  last-success age, and actionable error state, plus matching health diagnostics.
+- Added a dedicated GitHub Actions Node 22 gate for extension type-checking, building, and
+  tests before Windows packaging starts.
 - Kept collection disabled while dedicated Chrome-profile validation and the external access,
   rate-limit, and retention gates remain open.
 

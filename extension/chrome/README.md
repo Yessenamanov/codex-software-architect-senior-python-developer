@@ -3,7 +3,11 @@
 This private Manifest V3 extension is the browser side of AI Laptop Hunter. Stage A
 implements the authenticated local connection. Stage B adds passive, command-driven OLX
 search/detail extraction backed by sanitized fixtures captured from current OLX.kz pages.
-It does not yet navigate tabs, schedule runs, or submit observations automatically.
+Stage C adds bounded, sequential controlled tabs, a summary deduplication handshake,
+transactional detail ingestion, progress, cancellation, navigation timeouts, retry backoff,
+and immediate circuit breaking for access denial, CAPTCHA, login walls, identity mismatch,
+and broad selector drift. Stage D restores the local connection after Chrome or Hunter
+restarts. Live acceptance in the dedicated Chrome profile remains pending.
 
 ## Development build
 
@@ -37,3 +41,21 @@ acceptance check again in the dedicated Google Chrome profile before enabling co
 The desktop collector is disabled by default. Enabling it without an allow-listed extension
 ID is rejected during configuration loading. Pairing tokens and built output must not be
 committed.
+
+## Manual Stage C diagnostic
+
+Install the collector and development dependencies, build the extension, and load `dist` in
+the dedicated Chrome profile. Then run one bounded diagnostic from the repository root:
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -e ".[dev]"
+.\.venv\Scripts\python.exe scripts\manual_chrome_collector.py `
+  --extension-id <ID_FROM_CHROME> `
+  --search "notebooks=https://www.olx.kz/elektronika/noutbuki-i-aksesuary/noutbuki/"
+```
+
+The command prints the local one-time pairing code and waits up to two minutes. Enter that
+code in the extension popup. Chrome then shows each controlled tab. The run stops on typed
+blocking-page errors, closes its current tab on failure or cancellation, and prints its final
+state. The normal application configuration remains unchanged and the collector remains
+disabled after the diagnostic exits.

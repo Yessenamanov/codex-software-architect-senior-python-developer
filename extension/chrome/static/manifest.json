@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "description": "Private local collector companion for AI Laptop Hunter.",
   "minimum_chrome_version": "116",
-  "permissions": ["storage"],
+  "permissions": ["alarms", "storage", "tabs"],
   "host_permissions": ["https://www.olx.kz/*"],
   "background": {
     "service_worker": "service_worker.js",
