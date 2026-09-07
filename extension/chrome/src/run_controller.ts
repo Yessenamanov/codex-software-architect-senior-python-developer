@@ -104,7 +104,11 @@ export class CollectorRunController {
               "Desktop replied for a different listing",
             );
           }
-          if (disposition.needs_detail && !detailQueue.some((item) => item.listing_id === listing.listing_id)) {
+          if (
+            disposition.needs_detail &&
+            detailQueue.length < request.max_detail_pages &&
+            !detailQueue.some((item) => item.listing_id === listing.listing_id)
+          ) {
             detailQueue.push(listing);
           }
         }

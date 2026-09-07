@@ -73,3 +73,7 @@ Knowledge-base update 2026-09-07: the three preserved Lenovo, Acer, and Dell mod
 are curated from official manufacturer documents. Schema version 2 requires at least one
 secure source URL per record. Liquidity remains unknown until labelled market evidence is
 available.
+
+Collector safety update 2026-09-07: the Chrome run controller now enforces the requested
+maximum number of detail pages. Search summaries beyond the cap are still counted and
+deduplicated, but Chrome does not open their detail pages during that run.

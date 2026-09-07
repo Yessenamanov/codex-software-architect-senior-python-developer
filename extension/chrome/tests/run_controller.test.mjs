@@ -154,6 +154,33 @@ test("run controller skips detail when desktop reports an unchanged listing", as
   assert.equal(transport.sent.at(-1).detail_count, 0);
 });
 
+test("run controller enforces the requested detail-page limit", async () => {
+  const browser = new FakeBrowser();
+  browser.searchResult = searchPage([
+    listing,
+    {
+      ...listing,
+      listing_id: "def456",
+      listing_url: "https://www.olx.kz/d/obyavlenie/laptop-IDdef456.html",
+    },
+    {
+      ...listing,
+      listing_id: "ghi789",
+      listing_url: "https://www.olx.kz/d/obyavlenie/laptop-IDghi789.html",
+    },
+  ]);
+  const transport = new FakeTransport();
+  const controller = new CollectorRunController(browser, transport, () => Date.parse(observedAt));
+
+  await controller.start(request({ max_detail_pages: 1 }));
+
+  assert.equal(browser.searchCalls, 1);
+  assert.equal(browser.detailCalls, 1);
+  assert.equal(transport.sent.filter((message) => message.type === "listing_summary").length, 3);
+  assert.equal(transport.sent.at(-1).discovered_count, 3);
+  assert.equal(transport.sent.at(-1).detail_count, 1);
+});
+
 test("run controller retries navigation timeout with bounded backoff", async () => {
   const browser = new FakeBrowser();
   let failures = 2;
