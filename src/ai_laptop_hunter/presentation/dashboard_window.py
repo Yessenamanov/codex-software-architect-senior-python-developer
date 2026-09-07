@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import Signal
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QCloseEvent
 from PySide6.QtWidgets import QLabel, QMainWindow, QPushButton, QTabWidget, QVBoxLayout, QWidget
 
@@ -52,6 +52,10 @@ class DashboardWindow(QMainWindow):
         self.setWindowTitle(f"AI Laptop Hunter {__version__}")
         self.resize(1180, 720)
         tabs = QTabWidget(self)
+        tabs.setDocumentMode(True)
+        tabs.tabBar().setUsesScrollButtons(True)
+        tabs.tabBar().setExpanding(False)
+        tabs.tabBar().setElideMode(Qt.TextElideMode.ElideRight)
         self._overview = self._create_overview()
         self._sellers = SellerPanel(seller_repository)
         self._deals = DealsPanel(deal_repository, seed_deal_importer)

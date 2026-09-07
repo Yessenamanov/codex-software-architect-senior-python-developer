@@ -64,3 +64,7 @@ ignored private project cache. PaddlePaddle's CPU self-check passed. A real gene
 specification image was recognized with all expected CPU, RAM, and SSD tokens. Windows CPU
 oneDNN failed on the current model contract, so the adapter now selects the documented
 non-oneDNN path and accepts PaddleOCR 3.7's nested JSON result format.
+
+UI update 2026-09-07: collector search/detail/ingestion progress and explicit cancellation
+are visible in the desktop screen. The crowded Seller, Deals, and Backup action groups now
+use responsive multi-row layouts; all twelve tabs were rendered and checked at 800x600.

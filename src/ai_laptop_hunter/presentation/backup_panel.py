@@ -6,7 +6,7 @@ from pathlib import Path
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QHBoxLayout,
+    QGridLayout,
     QLabel,
     QMessageBox,
     QPushButton,
@@ -33,7 +33,7 @@ class BackupPanel(QWidget):
         )
         explanation.setWordWrap(True)
         layout.addWidget(explanation)
-        controls = QHBoxLayout()
+        controls = QGridLayout()
         create = QPushButton("Создать резервную копию")
         create.clicked.connect(self._create)
         verify = QPushButton("Проверить выбранную")
@@ -42,9 +42,11 @@ class BackupPanel(QWidget):
         restore.clicked.connect(self._restore)
         refresh = QPushButton("Обновить список")
         refresh.clicked.connect(self.refresh)
-        for button in (create, verify, restore, refresh):
-            controls.addWidget(button)
-        controls.addStretch()
+        controls.addWidget(create, 0, 0)
+        controls.addWidget(verify, 0, 1)
+        controls.addWidget(restore, 1, 0)
+        controls.addWidget(refresh, 1, 1)
+        controls.setColumnStretch(2, 1)
         layout.addLayout(controls)
         self._table = QTableWidget(0, 3)
         self._table.setHorizontalHeaderLabels(["Файл", "Размер", "Изменён"])

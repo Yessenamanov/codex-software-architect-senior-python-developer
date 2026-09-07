@@ -9,7 +9,7 @@ from PySide6.QtWidgets import (
     QDialog,
     QDialogButtonBox,
     QFormLayout,
-    QHBoxLayout,
+    QGridLayout,
     QLabel,
     QLineEdit,
     QMessageBox,
@@ -40,23 +40,23 @@ class DealsPanel(QWidget):
         self._seed_importer = seed_importer
         self._items: list[DealListItem] = []
         layout = QVBoxLayout(self)
-        controls = QHBoxLayout()
+        controls = QGridLayout()
         add = QPushButton("Добавить сделку")
         add.clicked.connect(self._add_deal)
         refresh = QPushButton("Обновить")
         refresh.clicked.connect(self.refresh)
-        controls.addWidget(add)
         import_seed = QPushButton("Импортировать 3 примера")
         import_seed.clicked.connect(self._import_seed_deals)
-        controls.addWidget(import_seed)
         update_outcome = QPushButton("Обновить результат")
         update_outcome.clicked.connect(self._update_outcome)
-        controls.addWidget(update_outcome)
         add_cost = QPushButton("Добавить расход")
         add_cost.clicked.connect(self._add_cost)
-        controls.addWidget(add_cost)
-        controls.addWidget(refresh)
-        controls.addStretch()
+        controls.addWidget(add, 0, 0)
+        controls.addWidget(import_seed, 0, 1)
+        controls.addWidget(refresh, 0, 2)
+        controls.addWidget(update_outcome, 1, 0)
+        controls.addWidget(add_cost, 1, 1)
+        controls.setColumnStretch(2, 1)
         layout.addLayout(controls)
         self._table = QTableWidget(0, 11)
         self._table.setHorizontalHeaderLabels(

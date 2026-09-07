@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (
     QDialog,
     QDialogButtonBox,
     QFormLayout,
+    QGridLayout,
     QHBoxLayout,
     QLabel,
     QLineEdit,
@@ -81,7 +82,7 @@ class SellerPanel(QWidget):
         self._details.setAlignment(Qt.AlignmentFlag.AlignTop)
         layout.addWidget(self._details)
 
-        actions = QHBoxLayout()
+        actions = QGridLayout()
         self._ignore = QPushButton("Игнорировать продавца")
         self._unblock = QPushButton("Разблокировать")
         self._whitelist = QPushButton("Добавить в whitelist")
@@ -95,8 +96,12 @@ class SellerPanel(QWidget):
             (self._open_profile, self._open_profile_selected),
         ):
             button.clicked.connect(action)
-            actions.addWidget(button)
-        actions.addStretch()
+        actions.addWidget(self._ignore, 0, 0)
+        actions.addWidget(self._unblock, 0, 1)
+        actions.addWidget(self._open_profile, 0, 2)
+        actions.addWidget(self._whitelist, 1, 0)
+        actions.addWidget(self._remove_whitelist, 1, 1)
+        actions.setColumnStretch(2, 1)
         layout.addLayout(actions)
 
     def refresh(self) -> None:

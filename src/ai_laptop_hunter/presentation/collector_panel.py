@@ -5,7 +5,14 @@ from __future__ import annotations
 from datetime import UTC, datetime
 
 from PySide6.QtCore import QTimer
-from PySide6.QtWidgets import QApplication, QLabel, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (
+    QApplication,
+    QLabel,
+    QProgressBar,
+    QPushButton,
+    QVBoxLayout,
+    QWidget,
+)
 
 from ai_laptop_hunter.application.collector_runtime import ChromeCollectorRuntime
 
@@ -26,9 +33,18 @@ class CollectorPanel(QWidget):
         self._error = QLabel()
         self._error.setWordWrap(True)
         layout.addWidget(self._error)
+        self._progress = QProgressBar()
+        self._progress.setRange(0, 1)
+        self._progress.setValue(0)
+        self._progress.setFormat("Ожидание запуска")
+        layout.addWidget(self._progress)
         self._run = QPushButton("Проверить сейчас")
         self._run.clicked.connect(self._runtime.request_run)
         layout.addWidget(self._run)
+        self._cancel = QPushButton("Отменить текущий сбор")
+        self._cancel.clicked.connect(self._runtime.cancel_run)
+        self._cancel.setEnabled(False)
+        layout.addWidget(self._cancel)
         self._pause = QPushButton()
         self._pause.clicked.connect(self._toggle_pause)
         layout.addWidget(self._pause)
@@ -66,8 +82,41 @@ class CollectorPanel(QWidget):
         self._last_success.setText(f"Последний успешный сбор: {last_success}")
         self._error.setText("" if snapshot.error is None else f"Причина: {snapshot.error}")
         self._run.setEnabled(snapshot.enabled and snapshot.connected and not snapshot.paused)
+        self._cancel.setEnabled(snapshot.state == "running")
+        self._render_progress(snapshot.state, snapshot.phase, snapshot.completed, snapshot.total)
         self._pause.setEnabled(snapshot.enabled)
         self._pause.setText("Продолжить сбор" if snapshot.paused else "Приостановить сбор")
+
+    def _render_progress(
+        self,
+        state: str,
+        phase: str | None,
+        completed: int,
+        total: int,
+    ) -> None:
+        if state == "running" and total <= 0:
+            self._progress.setRange(0, 0)
+            self._progress.setFormat("Подготовка запуска…")
+            return
+        maximum = max(1, total)
+        self._progress.setRange(0, maximum)
+        self._progress.setValue(min(completed, maximum))
+        phase_label = {
+            "search": "Поиск объявлений",
+            "detail": "Чтение карточек",
+            "ingestion": "Сохранение результатов",
+        }.get(phase or "", "Прогресс")
+        if total > 0:
+            self._progress.setFormat(f"{phase_label}: %v из %m")
+        elif state == "succeeded":
+            self._progress.setValue(maximum)
+            self._progress.setFormat("Последний сбор завершён")
+        elif state == "cancelled":
+            self._progress.setFormat("Сбор отменён")
+        elif state == "failed":
+            self._progress.setFormat("Сбор завершился ошибкой")
+        else:
+            self._progress.setFormat("Ожидание запуска")
 
     def _toggle_pause(self) -> None:
         if self._runtime.snapshot().paused:

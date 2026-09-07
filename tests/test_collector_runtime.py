@@ -41,6 +41,9 @@ def test_runtime_remains_inert_when_collection_gate_is_disabled(tmp_path: Path) 
 
     assert runtime.snapshot().enabled is False
     assert runtime.snapshot().state == "disabled"
+    assert runtime.snapshot().phase is None
+    assert runtime.snapshot().completed == 0
+    assert runtime.snapshot().total == 0
     runtime.stop()
 
 

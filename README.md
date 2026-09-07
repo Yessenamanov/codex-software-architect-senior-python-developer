@@ -18,6 +18,11 @@ scheduler and health UI are implemented. Visible Stage C and restart/soak Stage 
 the dedicated Chrome profile are still required before acceptance. The implementation
 contract is documented in `docs/CHROME_EXTENSION_SPEC.md`.
 
+The collection screen mirrors the live run phase and bounded completed/total counts, shows
+an indeterminate state while Chrome prepares the run, and provides explicit cancellation.
+Dense action groups use multi-row layouts at smaller desktop window sizes, while the tab bar
+keeps every screen reachable through scroll controls.
+
 ## Prerequisites
 
 - Windows 10/11

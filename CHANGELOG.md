@@ -39,6 +39,8 @@
 - Validated PaddlePaddle 3.3 and PaddleOCR 3.7 locally on Windows CPU, disabled the broken
   oneDNN path, accepted the current nested result contract, and added a repeatable real-image
   hardware validation command with private model caching.
+- Exposed live Chrome run phases, bounded progress, and cancellation in the desktop UI, and
+  made dense seller, deal, backup, and tab navigation controls usable at 800x600.
 - Kept collection disabled while dedicated Chrome-profile validation and the external access,
   rate-limit, and retention gates remain open.
 

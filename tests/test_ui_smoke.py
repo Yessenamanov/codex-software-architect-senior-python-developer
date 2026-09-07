@@ -5,7 +5,7 @@ from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtWidgets import QApplication, QTabWidget
+from PySide6.QtWidgets import QApplication, QPushButton, QTabWidget
 
 from ai_laptop_hunter.application.backup_service import BackupService
 from ai_laptop_hunter.application.collector_runtime import ChromeCollectorRuntime
@@ -58,9 +58,19 @@ def test_dashboard_constructs_all_tabs_offscreen(tmp_path: Path) -> None:
         assert tabs.tabText(8) == "Настройки"
         assert tabs.tabText(9) == "Сбор OLX"
         assert window.windowTitle() == "AI Laptop Hunter 0.1.0"
+        window.resize(800, 600)
+        window.show()
+        application.processEvents()
+        for index in (6, 7, 10):
+            tabs.setCurrentIndex(index)
+            application.processEvents()
+            page = tabs.widget(index)
+            assert page is not None
+            buttons = page.findChildren(QPushButton)
+            assert buttons
+            assert all(button.width() >= button.minimumSizeHint().width() for button in buttons)
         hidden_events: list[bool] = []
         window.hidden_to_tray.connect(lambda: hidden_events.append(True))
-        window.show()
         window.configure_close_to_tray(True)
         assert window.close() is False
         assert hidden_events == [True]

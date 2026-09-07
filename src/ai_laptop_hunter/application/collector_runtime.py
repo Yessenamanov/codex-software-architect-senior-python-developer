@@ -43,6 +43,9 @@ class CollectorRuntimeSnapshot:
     connected: bool
     last_success_at: datetime | None
     error: str | None
+    phase: str | None
+    completed: int
+    total: int
 
 
 class ChromeCollectorRuntime:
@@ -76,6 +79,9 @@ class ChromeCollectorRuntime:
             connected=False,
             last_success_at=last_success,
             error=initial_error,
+            phase=None,
+            completed=0,
+            total=0,
         )
         self._snapshot_lock = Lock()
         self._run_requested = Event()
@@ -111,16 +117,18 @@ class ChromeCollectorRuntime:
             return
         self._run_requested.set()
 
+    def cancel_run(self) -> None:
+        if self.snapshot().state == "running":
+            self._request_active_cancel()
+
     def pause(self) -> None:
         snapshot = self.snapshot()
         if not snapshot.enabled:
             return
         self._state_store.save(True, snapshot.last_success_at)
         self._replace_snapshot(paused=True, state="paused")
-        loop = self._loop
-        service = self._service
-        if loop is not None and service is not None and snapshot.state == "running":
-            asyncio.run_coroutine_threadsafe(service.cancel(), loop)
+        if snapshot.state == "running":
+            self._request_active_cancel()
 
     def resume(self) -> None:
         snapshot = self.snapshot()
@@ -168,6 +176,17 @@ class ChromeCollectorRuntime:
             while not self._stop_requested.is_set():
                 self._observe_active_run(server)
                 snapshot = self.snapshot()
+                if self._active_run is not None:
+                    progress = coordinator.snapshot()
+                    self._replace_snapshot(
+                        state="paused" if snapshot.paused else "running",
+                        connected=server.connected,
+                        phase=progress.phase,
+                        completed=progress.completed,
+                        total=progress.total,
+                    )
+                    await asyncio.sleep(0.1)
+                    continue
                 if self._active_run is None:
                     if snapshot.paused:
                         state = "paused"
@@ -178,7 +197,14 @@ class ChromeCollectorRuntime:
                     self._replace_snapshot(state=state, connected=server.connected)
                     if self._run_requested.is_set() and server.connected and not snapshot.paused:
                         self._run_requested.clear()
-                        self._replace_snapshot(state="running", connected=True, error=None)
+                        self._replace_snapshot(
+                            state="running",
+                            connected=True,
+                            error=None,
+                            phase=None,
+                            completed=0,
+                            total=0,
+                        )
                         self._active_run = asyncio.create_task(
                             service.run_once(
                                 (self._default_search(),),
@@ -222,13 +248,25 @@ class ChromeCollectorRuntime:
                 connected=server.connected,
                 last_success_at=completed_at,
                 error=None,
+                phase=result.phase,
+                completed=result.completed,
+                total=result.total,
             )
         else:
             self._replace_snapshot(
                 state=result.state,
                 connected=server.connected,
                 error=result.error_detail,
+                phase=result.phase,
+                completed=result.completed,
+                total=result.total,
             )
+
+    def _request_active_cancel(self) -> None:
+        loop = self._loop
+        service = self._service
+        if loop is not None and service is not None:
+            asyncio.run_coroutine_threadsafe(service.cancel(), loop)
 
     def _default_search(self) -> SearchDefinition:
         return SearchDefinition(
@@ -247,6 +285,9 @@ class ChromeCollectorRuntime:
         connected: bool | None = None,
         last_success_at: datetime | None | object = _UNSET,
         error: str | None | object = _UNSET,
+        phase: str | None | object = _UNSET,
+        completed: int | None = None,
+        total: int | None = None,
     ) -> None:
         with self._snapshot_lock:
             current = self._snapshot
@@ -261,6 +302,9 @@ class ChromeCollectorRuntime:
                     else cast(datetime | None, last_success_at)
                 ),
                 error=current.error if error is _UNSET else cast(str | None, error),
+                phase=current.phase if phase is _UNSET else cast(str | None, phase),
+                completed=current.completed if completed is None else completed,
+                total=current.total if total is None else total,
             )
 
 

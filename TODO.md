@@ -98,7 +98,7 @@ must not be enabled until those gates and the relevant stage acceptance tests pa
 - [ ] Implement Telegram notification delivery after credential-vault and retry-policy validation.
 - [x] Implement configurable single-instance and graceful system-tray lifecycle.
 - [x] Add a bounded cancellable Qt worker with progress and move diagnostics off the UI thread.
-- [ ] Complete responsive PySide6 UI polish and connect approved collection progress states.
+- [x] Complete responsive PySide6 UI polish and connect approved collection progress states.
 - [x] Add validated local search settings for interval, notification score, price-drop threshold, and cities.
 
 ## Scheduling
