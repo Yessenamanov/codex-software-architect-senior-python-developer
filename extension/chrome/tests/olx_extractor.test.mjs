@@ -127,15 +127,21 @@ test("reports access, captcha, login, identity, and missing required fields with
   }
 });
 
-test("built manifest loads a narrow classic loader for the module content script", async () => {
+test("built manifest loads the bundled content script without web-accessible code", async () => {
   const manifest = JSON.parse(await readFile(new URL("../dist/manifest.json", import.meta.url), "utf8"));
+  const contentScript = await readFile(
+    new URL("../dist/content_script.js", import.meta.url),
+    "utf8",
+  );
   assert.deepEqual(manifest.content_scripts, [
     {
       matches: ["https://www.olx.kz/*"],
-      js: ["content_script_loader.js"],
+      js: ["content_script.js"],
       run_at: "document_idle",
     },
   ]);
-  assert.equal(manifest.web_accessible_resources[0].use_dynamic_url, true);
+  assert.equal(manifest.web_accessible_resources, undefined);
   assert.deepEqual(manifest.permissions, ["alarms", "storage", "tabs"]);
+  assert.match(contentScript, /chrome\.runtime\.onMessage\.addListener/);
+  assert.doesNotMatch(contentScript, /\bimport\s*(?:\(|\{|\*)/);
 });

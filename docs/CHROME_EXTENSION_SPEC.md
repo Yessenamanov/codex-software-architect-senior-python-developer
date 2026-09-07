@@ -1,7 +1,7 @@
 # AI Laptop Hunter Chrome Collector — technical specification
 
-Status: Stages A-D implementation complete; Stage E hardening in progress and
-dedicated-Chrome live acceptance pending
+Status: Stages A-C implemented and accepted; Stage D implemented with restart recovery
+accepted and the longer approved soak pending; Stage E hardening in progress
 Decision date: 2026-09-05  
 Owner: AI Laptop Hunter  
 Target: Google Chrome on Windows 10/11, Manifest V3
@@ -203,8 +203,9 @@ Acceptance: no OLX network access; all contract/security tests pass.
 
 ### Stage B — fixture-backed extraction
 
-Implementation status: complete on 2026-09-07 against sanitized current-page contracts;
-acceptance in the dedicated Google Chrome profile remains pending.
+Implementation and acceptance status: complete on 2026-09-07. The bundled classic content
+script extracted current search and detail pages in a dedicated windowed Chrome for Testing
+profile after the module-loader design was replaced with a build-time bundle.
 
 - Capture current search/detail pages through a normal user-visible Chrome session.
 - Sanitize and approve fixtures before committing them.
@@ -216,9 +217,10 @@ identity or missing evidence is produced.
 
 ### Stage C — controlled end-to-end run
 
-Implementation status: complete on 2026-09-07 in automated unit, protocol, loopback, and
-SQLite integration tests. The required user-visible run in the dedicated Google Chrome
-profile remains an acceptance gate.
+Implementation and acceptance status: complete on 2026-09-07. Two bounded windowed runs
+used one search and at most one detail page each. The repeated result retained one
+advertisement and one content snapshot, created no false price-history event, and passed
+SQLite integrity and foreign-key checks.
 
 - Add controlled tab lifecycle, deduplication handshake, progress, cancellation, timeouts,
   backoff, and circuit breaker.
@@ -231,8 +233,9 @@ event; interruption leaves SQLite valid.
 ### Stage D — autonomous scheduling
 
 Implementation status: complete on 2026-09-07 behind the disabled-by-default collection
-gates. Dedicated-profile restart recovery and the real bounded soak test remain acceptance
-work.
+gates. Chrome and the desktop loopback were both restarted between two successful bounded
+runs, proving persisted-pairing recovery. A longer live soak remains an acceptance gate and
+must use the request limit approved by OLX.
 
 - Connect the existing desktop scheduler to extension availability and collection runs.
 - Add startup/reconnect behavior, pause/resume, latest-success age, and actionable health UI.

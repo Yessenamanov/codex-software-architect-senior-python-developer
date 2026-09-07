@@ -5,17 +5,15 @@
 Work through the remaining product in this order, keeping the application usable and the
 collector disabled until its acceptance gates pass:
 
-1. **Chrome Stage B (implementation complete; Chrome acceptance pending):** passive
-   fixture-backed extraction and its regression tests are implemented. Re-run the captured
-   contracts in the dedicated Chrome profile before accepting the stage.
-2. **Chrome Stage C (implementation complete; Chrome acceptance pending):** controlled
-   Chrome tabs, transactional ingestion, deduplication, progress, cancellation, timeouts,
-   backoff, circuit breakers, and a manual diagnostic are implemented. Run the diagnostic
-   in the dedicated Chrome profile before accepting the stage.
-3. **Chrome Stage D (implementation complete; acceptance pending):** the existing scheduler,
-   persistent pause state, extension reconnect, latest-success age, collection controls, and
-   actionable diagnostics are connected. Verify restart recovery and a bounded live soak in
-   the dedicated Chrome profile.
+1. **Chrome Stage B (accepted 2026-09-07):** the bundled content script extracted the current
+   OLX search and detail contracts in a normal windowed Chrome for Testing profile.
+2. **Chrome Stage C (accepted 2026-09-07):** two bounded windowed runs completed with one
+   detail page each. The isolated SQLite result contained one advertisement, one snapshot,
+   no false price change, valid foreign keys, and a successful integrity check.
+3. **Chrome Stage D (implementation complete; final soak pending):** Chrome and the desktop
+   loopback were both restarted between accepted runs and reconnected with the persisted
+   pairing. Complete a longer bounded soak only after OLX supplies the authorized request
+   limit; scheduled collection remains disabled until then.
 4. **MVP completion:** calibrate comparable keys and rating policy from labelled data. Local
    PaddleOCR validation, initial knowledge-base curation, and responsive UI states are
    complete.
@@ -60,11 +58,11 @@ must not be enabled until those gates and the relevant stage acceptance tests pa
 - [x] Add configuration-driven, manual browser extraction for listing summaries and detail pages.
 - [x] Complete Chrome collector Stage A: Manifest V3 skeleton, strict protocol, pairing store, and authenticated loopback transport.
 - [x] Implement Stage B passive fixture-backed search/detail extraction and regression tests.
-- [ ] Validate the Stage B content script in the dedicated Google Chrome profile.
+- [x] Validate the Stage B content script in a dedicated windowed Chrome profile.
 - [x] Implement Stage C controlled navigation, ingestion, deduplication, and failure handling.
-- [ ] Accept Stage C with a visible manual run in the dedicated Google Chrome profile.
+- [x] Accept Stage C with repeated visible bounded runs in a dedicated Chrome profile.
 - [x] Implement Stage D autonomous scheduling, reconnect recovery, and collection health UI.
-- [ ] Accept Stage D through dedicated-profile restart recovery and a bounded live soak.
+- [ ] Accept Stage D after the verified restart recovery with a longer approved bounded soak.
 - [x] Capture, sanitize, review, and commit current search/detail fixtures before enabling collection.
 - [x] Add circuit breakers for CAPTCHA, access denial, login walls, and broad selector drift.
 - [ ] Record the authorized request limit and add a rate limiter before enabling scheduled collection.

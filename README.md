@@ -14,9 +14,11 @@ image/OCR/analysis work. The approved automated collection workflow remains in p
 The selected collection architecture is a dedicated Google Chrome Manifest V3 extension
 connected to the local desktop application through an authenticated loopback protocol.
 Controlled Stage C runs, transactional deduplication, and the disabled-by-default Stage D
-scheduler and health UI are implemented. Visible Stage C and restart/soak Stage D checks in
-the dedicated Chrome profile are still required before acceptance. The implementation
-contract is documented in `docs/CHROME_EXTENSION_SPEC.md`.
+scheduler and health UI are implemented. Stage B/C passed repeated bounded acceptance in a
+dedicated windowed Chrome for Testing profile on 2026-09-07. Browser and desktop-loopback
+restart recovery also passed. A longer Stage D soak remains gated on an OLX-approved request
+limit, so scheduled collection stays disabled. The implementation contract is documented in
+`docs/CHROME_EXTENSION_SPEC.md`.
 
 The collection screen mirrors the live run phase and bounded completed/total counts, shows
 an indeterminate state while Chrome prepares the run, and provides explicit cancellation.

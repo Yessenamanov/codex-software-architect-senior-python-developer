@@ -78,3 +78,13 @@ Collector safety update 2026-09-07: the Chrome run controller now enforces the r
 maximum number of detail pages. Search summaries beyond the cap are still counted and
 deduplicated, but Chrome does not open their detail pages during that run. Cancellation now
 interrupts a configured inter-page wait immediately instead of waiting for its timer.
+
+Chrome acceptance update 2026-09-07: official Chrome for Testing 152.0.7977.82 was used with
+an isolated profile because current branded Google Chrome ignores command-line unpacked
+extension loading. The first live run exposed a missing content-script message receiver:
+the classic loader could not reliably import the module graph. The build now bundles that
+graph into one directly injected classic script and exposes no parser file as a web-accessible
+resource. Two bounded windowed OLX runs passed with a full Chrome and desktop-loopback
+restart between them. The isolated database retained one advertisement, one snapshot, no
+false price-history event, valid foreign keys, and `integrity_check=ok`. Scheduled collection
+remains disabled until OLX access, rate, retention, and a longer bounded-soak gate are recorded.

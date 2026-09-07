@@ -1,7 +1,8 @@
-import { cp, mkdir, rm } from "node:fs/promises";
+import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
+import { build } from "esbuild";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const compiler =
@@ -20,3 +21,38 @@ if (result.status !== 0) {
   process.exit(result.status ?? 1);
 }
 await cp(path.join(root, "static"), output, { recursive: true });
+const bundledContentScript = await build({
+  entryPoints: ["hunter-content-script"],
+  outfile: "content_script.js",
+  bundle: true,
+  format: "iife",
+  platform: "browser",
+  target: "chrome116",
+  write: false,
+  plugins: [
+    {
+      name: "local-content-script-sources",
+      setup(buildContext) {
+        buildContext.onResolve({ filter: /^hunter-content-script$/ }, () => ({
+          path: "content_script.ts",
+          namespace: "hunter",
+        }));
+        buildContext.onResolve(
+          { filter: /^\.\/olx_extractor\.js$/, namespace: "hunter" },
+          () => ({ path: "olx_extractor.ts", namespace: "hunter" }),
+        );
+        buildContext.onLoad({ filter: /\.ts$/, namespace: "hunter" }, async (args) => ({
+          contents: await readFile(path.join(root, "src", args.path), "utf8"),
+          loader: "ts",
+        }));
+      },
+    },
+  ],
+});
+if (bundledContentScript.outputFiles.length !== 1) {
+  throw new Error("Content-script bundling produced an unexpected output set");
+}
+await writeFile(
+  path.join(output, "content_script.js"),
+  bundledContentScript.outputFiles[0].contents,
+);

@@ -48,8 +48,12 @@
   waits immediately.
 - Updated GitHub Actions to their supported Node.js 24-based major versions so clean Windows
   release builds do not depend on deprecated action runtimes.
-- Kept collection disabled while dedicated Chrome-profile validation and the external access,
-  rate-limit, and retention gates remain open.
+- Bundled the typed OLX extractor and message listener into one directly injected classic
+  content script, removing the runtime module loader that left no message receiver in Chrome.
+- Accepted Stage B/C in repeated bounded windowed Chrome runs and verified browser plus
+  desktop-loopback restart recovery, SQLite deduplication, integrity, and foreign keys.
+- Kept scheduled collection disabled while the external access, rate-limit, retention, and
+  longer Stage D soak gates remain open.
 
 All notable changes are documented here.
 

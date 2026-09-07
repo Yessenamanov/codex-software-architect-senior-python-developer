@@ -18,7 +18,6 @@ def test_distribution_check_requires_executable_assets_and_migrations(tmp_path: 
         (bundled / name).write_text("asset", encoding="utf-8")
     for name in (
         "content_script.js",
-        "content_script_loader.js",
         "popup.css",
         "popup.html",
         "popup.js",
@@ -26,7 +25,8 @@ def test_distribution_check_requires_executable_assets_and_migrations(tmp_path: 
     ):
         (extension / name).write_text("asset", encoding="utf-8")
     (extension / "manifest.json").write_text(
-        '{"manifest_version": 3}', encoding="utf-8"
+        '{"manifest_version": 3, "content_scripts": [{"js": ["content_script.js"]}]}',
+        encoding="utf-8",
     )
 
     assert distribution_errors(distribution) == ()
@@ -47,3 +47,4 @@ def test_distribution_check_rejects_incomplete_or_non_mv3_extension(tmp_path: Pa
 
     assert "packaged Chrome extension is not Manifest V3" in errors
     assert any(error.startswith("missing Chrome extension files:") for error in errors)
+    assert "packaged Chrome extension does not inject its content bundle" in errors

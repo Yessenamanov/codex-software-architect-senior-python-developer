@@ -7,7 +7,8 @@ Stage C adds bounded, sequential controlled tabs, a summary deduplication handsh
 transactional detail ingestion, progress, cancellation, navigation timeouts, retry backoff,
 and immediate circuit breaking for access denial, CAPTCHA, login walls, identity mismatch,
 and broad selector drift. Stage D restores the local connection after Chrome or Hunter
-restarts. Live acceptance in the dedicated Chrome profile remains pending.
+restarts. Stage B/C windowed-Chrome acceptance and a two-cycle restart check passed on
+2026-09-07; the longer Stage D soak remains gated on an approved OLX request limit.
 
 ## Development build
 
@@ -21,14 +22,18 @@ npm run build
 npm test
 ```
 
-The unpacked extension is produced in `extension/chrome/dist`.
+The unpacked extension is produced in `extension/chrome/dist`. The build uses esbuild to
+bundle the typed extractor and message listener into one classic content script. Chrome
+injects that bundle directly; parser code is not exposed as a web-accessible resource.
 
 The fixture contract is versioned in `src/olx_extractor.ts`. Fixtures contain only the DOM
 fields used by the parser; seller identity, contacts, real listing IDs, real image URLs,
 advertising, cookies, and unrelated page content are removed before commit.
 
-The 2026-09-07 fixtures were observed in a user-visible Chromium session. Run the Stage B
-acceptance check again in the dedicated Google Chrome profile before enabling collection.
+The 2026-09-07 fixtures were observed in a user-visible Chromium session. The built content
+script was then accepted against current OLX search and detail pages in a dedicated windowed
+Chrome for Testing profile. Collection still must not be enabled until the external access
+and rate-limit gates are recorded.
 
 ## Load in Chrome
 

@@ -16,7 +16,6 @@ REQUIRED_FILES = frozenset(
 REQUIRED_EXTENSION_FILES = frozenset(
     {
         "content_script.js",
-        "content_script_loader.js",
         "manifest.json",
         "popup.css",
         "popup.html",
@@ -56,6 +55,14 @@ def distribution_errors(distribution: Path) -> tuple[str, ...]:
         else:
             if manifest_data.get("manifest_version") != 3:
                 errors.append("packaged Chrome extension is not Manifest V3")
+            content_scripts = manifest_data.get("content_scripts")
+            if not isinstance(content_scripts, list) or not any(
+                isinstance(item, dict) and item.get("js") == ["content_script.js"]
+                for item in content_scripts
+            ):
+                errors.append("packaged Chrome extension does not inject its content bundle")
+            if "web_accessible_resources" in manifest_data:
+                errors.append("packaged Chrome extension exposes unnecessary web resources")
     return tuple(errors)
 
 

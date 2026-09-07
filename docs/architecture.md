@@ -105,8 +105,10 @@ Sources: [OLX API FAQ](https://developer.olx.kz/kz/articles/faq), [API access pr
 The correct next decision is external, not technical:
 
 1. **Recommended:** request written approval from OLX for a rate-limited public-listing monitoring integration or a suitable partner API.
-2. Build an HTML/Playwright adapter only after OLX provides that approval and its operational limits.
-3. If approval is unavailable, reduce the MVP to user-submitted listing URLs. This is compliant but does not meet the SRS's automatic-market-monitoring objective.
+2. Configure the existing Chrome collector with the approved request rate, retention rules,
+   and scope only after OLX provides them.
+3. If approval is unavailable, automatic market monitoring cannot be released under the
+   current product scope.
 
 `robots.txt` is a crawler directive, not permission to automate collection. It is not treated as authorization.
 
@@ -114,7 +116,12 @@ The correct next decision is external, not technical:
 
 A configuration-driven Playwright adapter exists for explicit manual runs. It extracts the category-card URL, title, price, location/date text, preview image URL, and listing-page title, price, description, publication text, and photo URLs using the currently recorded public-page selectors. It validates the OLX host and derives identity only from the verified listing URL format.
 
-Scheduled collection remains disabled by default. The adapter does not yet implement the approved request rate, retries, cancellation, image downloading, removal detection, browser lifecycle, or end-to-end orchestration. It also does not extract seller identity, profile inventory, phone data, or photographic-background signals. Those contracts must not be invented: they require permitted real fixtures and an approved operating policy before the scheduler can invoke the adapter.
+This legacy adapter remains available only for explicit developer diagnostics. The Chrome
+collector below owns the implemented retry, cancellation, browser lifecycle, and end-to-end
+path. Scheduled collection remains disabled because no approved request rate or retention
+policy is recorded. Neither adapter extracts seller identity, profile inventory, phone data,
+removal state, or photographic-background signals. Those contracts require permitted real
+fixtures and an approved operating policy.
 
 ## Chrome collector decision — 2026-09-05
 
@@ -125,8 +132,14 @@ configuration, scheduling, validation, persistence, seller gating, OCR, analysis
 and notifications. Communication uses an authenticated, versioned loopback protocol bound
 to `127.0.0.1`; Native Messaging is retained as a fallback deployment option.
 
+Manifest content scripts are classic scripts, while the extractor is maintained as typed
+modules. The build therefore uses esbuild to produce one self-contained classic bundle that
+Chrome injects directly into OLX pages. Parser modules are not web-accessible resources.
+This avoids runtime module-loading races and keeps the page-facing extension surface narrow.
+
 The detailed contract, security boundary, stages, failure model, and acceptance criteria are
-defined in [CHROME_EXTENSION_SPEC.md](CHROME_EXTENSION_SPEC.md). Automated collection stays
-disabled until fixture-backed parsing, circuit breakers, payload validation, and a controlled
-end-to-end run pass. The extension never solves CAPTCHA, conceals automation, rotates proxies,
-contacts sellers, or reads unrelated browser tabs.
+defined in [CHROME_EXTENSION_SPEC.md](CHROME_EXTENSION_SPEC.md). Fixture-backed parsing,
+circuit breakers, payload validation, bounded windowed end-to-end runs, and restart recovery
+passed on 2026-09-07. Automated collection stays disabled until OLX access, request-rate,
+retention, and longer-soak gates are recorded. The extension never solves CAPTCHA, conceals
+automation, rotates proxies, contacts sellers, or reads unrelated browser tabs.
