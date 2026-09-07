@@ -1,7 +1,9 @@
 # AI Laptop Hunter Chrome Collector
 
-This private Manifest V3 extension is the browser side of AI Laptop Hunter. Stage A only
-implements the authenticated local connection. It does not collect OLX pages yet.
+This private Manifest V3 extension is the browser side of AI Laptop Hunter. Stage A
+implements the authenticated local connection. Stage B adds passive, command-driven OLX
+search/detail extraction backed by sanitized fixtures captured from current OLX.kz pages.
+It does not yet navigate tabs, schedule runs, or submit observations automatically.
 
 ## Development build
 
@@ -16,6 +18,13 @@ npm test
 ```
 
 The unpacked extension is produced in `extension/chrome/dist`.
+
+The fixture contract is versioned in `src/olx_extractor.ts`. Fixtures contain only the DOM
+fields used by the parser; seller identity, contacts, real listing IDs, real image URLs,
+advertising, cookies, and unrelated page content are removed before commit.
+
+The 2026-09-07 fixtures were observed in a user-visible Chromium session. Run the Stage B
+acceptance check again in the dedicated Google Chrome profile before enabling collection.
 
 ## Load in Chrome
 

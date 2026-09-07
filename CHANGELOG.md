@@ -9,6 +9,11 @@
 - Added the Stage A Chrome collector: a strict TypeScript Manifest V3 extension, one-time
   pairing popup, fixed loopback endpoint, versioned JSON contract, authenticated Python
   WebSocket server, replay rejection, message bounds, and disabled-by-default settings.
+- Added Stage B passive OLX search/detail extraction, versioned sanitized fixtures captured
+  from current public pages, strict origin and listing-identity validation, typed page-block
+  failures, malformed-card tolerance, broad selector-drift stopping, and fixture tests.
+- Kept collection disabled while dedicated Chrome-profile validation and the external access,
+  rate-limit, and retention gates remain open.
 
 All notable changes are documented here.
 

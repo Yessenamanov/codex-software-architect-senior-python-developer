@@ -1,0 +1,20 @@
+{
+  "capture": {
+    "source_host": "www.olx.kz",
+    "captured_at": "2026-09-07",
+    "sanitized": true,
+    "purpose": "synthetic regression variant with the verified card selector removed"
+  },
+  "page": {
+    "url": "https://www.olx.kz/list/q-notebook/",
+    "title": "notebook listings on OLX.kz",
+    "body_text": "We found more than 1,000 listings",
+    "text": "",
+    "selectors": {
+      "[data-testid=\"listing-count-msg\"]": [
+        { "text": "We found more than 1,000 listings" }
+      ]
+    }
+  }
+}
+

@@ -1,0 +1,46 @@
+{
+  "capture": {
+    "source_host": "www.olx.kz",
+    "captured_at": "2026-09-07",
+    "sanitized": true,
+    "removed": ["seller identity", "account links", "advertising", "cookies", "real listing IDs", "real image URLs"],
+    "observed_selectors": ["l-card", "ad-card-title", "ad-price", "location-date", "listing-count-msg"]
+  },
+  "page": {
+    "url": "https://www.olx.kz/list/q-notebook/",
+    "title": "notebook listings on OLX.kz",
+    "body_text": "We found more than 1,000 listings",
+    "text": "",
+    "selectors": {
+      "[data-testid=\"listing-count-msg\"]": [
+        { "text": "We found more than 1,000 listings" }
+      ],
+      "[data-testid=\"l-card\"]": [
+        {
+          "text": "Example Notebook One 175 000 KZT Used Example City - today",
+          "selectors": {
+            "a[href*=\"/d/obyavlenie/\"]": [
+              { "attributes": { "href": "/d/obyavlenie/example-notebook-one-IDfixture1.html" } }
+            ],
+            "[data-testid=\"ad-card-title\"]": [{ "text": "Example Notebook One" }],
+            "[data-testid=\"ad-price\"]": [{ "text": "175 000 KZT" }],
+            "[data-testid=\"location-date\"]": [{ "text": "Example City - today" }],
+            "img": [{ "attributes": { "src": "https://images.example.invalid/notebook-one.jpg" } }]
+          }
+        },
+        {
+          "text": "Example Notebook Two Exchange Used Example City - yesterday",
+          "selectors": {
+            "a[href*=\"/d/obyavlenie/\"]": [
+              { "attributes": { "href": "https://www.olx.kz/d/obyavlenie/example-notebook-two-IDfixture2.html?reason=observed_search" } }
+            ],
+            "[data-testid=\"ad-card-title\"]": [{ "text": "Example Notebook Two" }],
+            "[data-testid=\"location-date\"]": [{ "text": "Example City - yesterday" }],
+            "img": [{ "attributes": { "data-src": "https://images.example.invalid/notebook-two.jpg" } }]
+          }
+        }
+      ]
+    }
+  }
+}
+

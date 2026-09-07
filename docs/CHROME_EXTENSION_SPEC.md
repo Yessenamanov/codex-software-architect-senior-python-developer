@@ -202,6 +202,9 @@ Acceptance: no OLX network access; all contract/security tests pass.
 
 ### Stage B — fixture-backed extraction
 
+Implementation status: complete on 2026-09-07 against sanitized current-page contracts;
+acceptance in the dedicated Google Chrome profile remains pending.
+
 - Capture current search/detail pages through a normal user-visible Chrome session.
 - Sanitize and approve fixtures before committing them.
 - Implement search and detail content scripts only against those fixtures.

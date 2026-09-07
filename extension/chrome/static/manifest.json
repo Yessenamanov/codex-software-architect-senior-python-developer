@@ -10,6 +10,20 @@
     "service_worker": "service_worker.js",
     "type": "module"
   },
+  "content_scripts": [
+    {
+      "matches": ["https://www.olx.kz/*"],
+      "js": ["content_script_loader.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": ["content_script.js", "olx_extractor.js"],
+      "matches": ["https://www.olx.kz/*"],
+      "use_dynamic_url": true
+    }
+  ],
   "action": {
     "default_title": "AI Laptop Hunter",
     "default_popup": "popup.html"

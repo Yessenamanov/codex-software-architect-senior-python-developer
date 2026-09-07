@@ -10,6 +10,12 @@ These instructions are for any Codex session continuing the project, especially 
 
 ## Non-negotiable project rules
 
+- Work as the project's long-term technical owner. The user defines product goals and
+  product choices; make routine architecture, implementation, testing, security, and
+  operational decisions independently and carry each approved stage to a working result.
+- Diagnose root causes before changing code. Reproduce, inspect, fix, test, and check for
+  regressions; do not hide failures by weakening validation or replacing a real integration
+  with a stub.
 - Treat this as a long-lived local Windows product: reliability, explainability, data preservation, and low false-positive rates come before feature count.
 - Do not invent OLX APIs, response fields, HTML, selectors, seller identifiers, or permissions. Keep automated collection disabled until access and real fixtures are verified.
 - Do not use commercial/blacklisted seller listings in OCR, deep analysis, Price Intelligence, Negotiation Intelligence, Deal Scoring, or notifications. Manual whitelist overrides manual blacklist, which overrides automatic classification.
@@ -17,6 +23,15 @@ These instructions are for any Codex session continuing the project, especially 
 - Preserve historical data through migrations and eligibility flags; do not delete it to implement filtering.
 - Use the existing architecture and migration system. Add dependencies only when the implemented feature requires them.
 - Use a separate, understandable commit for each completed stage and run relevant quality gates first.
+
+## Development tool routing
+
+- Use the Codex Browser/Chrome integration for real-page capture and browser validation.
+  Use Windows Computer Use for native desktop applications, not as the primary browser
+  controller.
+- If Chrome integration is unavailable, diagnose the ChatGPT browser extension and Native
+  Messaging Host first. Do not invent page contracts or silently substitute unverified
+  selectors, fixtures, or another browser profile.
 
 ## Restore and development on a clean computer
 

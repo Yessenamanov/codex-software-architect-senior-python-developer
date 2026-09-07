@@ -1,5 +1,27 @@
 # Delivery plan
 
+## Current execution order
+
+Work through the remaining product in this order, keeping the application usable and the
+collector disabled until its acceptance gates pass:
+
+1. **Chrome Stage B (implementation complete; Chrome acceptance pending):** passive
+   fixture-backed extraction and its regression tests are implemented. Re-run the captured
+   contracts in the dedicated Chrome profile before accepting the stage.
+2. **Chrome Stage C:** connect controlled Chrome tabs to transactional ingestion with
+   deduplication, progress, cancellation, timeouts, backoff, and circuit breakers.
+3. **Chrome Stage D:** connect the existing scheduler and desktop health/progress UI, then
+   verify restart recovery and non-overlapping bounded runs.
+4. **MVP completion:** validate local PaddleOCR on this Windows machine, curate the initial
+   knowledge base, calibrate comparable keys and rating policy from labelled data, and
+   finish responsive UI states.
+5. **Release hardening:** run large-data/interruption acceptance tests, settle Telegram and
+   signing decisions, and complete release packaging and operating documentation.
+
+External permission, retention, rate-limit, and labelled-dataset decisions remain explicit
+gates. Engineering may proceed behind disabled feature flags, but autonomous OLX collection
+must not be enabled until those gates and the relevant stage acceptance tests pass.
+
 ## Gate 0 — mandatory product and external-contract decisions
 
 - [x] Confirm target marketplace: OLX Kazakhstan (`olx.kz`).
@@ -7,7 +29,8 @@
 - [x] Select a dedicated Google Chrome Manifest V3 extension as the autonomous browser-collection architecture.
 - [ ] Request written OLX approval for a rate-limited public-listing monitoring integration or access to a partner API.
 - [ ] Record OLX-approved access method, rate limit, scope, and retention rules before implementing any collection adapter.
-- [ ] Collect anonymized real listing fixtures (search page, listing page, image variants, removal/change cases) and version their contract tests.
+- [x] Collect anonymized current search/detail listing fixtures and version their contract tests.
+- [ ] Extend the fixture set with approved removal/change cases when those states are observed.
 - [ ] Confirm whether persistent raw text/photo evidence is permitted and define retention/deletion policy.
 - [ ] Confirm price currency/currencies, city list source, and time-zone policy.
 - [ ] Define the acceptance dataset and target precision/recall for hot/potential notifications.
@@ -31,8 +54,10 @@
 - [x] Verify the public OLX.kz category and listing-page field contract.
 - [x] Add configuration-driven, manual browser extraction for listing summaries and detail pages.
 - [x] Complete Chrome collector Stage A: Manifest V3 skeleton, strict protocol, pairing store, and authenticated loopback transport.
-- [ ] Implement `docs/CHROME_EXTENSION_SPEC.md` Stages B-D with fixture-backed extraction and autonomous scheduling.
-- [ ] Capture, sanitize, review, and commit current Chrome search/detail fixtures before enabling collection.
+- [x] Implement Stage B passive fixture-backed search/detail extraction and regression tests.
+- [ ] Validate the Stage B content script in the dedicated Google Chrome profile.
+- [ ] Implement Stages C-D with controlled navigation, ingestion, and autonomous scheduling.
+- [x] Capture, sanitize, review, and commit current search/detail fixtures before enabling collection.
 - [ ] Add circuit breakers for CAPTCHA, access denial, login walls, and broad selector drift.
 - [ ] Record the authorized request limit and add a rate limiter before enabling scheduled collection.
 - [ ] Add approved, anonymized contract fixtures for page-change regression tests.

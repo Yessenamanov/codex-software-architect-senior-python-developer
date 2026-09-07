@@ -1,0 +1,47 @@
+import { extractCurrentPage, ExtractionError, type PagePort } from "./olx_extractor.js";
+
+interface ExtractPageCommand {
+  command: "extract_current_page";
+  sourceSearchId?: string;
+}
+
+chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+  if (!isExtractPageCommand(message)) {
+    return;
+  }
+  try {
+    const page: PagePort = {
+      title: document.title,
+      bodyText: document.body?.innerText ?? "",
+      textContent: document.textContent,
+      getAttribute: document.documentElement.getAttribute.bind(document.documentElement),
+      querySelector: document.querySelector.bind(document),
+      querySelectorAll: document.querySelectorAll.bind(document),
+    };
+    const extraction = extractCurrentPage(
+      page,
+      window.location.href,
+      new Date().toISOString(),
+      message.sourceSearchId,
+    );
+    sendResponse({ ok: true, extraction });
+  } catch (error) {
+    if (error instanceof ExtractionError) {
+      sendResponse({ ok: false, code: error.code, detail: error.message });
+      return;
+    }
+    sendResponse({ ok: false, code: "selector_contract_changed", detail: "Unexpected parser error" });
+  }
+});
+
+function isExtractPageCommand(value: unknown): value is ExtractPageCommand {
+  if (typeof value !== "object" || value === null) {
+    return false;
+  }
+  if (Reflect.get(value, "command") !== "extract_current_page") {
+    return false;
+  }
+  const sourceSearchId = Reflect.get(value, "sourceSearchId");
+  return sourceSearchId === undefined || typeof sourceSearchId === "string";
+}
+
