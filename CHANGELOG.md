@@ -46,6 +46,8 @@
 - Enforced the desktop-provided per-run detail-page cap inside the Chrome extension instead
   of merely validating and transmitting it, and made cancellation interrupt inter-page
   waits immediately.
+- Updated GitHub Actions to their supported Node.js 24-based major versions so clean Windows
+  release builds do not depend on deprecated action runtimes.
 - Kept collection disabled while dedicated Chrome-profile validation and the external access,
   rate-limit, and retention gates remain open.
 
