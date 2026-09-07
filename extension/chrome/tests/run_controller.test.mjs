@@ -181,6 +181,28 @@ test("run controller enforces the requested detail-page limit", async () => {
   assert.equal(transport.sent.at(-1).detail_count, 1);
 });
 
+test("run controller cancels immediately while waiting between pages", async () => {
+  const browser = new FakeBrowser();
+  const transport = new FakeTransport();
+  const controller = new CollectorRunController(
+    browser,
+    transport,
+    () => Date.parse(observedAt),
+    () => new Promise(() => undefined),
+  );
+
+  const running = controller.start(request({ minimum_delay_ms: 300_000 }));
+  while (!transport.sent.some((message) => message.type === "run_progress")) {
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+  await controller.cancel("run-one");
+  await running;
+
+  assert.equal(browser.detailCalls, 0);
+  assert.equal(controller.status.phase, "cancelled");
+  assert.equal(transport.sent.at(-1).type, "run_cancelled");
+});
+
 test("run controller retries navigation timeout with bounded backoff", async () => {
   const browser = new FakeBrowser();
   let failures = 2;

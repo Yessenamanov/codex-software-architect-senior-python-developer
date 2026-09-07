@@ -44,7 +44,8 @@
 - Curated the three preserved laptop model families from official manufacturer documents,
   made secure citation URLs mandatory, and kept unsupported liquidity labels unknown.
 - Enforced the desktop-provided per-run detail-page cap inside the Chrome extension instead
-  of merely validating and transmitting it.
+  of merely validating and transmitting it, and made cancellation interrupt inter-page
+  waits immediately.
 - Kept collection disabled while dedicated Chrome-profile validation and the external access,
   rate-limit, and retention gates remain open.
 

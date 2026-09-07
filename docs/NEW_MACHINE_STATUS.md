@@ -76,4 +76,5 @@ available.
 
 Collector safety update 2026-09-07: the Chrome run controller now enforces the requested
 maximum number of detail pages. Search summaries beyond the cap are still counted and
-deduplicated, but Chrome does not open their detail pages during that run.
+deduplicated, but Chrome does not open their detail pages during that run. Cancellation now
+interrupts a configured inter-page wait immediately instead of waiting for its timer.

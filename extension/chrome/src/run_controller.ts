@@ -35,6 +35,7 @@ export interface RunControllerStatus {
 export class CollectorRunController {
   private activeRunId: string | null = null;
   private cancelled = false;
+  private cancellationSignal = createCancellationSignal();
   private currentStatus: RunControllerStatus = {
     runId: null,
     phase: "idle",
@@ -66,6 +67,7 @@ export class CollectorRunController {
     }
     this.activeRunId = request.run_id;
     this.cancelled = false;
+    this.cancellationSignal = createCancellationSignal();
     try {
       this.ensureActive(request);
       await this.transport.send(envelope({ type: "run_started", run_id: request.run_id }));
@@ -188,6 +190,7 @@ export class CollectorRunController {
         await this.fail(request.run_id, failure.code, failure.detail);
       }
     } finally {
+      this.cancellationSignal.resolve();
       await this.browser.cancel();
       this.activeRunId = null;
       this.cancelled = false;
@@ -199,6 +202,7 @@ export class CollectorRunController {
       return;
     }
     this.cancelled = true;
+    this.cancellationSignal.resolve();
     await this.browser.cancel();
   }
 
@@ -232,7 +236,7 @@ export class CollectorRunController {
       return;
     }
     this.ensureActive(request);
-    await this.delay(milliseconds);
+    await Promise.race([this.delay(milliseconds), this.cancellationSignal.promise]);
     this.ensureActive(request);
   }
 
@@ -315,4 +319,12 @@ function toFailure(error: unknown): { code: CollectorErrorCode; detail: string }
 
 function sleep(milliseconds: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, milliseconds));
+}
+
+function createCancellationSignal(): { promise: Promise<void>; resolve: () => void } {
+  let resolveSignal: () => void = () => undefined;
+  const promise = new Promise<void>((resolve) => {
+    resolveSignal = resolve;
+  });
+  return { promise, resolve: resolveSignal };
 }
