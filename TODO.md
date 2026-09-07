@@ -16,9 +16,9 @@ collector disabled until its acceptance gates pass:
    persistent pause state, extension reconnect, latest-success age, collection controls, and
    actionable diagnostics are connected. Verify restart recovery and a bounded live soak in
    the dedicated Chrome profile.
-4. **MVP completion:** validate local PaddleOCR on this Windows machine, curate the initial
-   knowledge base, calibrate comparable keys and rating policy from labelled data, and
-   finish responsive UI states.
+4. **MVP completion:** calibrate comparable keys and rating policy from labelled data. Local
+   PaddleOCR validation, initial knowledge-base curation, and responsive UI states are
+   complete.
 5. **Release hardening (partially complete):** large-data/interruption acceptance and a
    coherent desktop-plus-extension package are complete. Settle Telegram and signing
    decisions, add protocol upgrade coverage, and finish approved live acceptance.
@@ -84,7 +84,7 @@ must not be enabled until those gates and the relevant stage acceptance tests pa
 - [x] Implement local PaddleOCR adapter with validated source-line provenance.
 - [x] Install and validate local PaddleOCR models on the target Windows hardware.
 - [x] Implement versioned, validated, read-only knowledge-base loader.
-- [ ] Curate and cite initial laptop records in the knowledge base.
+- [x] Curate and cite initial laptop records in the knowledge base.
 - [x] Add historical seed deals, all-in-cost economics, and negotiation-history schema.
 - [x] Import user seed deals into the local database through a validated, idempotent, explicit workflow.
 - [x] Add manual desktop entry and local history view for deals, costs, and negotiation facts.

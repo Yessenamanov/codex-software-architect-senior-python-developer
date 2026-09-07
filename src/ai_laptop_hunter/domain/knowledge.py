@@ -11,6 +11,7 @@ class LaptopKnowledge:
     product_line: str
     model: str
     aliases: tuple[str, ...]
+    source_urls: tuple[str, ...]
     liquidity_label: str | None
 
 

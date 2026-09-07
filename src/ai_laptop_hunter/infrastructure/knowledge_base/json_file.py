@@ -5,9 +5,12 @@ from __future__ import annotations
 import json
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 from ai_laptop_hunter.domain.errors import ConfigurationError
 from ai_laptop_hunter.domain.knowledge import KnowledgeBase, LaptopKnowledge
+
+_SUPPORTED_SCHEMA_VERSIONS = {"2"}
 
 
 def load_knowledge_base(path: Path) -> KnowledgeBase:
@@ -15,6 +18,8 @@ def load_knowledge_base(path: Path) -> KnowledgeBase:
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))
         schema_version = _required_text(payload, "schema_version")
+        if schema_version not in _SUPPORTED_SCHEMA_VERSIONS:
+            raise ValueError("schema_version")
         raw_records = payload["records"]
         if not isinstance(raw_records, list):
             raise ValueError("records")
@@ -45,6 +50,7 @@ def _parse_record(payload: Any) -> LaptopKnowledge:
         product_line=_required_text(payload, "product_line"),
         model=_required_text(payload, "model"),
         aliases=tuple(aliases),
+        source_urls=_required_source_urls(payload),
         liquidity_label=liquidity_label,
     )
 
@@ -54,6 +60,24 @@ def _required_text(payload: dict[str, Any], key: str) -> str:
     if not isinstance(value, str) or not value.strip():
         raise ValueError(key)
     return value
+
+
+def _required_source_urls(payload: dict[str, Any]) -> tuple[str, ...]:
+    values = payload["source_urls"]
+    if not isinstance(values, list) or not values:
+        raise ValueError("source_urls")
+    urls: list[str] = []
+    for value in values:
+        if not isinstance(value, str) or not value.strip():
+            raise ValueError("source_urls")
+        url = value.strip()
+        parsed = urlsplit(url)
+        if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password:
+            raise ValueError("source_urls")
+        urls.append(url)
+    if len({url.casefold() for url in urls}) != len(urls):
+        raise ValueError("source_urls")
+    return tuple(urls)
 
 
 def _validate_unique_aliases(records: tuple[LaptopKnowledge, ...]) -> None:

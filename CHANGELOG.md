@@ -41,6 +41,8 @@
   hardware validation command with private model caching.
 - Exposed live Chrome run phases, bounded progress, and cancellation in the desktop UI, and
   made dense seller, deal, backup, and tab navigation controls usable at 800x600.
+- Curated the three preserved laptop model families from official manufacturer documents,
+  made secure citation URLs mandatory, and kept unsupported liquidity labels unknown.
 - Kept collection disabled while dedicated Chrome-profile validation and the external access,
   rate-limit, and retention gates remain open.
 

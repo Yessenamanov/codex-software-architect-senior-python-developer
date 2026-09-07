@@ -1,4 +1,46 @@
 {
-  "schema_version": "1",
-  "records": []
+  "schema_version": "2",
+  "records": [
+    {
+      "manufacturer": "Lenovo",
+      "product_line": "IdeaPad",
+      "model": "S340-14IIL",
+      "aliases": [
+        "Lenovo IdeaPad S340-14IIL",
+        "IdeaPad S340-14IIL",
+        "S340-14IIL"
+      ],
+      "source_urls": [
+        "https://psref.lenovo.com/syspool/Sys/PDF/IdeaPad/ideapad_S340_14IIL/ideapad_S340_14IIL_Spec.PDF"
+      ],
+      "liquidity_label": null
+    },
+    {
+      "manufacturer": "Acer",
+      "product_line": "Swift 3",
+      "model": "SF314-54",
+      "aliases": [
+        "Acer Swift 3 SF314-54",
+        "Swift 3 SF314-54",
+        "SF314-54"
+      ],
+      "source_urls": [
+        "https://global-download.acer.com/GDFiles/Document/User%20Manual/User%20Manual_Acer_1.0_A_A.pdf?BC=ACER&LC=en&OS=ALL&SC=PA_6&Step1=ULTRA-THIN&Step2=SWIFT&Step3=SF314-54&acerid=636591826113328251"
+      ],
+      "liquidity_label": null
+    },
+    {
+      "manufacturer": "Dell",
+      "product_line": "Latitude",
+      "model": "7420",
+      "aliases": [
+        "Dell Latitude 7420",
+        "Latitude 7420"
+      ],
+      "source_urls": [
+        "https://www.dell.com/support/manuals/en-us/latitude-14-7420-2-in-1-laptop/latitude_7420_specs/?guid=guid-37363176-6588-45a9-8e81-23274e6f24cc&lang=en-us"
+      ],
+      "liquidity_label": null
+    }
+  ]
 }

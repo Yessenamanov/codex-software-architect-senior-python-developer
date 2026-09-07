@@ -68,3 +68,8 @@ non-oneDNN path and accepts PaddleOCR 3.7's nested JSON result format.
 UI update 2026-09-07: collector search/detail/ingestion progress and explicit cancellation
 are visible in the desktop screen. The crowded Seller, Deals, and Backup action groups now
 use responsive multi-row layouts; all twelve tabs were rendered and checked at 800x600.
+
+Knowledge-base update 2026-09-07: the three preserved Lenovo, Acer, and Dell model families
+are curated from official manufacturer documents. Schema version 2 requires at least one
+secure source URL per record. Liquidity remains unknown until labelled market evidence is
+available.

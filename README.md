@@ -121,7 +121,11 @@ Pending `windows` notifications are delivered through the existing Qt system tra
 
 On the first run after this storage change, the application looks only in known legacy locations for `data\ai_laptop_hunter.sqlite3`. If the new per-user database does not yet exist, it creates a transactionally consistent copy, verifies SQLite integrity and migration compatibility, and only then publishes it in `%LOCALAPPDATA%`. The source database is retained unchanged. An existing destination is never overwritten by automatic migration.
 
-`resources/knowledge_base.json` is a versioned, read-only developer-curated catalogue. It is intentionally empty until each initial record is checked against an authoritative specification source.
+`resources/knowledge_base.json` is a versioned, read-only developer-curated catalogue.
+Every record requires at least one secure authoritative source URL. The initial catalogue
+contains the three known Lenovo IdeaPad S340-14IIL, Acer Swift 3 SF314-54, and Dell
+Latitude 7420 model families. Market liquidity stays unknown until labelled local market
+evidence supports a policy value.
 
 ## Quality gates
 

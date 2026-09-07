@@ -14,6 +14,7 @@ def test_listing_analysis_combines_ocr_and_curated_knowledge() -> None:
                 product_line="Business",
                 model="One",
                 aliases=("Example One",),
+                source_urls=("https://manufacturer.example/specifications/one",),
                 liquidity_label="high",
             ),
         ),
