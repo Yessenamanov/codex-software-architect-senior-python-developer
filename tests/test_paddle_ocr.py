@@ -1,6 +1,9 @@
+import sys
 from pathlib import Path
+from types import ModuleType
+from typing import Any
 
-from ai_laptop_hunter.infrastructure.ocr.paddle import PaddleOcrAdapter
+from ai_laptop_hunter.infrastructure.ocr.paddle import PaddleOcrAdapter, create_local_paddle_ocr
 
 
 class _FakeResult:
@@ -12,6 +15,15 @@ class _FakeEngine:
         return [_FakeResult()]
 
 
+class _NestedFakeResult:
+    json = {"res": {"rec_texts": ["RAM: 16 GB"], "rec_scores": [0.91]}}
+
+
+class _NestedFakeEngine:
+    def predict(self, image_path: str) -> list[_NestedFakeResult]:
+        return [_NestedFakeResult()]
+
+
 def test_adapter_returns_only_non_empty_recognized_lines(tmp_path: Path) -> None:
     image_path = tmp_path / "photo.jpg"
     image_path.touch()
@@ -20,3 +32,32 @@ def test_adapter_returns_only_non_empty_recognized_lines(tmp_path: Path) -> None
 
     assert document.text == "CPU: i5"
     assert document.lines[0].confidence == 0.98
+
+
+def test_adapter_accepts_current_nested_paddleocr_result(tmp_path: Path) -> None:
+    image_path = tmp_path / "photo.jpg"
+    image_path.touch()
+
+    document = PaddleOcrAdapter(_NestedFakeEngine()).recognize((image_path,))
+
+    assert document.text == "RAM: 16 GB"
+    assert document.lines[0].confidence == 0.91
+
+
+def test_factory_uses_stable_windows_cpu_engine(monkeypatch: Any) -> None:
+    captured: dict[str, object] = {}
+
+    class _FakePaddleOcr:
+        def __init__(self, **kwargs: object) -> None:
+            captured.update(kwargs)
+
+    module = ModuleType("paddleocr")
+    module.PaddleOCR = _FakePaddleOcr  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "paddleocr", module)
+
+    adapter = create_local_paddle_ocr(language="en", device="cpu")
+
+    assert isinstance(adapter, PaddleOcrAdapter)
+    assert captured["engine"] == "paddle"
+    assert captured["enable_mkldnn"] is False
+    assert captured["device"] == "cpu"

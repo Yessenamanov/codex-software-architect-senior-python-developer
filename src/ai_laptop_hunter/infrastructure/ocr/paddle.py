@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
+from importlib import import_module
 from pathlib import Path
 from typing import Any
 
@@ -36,17 +37,21 @@ class PaddleOcrAdapter:
 def create_local_paddle_ocr(*, language: str | None, device: str | None) -> PaddleOcrAdapter:
     """Create a local PaddleOCR 3.x engine; importing the optional package happens here."""
     try:
-        from paddleocr import PaddleOCR  # type: ignore[import-not-found]
+        paddleocr = import_module("paddleocr")
     except ImportError as error:
         raise ExternalServiceError(
             "PaddleOCR is not installed; install the 'ocr' optional dependency"
         ) from error
-    engine = PaddleOCR(
+    engine = paddleocr.PaddleOCR(
         lang=language,
         device=device,
         use_doc_orientation_classify=False,
         use_doc_unwarping=False,
         use_textline_orientation=False,
+        # PaddlePaddle 3.3 cannot execute current OCR models through oneDNN on
+        # Windows CPU (ConvertPirAttribute2RuntimeAttribute). Prefer the stable
+        # non-oneDNN path until the upstream runtime fixes that incompatibility.
+        enable_mkldnn=False,
         engine="paddle",
     )
     return PaddleOcrAdapter(engine)
@@ -56,8 +61,13 @@ def _lines_from_result(result: object) -> Iterable[OcrLine]:
     payload = getattr(result, "json", None)
     if not isinstance(payload, dict):
         raise ExternalServiceError("PaddleOCR result does not expose a JSON mapping")
-    texts = payload.get("rec_texts")
-    scores = payload.get("rec_scores")
+    # PaddleX-backed PaddleOCR releases wrap serialised result fields in `res`.
+    # Keep accepting the earlier flat mapping so existing injected engines remain valid.
+    result_payload = payload.get("res", payload)
+    if not isinstance(result_payload, dict):
+        raise ExternalServiceError("PaddleOCR result has an invalid result mapping")
+    texts = result_payload.get("rec_texts")
+    scores = result_payload.get("rec_scores")
     if not isinstance(texts, list) or not isinstance(scores, list) or len(texts) != len(scores):
         raise ExternalServiceError("PaddleOCR result has invalid recognised-text fields")
     lines: list[OcrLine] = []

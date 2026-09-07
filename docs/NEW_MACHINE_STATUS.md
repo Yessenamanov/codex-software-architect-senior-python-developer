@@ -57,3 +57,10 @@ checks. Windows packaging now rebuilds and includes the Chrome extension. A pack
 failure exposed an incompatible ICU DLL inherited from the build machine's ambient PATH;
 the PyInstaller specification now limits native discovery to Windows and the active Python
 environment, and the rebuilt packaged startup passes.
+
+OCR update 2026-09-07: PaddlePaddle 3.3.0 CPU and PaddleOCR 3.7.0 were installed in the
+project environment and their PP-OCRv6 detection/recognition models were downloaded to the
+ignored private project cache. PaddlePaddle's CPU self-check passed. A real generated laptop
+specification image was recognized with all expected CPU, RAM, and SSD tokens. Windows CPU
+oneDNN failed on the current model contract, so the adapter now selects the documented
+non-oneDNN path and accepts PaddleOCR 3.7's nested JSON result format.

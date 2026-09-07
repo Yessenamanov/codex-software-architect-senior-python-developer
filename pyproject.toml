@@ -23,7 +23,7 @@ ai-laptop-hunter = "ai_laptop_hunter.presentation.main:main"
 
 [project.optional-dependencies]
 olx = ["playwright>=1.49,<2"]
-ocr = ["paddleocr[all]>=3.2,<4", "paddlepaddle>=3.2,<4"]
+ocr = ["paddleocr>=3.5,<4", "paddlepaddle>=3.2,<4"]
 notifications = ["httpx>=0.28,<1", "keyring>=25,<26"]
 dev = [
   "jsonschema>=4.23,<5",

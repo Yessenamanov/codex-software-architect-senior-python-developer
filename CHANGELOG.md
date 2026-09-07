@@ -36,6 +36,9 @@
   the current machine.
 - Added installation, pairing, repair, emergency-disable, data-retention, and uninstall
   operating procedures.
+- Validated PaddlePaddle 3.3 and PaddleOCR 3.7 locally on Windows CPU, disabled the broken
+  oneDNN path, accepted the current nested result contract, and added a repeatable real-image
+  hardware validation command with private model caching.
 - Kept collection disabled while dedicated Chrome-profile validation and the external access,
   rate-limit, and retention gates remain open.
 

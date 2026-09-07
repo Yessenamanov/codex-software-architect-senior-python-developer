@@ -82,7 +82,7 @@ must not be enabled until those gates and the relevant stage acceptance tests pa
 - [ ] Validate comparable-listing keys and configure market-sample thresholds on real labelled data.
 - [ ] Define Rating Policy weights/thresholds using labelled data, then connect price, analyzer, liquidity, and condition signals.
 - [x] Implement local PaddleOCR adapter with validated source-line provenance.
-- [ ] Install and validate local PaddleOCR models on the target Windows hardware.
+- [x] Install and validate local PaddleOCR models on the target Windows hardware.
 - [x] Implement versioned, validated, read-only knowledge-base loader.
 - [ ] Curate and cite initial laptop records in the knowledge base.
 - [x] Add historical seed deals, all-in-cost economics, and negotiation-history schema.

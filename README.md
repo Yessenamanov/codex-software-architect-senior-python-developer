@@ -50,6 +50,17 @@ python -m pip install -e ".[olx,ocr,notifications,dev]"
 playwright install
 ```
 
+Validate the local CPU OCR runtime and download its models into the ignored private cache:
+
+```powershell
+python scripts/validate_paddle_ocr.py
+```
+
+The validation uses the basic PaddleOCR package required by the OCR pipeline. It checks a
+real generated image and keeps downloaded models out of Git. Current Windows CPU builds use
+the stable non-oneDNN inference path because PaddlePaddle 3.3 cannot execute the current OCR
+models through oneDNN reliably.
+
 The OLX adapter is disabled by default. Set `olx.enabled` only after recording the approved request limits and operational scope; the first MVP must use manual runs, not a background scheduler.
 
 ## Seller Intelligence
