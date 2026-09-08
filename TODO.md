@@ -34,10 +34,11 @@ must not be enabled until those gates and the relevant stage acceptance tests pa
 - [ ] Record OLX-approved access method, rate limit, scope, and retention rules before implementing any collection adapter.
 - [x] Collect anonymized current search/detail listing fixtures and version their contract tests.
 - [ ] Extend the fixture set with approved removal/change cases when those states are observed.
-- [ ] Confirm whether persistent raw text/photo evidence is permitted and define retention/deletion policy.
-- [ ] Confirm price currency/currencies, city list source, and time-zone policy.
-- [ ] Define the acceptance dataset and target precision/recall for hot/potential notifications.
-- [ ] Confirm Telegram secret-storage/recovery UX and the Windows notification library choice.
+- [ ] Obtain OLX confirmation for the proposed source-evidence retention/deletion policy.
+- [x] Define the data-minimizing proposed retention/deletion policy for OLX review.
+- [x] Confirm KZT-only pricing, user-filterable Kazakhstan geography, and UTC/local-display time policy.
+- [x] Define the acceptance dataset and target precision/recall for hot/potential notifications.
+- [x] Confirm Windows Credential Manager Telegram recovery UX and PySide6 tray notifications.
 
 ## Foundation completion
 
@@ -66,7 +67,8 @@ must not be enabled until those gates and the relevant stage acceptance tests pa
 - [ ] Accept Stage D after the verified restart recovery with a longer approved bounded soak.
 - [x] Capture, sanitize, review, and commit current search/detail fixtures before enabling collection.
 - [x] Add circuit breakers for CAPTCHA, access denial, login walls, and broad selector drift.
-- [ ] Record the authorized request limit and add a rate limiter before enabling scheduled collection.
+- [ ] Record the authorized request limit and add an aggregate limiter that counts retries before enabling scheduled collection.
+- [x] Move per-run navigation limits into validated configuration with conservative disabled defaults.
 - [ ] Add approved, anonymized contract fixtures for page-change regression tests.
 
 ## MVP

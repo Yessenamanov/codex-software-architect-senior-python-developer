@@ -84,7 +84,12 @@ The record includes analyzer/rating-policy versions, fact sources, conflicts, cu
 citations, and OCR character count. Rating and analysis confidence remain empty until labelled
 data supports a reviewed policy.
 
-The OLX adapter is disabled by default. Set `olx.enabled` only after recording the approved request limits and operational scope; the first MVP must use manual runs, not a background scheduler.
+The OLX adapter is disabled by default. Its provisional ceiling is one cycle every 15 minutes,
+at most 10 detail pages per cycle, and at least 10 seconds between navigations. These values
+are safety defaults, not authorization. Set `olx.enabled` only after OLX confirms the access
+method, rate, scope, and retention rules in writing and the remaining acceptance gates pass.
+See [the operating policy](docs/OLX_OPERATING_POLICY.md) and
+[the prepared approval request](docs/OLX_APPROVAL_REQUEST.md).
 
 ## Seller Intelligence
 

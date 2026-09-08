@@ -6,3 +6,13 @@ show_minimize_notification = false
 
 [analysis_worker]
 enabled = false
+
+# Do not enable these flags until the OLX approval gate in docs/OLX_OPERATING_POLICY.md closes.
+[olx]
+enabled = false
+
+[chrome_collector]
+enabled = false
+# The values below are provisional safety ceilings, not permission from OLX.
+max_detail_pages = 10
+minimum_delay_ms = 10000

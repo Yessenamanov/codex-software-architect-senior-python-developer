@@ -61,6 +61,10 @@ class ChromeCollectorSettings:
     allowed_extension_ids: tuple[str, ...]
     max_message_bytes: int
     handshake_timeout_seconds: int
+    run_timeout_seconds: int = 300
+    max_detail_pages: int = 10
+    navigation_timeout_ms: int = 30_000
+    minimum_delay_ms: int = 10_000
 
 
 @dataclass(frozen=True, slots=True)

@@ -16,6 +16,10 @@ def test_default_configuration_is_valid() -> None:
     assert settings.desktop.close_to_tray is True
     assert settings.chrome_collector.enabled is False
     assert settings.chrome_collector.host == "127.0.0.1"
+    assert settings.chrome_collector.run_timeout_seconds == 300
+    assert settings.chrome_collector.max_detail_pages == 10
+    assert settings.chrome_collector.navigation_timeout_ms == 30_000
+    assert settings.chrome_collector.minimum_delay_ms == 10_000
     assert settings.analysis_worker.enabled is False
     assert settings.analysis_worker.max_attempts == 3
     assert policy_from_settings(settings.seller_intelligence).auto_ignore_score_threshold == 90
@@ -75,4 +79,14 @@ def test_enabled_chrome_collector_requires_allowlisted_extension(tmp_path: Path)
     config_path.write_text(invalid, encoding="utf-8")
 
     with pytest.raises(ConfigurationError, match="requires at least one allowed extension ID"):
+        load_settings(config_path)
+
+
+def test_chrome_collector_rejects_unsafe_navigation_delay(tmp_path: Path) -> None:
+    source = Path("config/default.toml").read_text(encoding="utf-8")
+    invalid = source.replace("minimum_delay_ms = 10000", "minimum_delay_ms = 0")
+    config_path = tmp_path / "default.toml"
+    config_path.write_text(invalid, encoding="utf-8")
+
+    with pytest.raises(ConfigurationError, match="invalid or missing value"):
         load_settings(config_path)

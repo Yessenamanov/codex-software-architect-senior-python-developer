@@ -95,6 +95,18 @@ def load_settings(
                 handshake_timeout_seconds=_positive_integer(
                     chrome_collector, "handshake_timeout_seconds"
                 ),
+                run_timeout_seconds=_bounded_integer(
+                    chrome_collector, "run_timeout_seconds", minimum=30, maximum=900
+                ),
+                max_detail_pages=_bounded_integer(
+                    chrome_collector, "max_detail_pages", minimum=1, maximum=200
+                ),
+                navigation_timeout_ms=_bounded_integer(
+                    chrome_collector, "navigation_timeout_ms", minimum=5_000, maximum=120_000
+                ),
+                minimum_delay_ms=_bounded_integer(
+                    chrome_collector, "minimum_delay_ms", minimum=1_000, maximum=300_000
+                ),
             ),
             analysis_worker=AnalysisWorkerSettings(
                 enabled=_boolean(analysis_worker, "enabled"),
@@ -211,6 +223,15 @@ def _text(section: dict[str, Any], key: str) -> str:
 def _positive_integer(section: dict[str, Any], key: str) -> int:
     value = section[key]
     if not isinstance(value, int) or isinstance(value, bool) or value <= 0:
+        raise ValueError(key)
+    return value
+
+
+def _bounded_integer(
+    section: dict[str, Any], key: str, *, minimum: int, maximum: int
+) -> int:
+    value = _positive_integer(section, key)
+    if not minimum <= value <= maximum:
         raise ValueError(key)
     return value
 

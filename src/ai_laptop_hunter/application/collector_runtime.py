@@ -220,10 +220,16 @@ class ChromeCollectorRuntime:
                         self._active_run = asyncio.create_task(
                             service.run_once(
                                 (self._default_search(),),
-                                run_timeout_seconds=300,
-                                max_detail_pages=25,
-                                navigation_timeout_ms=30_000,
-                                minimum_delay_ms=2_000,
+                                run_timeout_seconds=(
+                                    self._settings.chrome_collector.run_timeout_seconds
+                                ),
+                                max_detail_pages=self._settings.chrome_collector.max_detail_pages,
+                                navigation_timeout_ms=(
+                                    self._settings.chrome_collector.navigation_timeout_ms
+                                ),
+                                minimum_delay_ms=(
+                                    self._settings.chrome_collector.minimum_delay_ms
+                                ),
                             )
                         )
                 await asyncio.sleep(0.1)

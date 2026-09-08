@@ -150,6 +150,12 @@ The correct next decision is external, not technical:
 
 `robots.txt` is a crawler directive, not permission to automate collection. It is not treated as authorization.
 
+The proposed scope, provisional limits, retention policy, rating acceptance targets, and exact
+questions for OLX are maintained in [OLX_OPERATING_POLICY.md](OLX_OPERATING_POLICY.md). The
+runtime reads its per-run ceilings from validated configuration; scheduled collection remains
+disabled, and an aggregate limiter that counts retry navigations will be added only against the
+rate OLX approves.
+
 ## Current OLX adapter boundary
 
 A configuration-driven Playwright adapter exists for explicit manual runs. It extracts the category-card URL, title, price, location/date text, preview image URL, and listing-page title, price, description, publication text, and photo URLs using the currently recorded public-page selectors. It validates the OLX host and derives identity only from the verified listing URL format.

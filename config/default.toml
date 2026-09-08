@@ -49,6 +49,12 @@ port = 17654
 allowed_extension_ids = []
 max_message_bytes = 65536
 handshake_timeout_seconds = 5
+# Provisional conservative caps. They are not OLX authorization and collection stays disabled
+# until OLX confirms an allowed method, rate, scope, and retention policy in writing.
+run_timeout_seconds = 300
+max_detail_pages = 10
+navigation_timeout_ms = 30000
+minimum_delay_ms = 10000
 
 [analysis_worker]
 # Keep disabled until OLX operating approval is recorded and OCR is packaged.
