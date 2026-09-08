@@ -9,6 +9,7 @@ class StorageSettings:
     database_path: Path
     backup_directory: Path
     backup_retention_count: int
+    backup_interval_hours: int
 
 
 @dataclass(frozen=True, slots=True)

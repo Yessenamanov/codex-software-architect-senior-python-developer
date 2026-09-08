@@ -31,6 +31,12 @@ Each stage records a durable outcome. Failed individual advertisements remain re
 
 SQLite backups use the online backup API and are accepted for restore only after integrity and migration-version checks. Restore is explicitly confirmed in the UI, first snapshots the current database, then restores through the already-open SQLite connection and reapplies any missing packaged migrations. A failed restore attempts automatic rollback from the protected safety copy.
 
+An event-driven backup thread creates the first verified copy when no backup exists, then sleeps
+until the configured interval is due. Each automatic copy opens its own short-lived SQLite
+connections, so the UI connection never crosses threads; WAL and SQLite's online backup API
+provide a consistent image while ingestion or analysis continues. A failed automatic attempt is
+logged and retried after a bounded delay without stopping the desktop application.
+
 Operational diagnostics are read-only except for a SQLite write probe enclosed in a savepoint and rolled back before completion. Dependency checks inspect local module availability without importing heavy OCR engines, accessing OLX, or downloading anything. Rotating logs apply configured key-based secret redaction before formatting and writing each record.
 
 Desktop process ownership uses Qt's crash-aware lock file beside the configured SQLite database. This prevents two application processes from writing the same local state while allowing stale locks to be recovered. The optional system-tray controller is a presentation adapter: it owns no business state, and its explicit exit path closes the window before the composition root closes SQLite and releases the process lock. Close-to-tray is enabled only when a system tray is actually available.

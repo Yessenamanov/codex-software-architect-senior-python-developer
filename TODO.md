@@ -46,7 +46,8 @@ must not be enabled until those gates and the relevant stage acceptance tests pa
 - [x] Add baseline SQLite migration and transactional schema initialization.
 - [x] Add and fault-test the repository transaction boundary for listing ingestion.
 - [x] Add rotating log redaction and operational health checks in the desktop UI.
-- [x] Add verified SQLite backups with bounded retention.
+- [x] Add verified manual SQLite backups with bounded retention.
+- [x] Schedule verified SQLite backups automatically once per configured interval.
 - [x] Add user-confirmed restore workflow with integrity/schema verification and a safety backup.
 - [x] Add Windows CI: UTF-8 validation, compilation, Ruff, mypy, pytest/migrations, UI smoke, and wheel build.
 - [x] Package immutable runtime assets and use verified `%LOCALAPPDATA%` storage with non-destructive legacy import.

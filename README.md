@@ -123,7 +123,13 @@ An existing deal can be moved through its lifecycle, assigned an actual sale pri
 
 The **«Оценка сделки»** tab is a manual scenario calculator. It keeps asking price, explicitly estimated negotiated price, quick-sale value, repairs, upgrades, other costs, risk reserve, and desired profit separate. It reports maximum safe purchase price, profit, ROI, and whether the requested target is feasible. It does not fabricate Negotiation Potential or market value.
 
-The **«Резервные копии»** tab creates transactionally consistent SQLite backups, checks their integrity and schema compatibility, and enforces configured retention. Restore requires explicit confirmation and first creates a protected safety backup of the current database. If restore fails, the service attempts to put that safety copy back automatically.
+The application creates a transactionally consistent SQLite backup at startup when none exists
+and then once per configured interval (24 hours by default), using an event-driven scheduler
+that stays idle until the next copy is due. The **«Резервные копии»** tab also creates backups
+on demand, checks integrity and schema compatibility, and enforces configured retention.
+Restore requires explicit confirmation and first creates a protected safety backup of the
+current database. If restore fails, the service attempts to put that safety copy back
+automatically.
 
 The **«Диагностика»** tab checks SQLite integrity, foreign keys, packaged migrations, a rolled-back write probe, the latest backup, available disk space, and optional runtime components. It never starts OLX collection or downloads OCR models. Application logs rotate under `logs/`, and configured secret fields such as tokens, chat IDs, and passwords are redacted before they reach disk.
 

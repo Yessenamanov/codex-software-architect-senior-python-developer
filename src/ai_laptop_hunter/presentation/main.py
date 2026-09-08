@@ -12,6 +12,7 @@ from PySide6.QtWidgets import QApplication, QMessageBox
 
 from ai_laptop_hunter.__about__ import __version__
 from ai_laptop_hunter.application.analysis_worker import AnalysisWorkerRuntime
+from ai_laptop_hunter.application.automatic_backup import AutomaticBackupRuntime
 from ai_laptop_hunter.application.backup_service import BackupService
 from ai_laptop_hunter.application.collector_runtime import ChromeCollectorRuntime
 from ai_laptop_hunter.application.health_service import HealthService
@@ -58,6 +59,7 @@ def main() -> int:
     lifecycle: DesktopLifecycle | None = None
     collector_runtime: ChromeCollectorRuntime | None = None
     analysis_runtime: AnalysisWorkerRuntime | None = None
+    automatic_backup_runtime: AutomaticBackupRuntime | None = None
     scheduler: SearchScheduler | None = None
     try:
         try:
@@ -76,6 +78,7 @@ def main() -> int:
                 legacy_import.source,
             )
         connection = initialize_database(settings.storage.database_path)
+        automatic_backup_runtime = AutomaticBackupRuntime(settings.storage)
         analysis_runtime = AnalysisWorkerRuntime(
             settings,
             runtime.application_data,
@@ -117,6 +120,7 @@ def main() -> int:
             lifecycle.send_windows_notification,
         )
         window.show()
+        automatic_backup_runtime.start()
         analysis_runtime.start()
         collector_runtime.start()
         scheduler = SearchScheduler(
@@ -134,6 +138,8 @@ def main() -> int:
             collector_runtime.stop()
         if analysis_runtime is not None:
             analysis_runtime.stop()
+        if automatic_backup_runtime is not None:
+            automatic_backup_runtime.stop()
         if lifecycle is not None:
             lifecycle.exit_application()
         if connection is not None:

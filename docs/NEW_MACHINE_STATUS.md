@@ -71,6 +71,11 @@ jobs, rechecks seller eligibility, retries failures with configured bounds, dele
 photos after OCR, and persists one idempotent versioned analysis result. It remains disabled
 with the OLX gate until the approved operating limits and packaged OCR runtime are ready.
 
+Backup update 2026-09-08: the application now creates an initial verified SQLite backup when
+none exists and schedules later copies at the configured 24-hour interval. The scheduler sleeps
+until work is due, uses independent SQLite connections, retains the configured number of copies,
+and retries a failed attempt without stopping the application.
+
 UI update 2026-09-07: collector search/detail/ingestion progress and explicit cancellation
 are visible in the desktop screen. The crowded Seller, Deals, and Backup action groups now
 use responsive multi-row layouts; all twelve tabs were rendered and checked at 800x600.
