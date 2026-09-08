@@ -21,11 +21,25 @@ class SQLiteAnalysisRepository:
         try:
             with self._connection:
                 self._validate_snapshot_identity(analysis.listing_id, analysis.snapshot_id)
+                existing_run_id = self._existing_run_id(analysis)
+                if existing_run_id is not None:
+                    return existing_run_id
                 run_id = self._insert_run(analysis)
                 self._update_projection(analysis)
                 return run_id
         except sqlite3.Error as error:
             raise PersistenceError("Unable to persist listing analysis") from error
+
+    def _existing_run_id(self, analysis: AnalysisRecord) -> int | None:
+        row = self._connection.execute(
+            """
+            SELECT id FROM analysis_runs
+            WHERE snapshot_id = ? AND analyzer_version = ? AND rating_version = ?
+            ORDER BY id LIMIT 1
+            """,
+            (analysis.snapshot_id, analysis.analyzer_version, analysis.rating_version),
+        ).fetchone()
+        return None if row is None else int(row[0])
 
     def _validate_snapshot_identity(self, listing_id: str, snapshot_id: int) -> None:
         row = self._connection.execute(

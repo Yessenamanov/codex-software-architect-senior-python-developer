@@ -70,11 +70,14 @@ models through oneDNN reliably. OCR output preserves the 1-based source-photo or
 confidence of every recognized line, including an explicit empty result for a photo with no
 recognized text; temporary image paths are never retained as evidence.
 
-The preparatory OLX photo downloader is bounded by caller-supplied count, per-image, total-byte,
-and timeout limits. It accepts only the observed OLX image CDN, rejects redirects and content
-whose signature disagrees with its declared image type, and removes each temporary batch when
-the caller exits. It is not connected to automatic collection yet; the post-ingestion
-OCR/analyzer worker remains an explicit MVP task.
+The OLX photo downloader is bounded by configured count, per-image, total-byte, and timeout
+limits. It accepts only the observed OLX image CDN, rejects redirects and content whose
+signature disagrees with its declared image type, and removes each temporary batch when the
+caller exits. New immutable snapshots enter a durable SQLite analysis queue in the ingestion
+transaction. A low-overhead background worker recovers interrupted jobs, processes eligible
+listings sequentially, and retries individual failures a bounded number of times without
+blocking collection or the UI. The worker remains disabled by default with OLX collection
+until the external operating-policy and packaged-OCR gates are closed.
 
 Structured Analyzer output can already be stored against the exact immutable listing snapshot.
 The record includes analyzer/rating-policy versions, fact sources, conflicts, curated knowledge

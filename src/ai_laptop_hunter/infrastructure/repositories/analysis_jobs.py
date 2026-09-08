@@ -1,0 +1,218 @@
+"""Durable SQLite queue for per-snapshot listing analysis."""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+
+from ai_laptop_hunter.domain.errors import PersistenceError
+from ai_laptop_hunter.domain.listings import ListingDetails
+
+_MAX_ERROR_LENGTH = 1000
+
+
+@dataclass(frozen=True, slots=True)
+class AnalysisJob:
+    id: int
+    snapshot_id: int
+    attempt_count: int
+    listing: ListingDetails
+
+
+class SQLiteAnalysisJobRepository:
+    """Claim and settle analysis work through explicit durable state transitions."""
+
+    def __init__(self, connection: sqlite3.Connection) -> None:
+        self._connection = connection
+
+    def recover_interrupted(self, recovered_at: datetime) -> int:
+        """Return jobs left running by an interrupted process to the pending queue."""
+        timestamp = _storage_timestamp(recovered_at)
+        try:
+            with self._connection:
+                cursor = self._connection.execute(
+                    """
+                    UPDATE analysis_jobs
+                    SET status = 'pending', available_at = ?, started_at = NULL,
+                        last_error = 'Previous analysis process was interrupted'
+                    WHERE status = 'running'
+                    """,
+                    (timestamp,),
+                )
+                return cursor.rowcount
+        except sqlite3.Error as error:
+            raise PersistenceError("Unable to recover interrupted analysis jobs") from error
+
+    def claim_next(self, claimed_at: datetime) -> AnalysisJob | None:
+        """Claim one due eligible snapshot, leaving all other work untouched."""
+        timestamp = _storage_timestamp(claimed_at)
+        try:
+            with self._connection:
+                self._mark_newly_ineligible(timestamp)
+                row = self._connection.execute(
+                    """
+                    SELECT jobs.id, jobs.snapshot_id, jobs.attempt_count,
+                           snapshots.listing_id, advertisements.source_url,
+                           snapshots.title, snapshots.description,
+                           snapshots.published_at_text, snapshots.photo_urls_json
+                    FROM analysis_jobs AS jobs
+                    JOIN listing_snapshots AS snapshots ON snapshots.id = jobs.snapshot_id
+                    JOIN advertisements ON advertisements.listing_id = jobs.listing_id
+                    WHERE jobs.status = 'pending'
+                      AND jobs.available_at <= ?
+                      AND advertisements.eligibility_status IN ('eligible', 'unknown_seller')
+                    ORDER BY jobs.available_at, jobs.id
+                    LIMIT 1
+                    """,
+                    (timestamp,),
+                ).fetchone()
+                if row is None:
+                    return None
+                cursor = self._connection.execute(
+                    """
+                    UPDATE analysis_jobs
+                    SET status = 'running', attempt_count = attempt_count + 1,
+                        started_at = ?, completed_at = NULL, last_error = NULL
+                    WHERE id = ? AND status = 'pending'
+                    """,
+                    (timestamp, int(row[0])),
+                )
+                if cursor.rowcount != 1:
+                    raise PersistenceError("Analysis job could not be claimed")
+                return _job_from_row(row)
+        except (json.JSONDecodeError, sqlite3.Error, TypeError, ValueError) as error:
+            raise PersistenceError("Unable to claim the next analysis job") from error
+
+    def complete(self, job_id: int, analysis_run_id: int, completed_at: datetime) -> None:
+        timestamp = _storage_timestamp(completed_at)
+        try:
+            with self._connection:
+                cursor = self._connection.execute(
+                    """
+                    UPDATE analysis_jobs
+                    SET status = 'succeeded', completed_at = ?, analysis_run_id = ?,
+                        last_error = NULL
+                    WHERE id = ? AND status = 'running'
+                    """,
+                    (timestamp, analysis_run_id, job_id),
+                )
+                if cursor.rowcount != 1:
+                    raise PersistenceError("Analysis job is not running")
+        except sqlite3.Error as error:
+            raise PersistenceError("Unable to complete the analysis job") from error
+
+    def fail(
+        self,
+        job_id: int,
+        failure: Exception,
+        failed_at: datetime,
+        *,
+        max_attempts: int,
+        retry_delay: timedelta,
+    ) -> str:
+        """Retry a bounded number of times, then retain a terminal failed job."""
+        if max_attempts <= 0 or retry_delay.total_seconds() <= 0:
+            raise ValueError("Analysis retry policy is invalid")
+        timestamp = _storage_timestamp(failed_at)
+        retry_at = _storage_timestamp(failed_at + retry_delay)
+        error_text = _safe_error(failure)
+        try:
+            with self._connection:
+                row = self._connection.execute(
+                    "SELECT attempt_count FROM analysis_jobs WHERE id = ? AND status = 'running'",
+                    (job_id,),
+                ).fetchone()
+                if row is None:
+                    raise PersistenceError("Analysis job is not running")
+                status = "failed" if int(row[0]) >= max_attempts else "pending"
+                cursor = self._connection.execute(
+                    """
+                    UPDATE analysis_jobs
+                    SET status = ?, available_at = ?, completed_at = ?, last_error = ?
+                    WHERE id = ? AND status = 'running'
+                    """,
+                    (
+                        status,
+                        retry_at,
+                        timestamp if status == "failed" else None,
+                        error_text,
+                        job_id,
+                    ),
+                )
+                if cursor.rowcount != 1:
+                    raise PersistenceError("Analysis job failure could not be recorded")
+                return status
+        except sqlite3.Error as error:
+            raise PersistenceError("Unable to record the analysis job failure") from error
+
+    def next_available_at(self) -> datetime | None:
+        """Return the next retry deadline so the worker can sleep without polling."""
+        try:
+            row = self._connection.execute(
+                "SELECT MIN(available_at) FROM analysis_jobs WHERE status = 'pending'"
+            ).fetchone()
+        except sqlite3.Error as error:
+            raise PersistenceError("Unable to inspect pending analysis jobs") from error
+        if row is None or row[0] is None:
+            return None
+        try:
+            value = datetime.fromisoformat(str(row[0]))
+        except ValueError as error:
+            raise PersistenceError("Analysis job has an invalid retry timestamp") from error
+        if value.tzinfo is None:
+            raise PersistenceError("Analysis job retry timestamp has no timezone")
+        return value.astimezone(UTC)
+
+    def _mark_newly_ineligible(self, completed_at: str) -> None:
+        self._connection.execute(
+            """
+            UPDATE analysis_jobs
+            SET status = 'ineligible', completed_at = ?,
+                last_error = 'Listing became seller-ineligible before analysis'
+            WHERE status = 'pending'
+              AND listing_id IN (
+                  SELECT listing_id FROM advertisements
+                  WHERE eligibility_status NOT IN ('eligible', 'unknown_seller')
+              )
+            """,
+            (completed_at,),
+        )
+
+
+def _job_from_row(row: tuple[object, ...]) -> AnalysisJob:
+    raw_urls = json.loads(str(row[8]))
+    if not isinstance(raw_urls, list) or not all(isinstance(url, str) for url in raw_urls):
+        raise ValueError("Snapshot photo URLs are invalid")
+    return AnalysisJob(
+        id=_integer(row[0], "job id"),
+        snapshot_id=_integer(row[1], "snapshot id"),
+        attempt_count=_integer(row[2], "attempt count") + 1,
+        listing=ListingDetails(
+            source_id=str(row[3]),
+            source_url=str(row[4]),
+            title=str(row[5]),
+            price_text=None,
+            description=None if row[6] is None else str(row[6]),
+            published_at_text=None if row[7] is None else str(row[7]),
+            photo_urls=tuple(raw_urls),
+        ),
+    )
+
+
+def _storage_timestamp(value: datetime) -> str:
+    if value.tzinfo is None:
+        raise ValueError("Analysis job timestamp must include a timezone")
+    return value.astimezone(UTC).isoformat(timespec="seconds")
+
+
+def _safe_error(failure: Exception) -> str:
+    text = " ".join(str(failure).split()) or type(failure).__name__
+    return text[:_MAX_ERROR_LENGTH]
+
+
+def _integer(value: object, field: str) -> int:
+    if not isinstance(value, int) or isinstance(value, bool):
+        raise ValueError(f"Analysis job {field} is invalid")
+    return value

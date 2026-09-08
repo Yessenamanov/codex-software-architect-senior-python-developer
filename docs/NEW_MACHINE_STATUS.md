@@ -65,6 +65,12 @@ specification image was recognized with all expected CPU, RAM, and SSD tokens. W
 oneDNN failed on the current model contract, so the adapter now selects the documented
 non-oneDNN path and accepts PaddleOCR 3.7's nested JSON result format.
 
+Analysis-worker update 2026-09-08: each new immutable listing snapshot now creates a durable
+SQLite analysis job. The event-driven worker uses its own connection, recovers interrupted
+jobs, rechecks seller eligibility, retries failures with configured bounds, deletes temporary
+photos after OCR, and persists one idempotent versioned analysis result. It remains disabled
+with the OLX gate until the approved operating limits and packaged OCR runtime are ready.
+
 UI update 2026-09-07: collector search/detail/ingestion progress and explicit cancellation
 are visible in the desktop screen. The crowded Seller, Deals, and Backup action groups now
 use responsive multi-row layouts; all twelve tabs were rendered and checked at 800x600.

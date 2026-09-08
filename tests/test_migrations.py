@@ -26,6 +26,7 @@ def test_initial_migration_creates_core_tables(tmp_path: Path) -> None:
         ("0005_deal_import_identity.sql",),
         ("0006_deal_event_history.sql",),
         ("0007_nullable_analysis_confidence.sql",),
+        ("0008_analysis_jobs.sql",),
     ]
 
 
@@ -41,7 +42,7 @@ def test_migrations_are_idempotent(tmp_path: Path) -> None:
     finally:
         second_connection.close()
 
-    assert migration_count == 7
+    assert migration_count == 8
 
 
 def test_deals_can_retain_unknown_historical_values(tmp_path: Path) -> None:
@@ -110,6 +111,9 @@ def test_analysis_confidence_upgrade_preserves_existing_runs(tmp_path: Path) -> 
         assert connection.execute(
             "SELECT analyzer_version, confidence, rating FROM analysis_runs"
         ).fetchone() == ("legacy", 0.8, 75)
+        assert connection.execute(
+            "SELECT status, analysis_run_id FROM analysis_jobs"
+        ).fetchone() == ("succeeded", 1)
         connection.execute(
             """
             INSERT INTO analysis_runs (

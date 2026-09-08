@@ -63,6 +63,19 @@ class ChromeCollectorSettings:
 
 
 @dataclass(frozen=True, slots=True)
+class AnalysisWorkerSettings:
+    enabled: bool
+    max_attempts: int
+    retry_delay_seconds: int
+    max_images: int
+    max_bytes_per_image: int
+    max_total_bytes: int
+    download_timeout_seconds: int
+    ocr_language: str
+    ocr_device: str
+
+
+@dataclass(frozen=True, slots=True)
 class SellerIntelligenceSettings:
     enabled: bool
     auto_ignore_enabled: bool
@@ -94,5 +107,6 @@ class ApplicationSettings:
     search: SearchSettings
     olx: OlxSettings
     chrome_collector: ChromeCollectorSettings
+    analysis_worker: AnalysisWorkerSettings
     seller_intelligence: SellerIntelligenceSettings
     redacted_log_fields: tuple[str, ...]

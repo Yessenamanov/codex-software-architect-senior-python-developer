@@ -45,6 +45,9 @@ def test_analysis_is_versioned_and_updates_projection_without_invented_rating(
     run_id, result = use_case.execute(
         details, observation.snapshot_id, ocr, datetime(2026, 9, 8, 8, 1, tzinfo=UTC)
     )
+    repeated_run_id, _ = use_case.execute(
+        details, observation.snapshot_id, ocr, datetime(2026, 9, 8, 8, 2, tzinfo=UTC)
+    )
 
     run = connection.execute(
         "SELECT analyzer_version, rating_version, confidence, rating, explanation_json, "
@@ -55,9 +58,12 @@ def test_analysis_is_versioned_and_updates_projection_without_invented_rating(
         "SELECT manufacturer, product_line, model, ram_gb, ssd_gb, ocr_character_count, "
         "rating, analysis_confidence FROM advertisements WHERE listing_id = 'listing1'"
     ).fetchone()
+    run_count = connection.execute("SELECT COUNT(*) FROM analysis_runs").fetchone()[0]
     connection.close()
 
     assert result.knowledge is not None
+    assert repeated_run_id == run_id
+    assert run_count == 1
     assert run[:4] == (ANALYZER_VERSION, UNRATED_VERSION, None, None)
     assert json.loads(run[4])["knowledge"]["schema_version"] == "fixture-v1"
     assert "PRIVATE-EVIDENCE" not in run[4]

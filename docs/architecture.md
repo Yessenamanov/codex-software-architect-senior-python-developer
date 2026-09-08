@@ -113,9 +113,17 @@ photo URLs to the observed HTTPS OLX image CDN (`*.apollo.olxcdn.com`). This bou
 page-controlled image fields from turning the local OCR pipeline into an arbitrary network
 client. The downloader additionally rejects redirects, unexpected HTTP/media responses,
 oversized content, and mismatched image signatures. It yields a source-ordered batch inside a
-scoped temporary directory that is removed on success or failure. Wiring this downloader,
-PaddleOCR, analysis, and versioned persistence into a background post-ingestion worker remains
-pending.
+scoped temporary directory that is removed on success or failure.
+
+Every newly created listing snapshot receives one `analysis_jobs` row in the same ingestion
+transaction. The analysis worker owns a separate SQLite connection, claims eligible work in
+source order, and runs photo download, local PaddleOCR, deterministic extraction, and versioned
+persistence sequentially. Event wakeups avoid idle polling; a stored retry deadline handles
+bounded retries. Startup returns interrupted `running` jobs to `pending`, while idempotent
+analysis persistence prevents a crash between analysis storage and queue settlement from
+duplicating an analysis run. Current seller eligibility is checked again at claim time, so a
+new blacklist or commercial classification prevents image download and OCR. The worker and
+collector remain disabled by default until their shared OLX operating-policy gate is closed.
 
 ## OLX integration feasibility — verified 2026-08-11
 

@@ -6,6 +6,7 @@ import pytest
 from ai_laptop_hunter.application.collector_run import CollectorRunCoordinator
 from ai_laptop_hunter.application.ingestion import IngestOlxListing
 from ai_laptop_hunter.domain.errors import SourceContractError
+from ai_laptop_hunter.domain.observations import ObservationResult
 from ai_laptop_hunter.infrastructure.collector.protocol import (
     PROTOCOL_VERSION,
     ListingAcceptedMessage,
@@ -100,6 +101,26 @@ def test_unrequested_or_mismatched_detail_is_rejected_without_database_writes(
     with pytest.raises(SourceContractError, match="unrequested"):
         coordinator.handle(_detail("invalid-run", "100 000 тг."))
     assert connection.execute("SELECT COUNT(*) FROM advertisements").fetchone()[0] == 0
+    connection.close()
+
+
+def test_created_snapshot_wakes_post_ingestion_processing(tmp_path: Path) -> None:
+    connection = initialize_database(tmp_path / "application.sqlite3")
+    repository = SQLiteListingRepository(connection)
+    recorded: list[ObservationResult] = []
+    coordinator = CollectorRunCoordinator(
+        repository,
+        IngestOlxListing(repository),
+        recorded.append,
+    )
+    _start(coordinator, "wake-run")
+    coordinator.handle(_summary("wake-run", "100 000 тг."))
+
+    coordinator.handle(_detail("wake-run", "100 000 тг."))
+
+    assert len(recorded) == 1
+    assert recorded[0].created_snapshot is True
+    assert connection.execute("SELECT status FROM analysis_jobs").fetchone() == ("pending",)
     connection.close()
 
 

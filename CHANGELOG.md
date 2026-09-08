@@ -64,6 +64,9 @@
   curated knowledge provenance; uncalibrated confidence and rating remain explicitly unknown.
 - Composed the temporary OLX photo batch, local OCR, Analyzer, cleanup, and persistence into
   one testable use case ready for a background post-ingestion worker.
+- Added a durable per-snapshot analysis queue and a thread-confined background worker with
+  restart recovery, seller-eligibility enforcement, idempotent analysis persistence, bounded
+  retries, event-driven wakeups, and configurable photo/OCR resource limits.
 - Kept scheduled collection disabled while the external access, rate-limit, retention, and
   longer Stage D soak gates remain open.
 

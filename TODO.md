@@ -76,7 +76,7 @@ must not be enabled until those gates and the relevant stage acceptance tests pa
 - [x] Implement OCR adapter with per-photo and per-line evidence provenance.
 - [x] Implement bounded OLX-CDN photo download with signature checks and guaranteed temporary cleanup.
 - [x] Compose bounded photo download, local OCR, Analyzer, cleanup, and versioned persistence.
-- [ ] Run the analysis pipeline from a durable background post-ingestion worker.
+- [x] Run the analysis pipeline from a durable background post-ingestion worker.
 - [x] Persist versioned structured analysis results without inventing uncalibrated confidence or rating.
 - [x] Implement deterministic evidence-first extraction of explicit CPU/RAM/SSD values.
 - [x] Implement median/IQR market-price estimation with explicit insufficient-data handling.

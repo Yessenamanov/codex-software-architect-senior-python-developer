@@ -49,6 +49,18 @@ allowed_extension_ids = []
 max_message_bytes = 65536
 handshake_timeout_seconds = 5
 
+[analysis_worker]
+# Keep disabled until OLX operating approval is recorded and OCR is packaged.
+enabled = false
+max_attempts = 3
+retry_delay_seconds = 300
+max_images = 30
+max_bytes_per_image = 15728640
+max_total_bytes = 157286400
+download_timeout_seconds = 20
+ocr_language = "en"
+ocr_device = "cpu"
+
 [privacy]
 # Tokens and chat identifiers are intentionally absent. Store secrets in the OS credential vault.
 redacted_log_fields = ["token", "chat_id", "password"]

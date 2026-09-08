@@ -11,6 +11,7 @@ from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QApplication, QMessageBox
 
 from ai_laptop_hunter.__about__ import __version__
+from ai_laptop_hunter.application.analysis_worker import AnalysisWorkerRuntime
 from ai_laptop_hunter.application.backup_service import BackupService
 from ai_laptop_hunter.application.collector_runtime import ChromeCollectorRuntime
 from ai_laptop_hunter.application.health_service import HealthService
@@ -56,6 +57,7 @@ def main() -> int:
     connection: sqlite3.Connection | None = None
     lifecycle: DesktopLifecycle | None = None
     collector_runtime: ChromeCollectorRuntime | None = None
+    analysis_runtime: AnalysisWorkerRuntime | None = None
     scheduler: SearchScheduler | None = None
     try:
         try:
@@ -74,7 +76,16 @@ def main() -> int:
                 legacy_import.source,
             )
         connection = initialize_database(settings.storage.database_path)
-        collector_runtime = ChromeCollectorRuntime(settings, runtime.application_data)
+        analysis_runtime = AnalysisWorkerRuntime(
+            settings,
+            runtime.application_data,
+            runtime.knowledge_base,
+        )
+        collector_runtime = ChromeCollectorRuntime(
+            settings,
+            runtime.application_data,
+            lambda _result: analysis_runtime.request_run(),
+        )
         deal_repository = SQLiteDealRepository(connection)
         window = DashboardWindow(
             SQLiteDashboardRepository(connection),
@@ -88,7 +99,11 @@ def main() -> int:
                 retention_count=settings.storage.backup_retention_count,
                 active_connection=connection,
             ),
-            HealthService(settings, collector_status=collector_runtime.snapshot),
+            HealthService(
+                settings,
+                collector_status=collector_runtime.snapshot,
+                analysis_status=analysis_runtime.snapshot,
+            ),
             LocalSettingsService(
                 runtime.default_config,
                 runtime.local_config,
@@ -102,6 +117,7 @@ def main() -> int:
             lifecycle.send_windows_notification,
         )
         window.show()
+        analysis_runtime.start()
         collector_runtime.start()
         scheduler = SearchScheduler(
             timedelta(minutes=settings.search.interval_minutes),
@@ -116,6 +132,8 @@ def main() -> int:
             scheduler.stop(timeout=5)
         if collector_runtime is not None:
             collector_runtime.stop()
+        if analysis_runtime is not None:
+            analysis_runtime.stop()
         if lifecycle is not None:
             lifecycle.exit_application()
         if connection is not None:

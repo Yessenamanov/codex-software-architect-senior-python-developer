@@ -6,6 +6,7 @@ import asyncio
 import json
 import logging
 import os
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -21,6 +22,7 @@ from ai_laptop_hunter.application.collector_service import ChromeCollectorRunSer
 from ai_laptop_hunter.application.ingestion import IngestOlxListing
 from ai_laptop_hunter.config.models import ApplicationSettings
 from ai_laptop_hunter.domain.errors import PersistenceError
+from ai_laptop_hunter.domain.observations import ObservationResult
 from ai_laptop_hunter.infrastructure.collector.loopback import ChromeCollectorLoopbackServer
 from ai_laptop_hunter.infrastructure.collector.pairing import PairingTokenStore
 from ai_laptop_hunter.infrastructure.collector.protocol import (
@@ -51,10 +53,16 @@ class CollectorRuntimeSnapshot:
 class ChromeCollectorRuntime:
     """Own the collector event loop and its thread-confined SQLite connection."""
 
-    def __init__(self, settings: ApplicationSettings, application_data: Path) -> None:
+    def __init__(
+        self,
+        settings: ApplicationSettings,
+        application_data: Path,
+        observation_recorded: Callable[[ObservationResult], None] | None = None,
+    ) -> None:
         self._settings = settings
         self._pairing_store = PairingTokenStore(application_data / "collector" / "pairing.json")
         self._state_store = _RuntimeStateStore(application_data / "collector" / "state.json")
+        self._observation_recorded = observation_recorded
         try:
             paused, last_success = self._state_store.load()
             state_error = None
@@ -159,7 +167,11 @@ class ChromeCollectorRuntime:
         self._loop = asyncio.get_running_loop()
         connection = initialize_database(self._settings.storage.database_path)
         repository = SQLiteListingRepository(connection)
-        coordinator = CollectorRunCoordinator(repository, IngestOlxListing(repository))
+        coordinator = CollectorRunCoordinator(
+            repository,
+            IngestOlxListing(repository),
+            self._observation_recorded,
+        )
 
         async def handle(message: ClientMessage) -> ServerMessage | None:
             return coordinator.handle(message)

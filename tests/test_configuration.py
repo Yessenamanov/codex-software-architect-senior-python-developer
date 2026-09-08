@@ -16,6 +16,8 @@ def test_default_configuration_is_valid() -> None:
     assert settings.desktop.close_to_tray is True
     assert settings.chrome_collector.enabled is False
     assert settings.chrome_collector.host == "127.0.0.1"
+    assert settings.analysis_worker.enabled is False
+    assert settings.analysis_worker.max_attempts == 3
     assert policy_from_settings(settings.seller_intelligence).auto_ignore_score_threshold == 90
 
 

@@ -12,6 +12,7 @@ from enum import StrEnum
 from pathlib import Path
 
 from ai_laptop_hunter.__about__ import __version__
+from ai_laptop_hunter.application.analysis_worker import AnalysisWorkerSnapshot
 from ai_laptop_hunter.application.collector_runtime import CollectorRuntimeSnapshot
 from ai_laptop_hunter.config.models import ApplicationSettings
 from ai_laptop_hunter.domain.errors import PersistenceError
@@ -52,10 +53,12 @@ class HealthService:
         settings: ApplicationSettings,
         database_path: Path | None = None,
         collector_status: Callable[[], CollectorRuntimeSnapshot] | None = None,
+        analysis_status: Callable[[], AnalysisWorkerSnapshot] | None = None,
     ) -> None:
         self._settings = settings
         self._database_path = database_path or settings.storage.database_path
         self._collector_status = collector_status
+        self._analysis_status = analysis_status
 
     def run(
         self,
@@ -73,7 +76,18 @@ class HealthService:
             ("Проверка свободного места", self._disk_state),
             ("Проверка PySide6", lambda: self._dependency("PySide6", required=True)),
             ("Проверка Playwright", lambda: self._dependency("playwright", required=False)),
-            ("Проверка PaddleOCR", lambda: self._dependency("paddleocr", required=False)),
+            (
+                "Проверка PaddleOCR",
+                lambda: self._dependency(
+                    "paddleocr", required=self._settings.analysis_worker.enabled
+                ),
+            ),
+            (
+                "Проверка PaddlePaddle",
+                lambda: self._dependency(
+                    "paddle", required=self._settings.analysis_worker.enabled
+                ),
+            ),
             (
                 "Проверка Chrome collector",
                 lambda: self._dependency(
@@ -82,6 +96,7 @@ class HealthService:
             ),
             ("Проверка режима OLX", self._olx_state),
             ("Проверка соединения Chrome", self._chrome_collector_state),
+            ("Проверка фонового анализа", self._analysis_worker_state),
         )
         checks: list[HealthCheck] = []
         try:
@@ -145,6 +160,35 @@ class HealthService:
             "Расширение подключено"
             if snapshot.connected
             else "Ожидается подключение расширения в выделенном профиле Chrome",
+        )
+
+    def _analysis_worker_state(self) -> HealthCheck:
+        if not self._settings.analysis_worker.enabled:
+            return HealthCheck(
+                "analysis_worker",
+                "Фоновый анализ",
+                HealthStatus.WARNING,
+                "Отключён до закрытия режима OLX и упаковки OCR",
+            )
+        if self._analysis_status is None:
+            return HealthCheck(
+                "analysis_worker",
+                "Фоновый анализ",
+                HealthStatus.WARNING,
+                "Состояние worker недоступно в этой диагностике",
+            )
+        snapshot = self._analysis_status()
+        if snapshot.state == "failed":
+            return _fail(
+                "analysis_worker",
+                "Фоновый анализ",
+                snapshot.last_error or "Worker завершился с ошибкой",
+            )
+        return HealthCheck(
+            "analysis_worker",
+            "Фоновый анализ",
+            HealthStatus.PASS,
+            f"Состояние: {snapshot.state}; обработано: {snapshot.processed_count}",
         )
 
     def _database_integrity(self, connection: sqlite3.Connection) -> HealthCheck:

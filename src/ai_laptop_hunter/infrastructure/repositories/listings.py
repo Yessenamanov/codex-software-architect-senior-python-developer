@@ -88,6 +88,8 @@ class SQLiteListingRepository:
         snapshot_id, created_snapshot = self._create_snapshot(
             observation, observed_at, content_hash
         )
+        if created_snapshot:
+            self._enqueue_analysis(snapshot_id, observation.listing_id)
         price_changed = created_snapshot and self._record_price_change(
             observation, existing_price, observed_at
         )
@@ -282,6 +284,26 @@ class SQLiteListingRepository:
         if row is None:
             raise PersistenceError("Snapshot insert did not produce a durable record")
         return int(row[0]), False
+
+    def _enqueue_analysis(self, snapshot_id: int, listing_id: str) -> None:
+        queued_at = _storage_timestamp(datetime.now(UTC))
+        self._connection.execute(
+            """
+            INSERT INTO analysis_jobs (
+                listing_id, snapshot_id, status, available_at, created_at
+            )
+            SELECT listing_id, ?,
+                   CASE
+                       WHEN eligibility_status IN ('eligible', 'unknown_seller')
+                       THEN 'pending'
+                       ELSE 'ineligible'
+                   END,
+                   ?, ?
+            FROM advertisements
+            WHERE listing_id = ?
+            """,
+            (snapshot_id, queued_at, queued_at, listing_id),
+        )
 
     def _record_price_change(
         self, observation: ListingObservation, previous_price: int | None, observed_at: str

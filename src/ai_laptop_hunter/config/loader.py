@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from ai_laptop_hunter.config.models import (
+    AnalysisWorkerSettings,
     ApplicationSettings,
     ChromeCollectorSettings,
     DesktopSettings,
@@ -37,6 +38,7 @@ def load_settings(
         search = payload["search"]
         olx = payload["olx"]
         chrome_collector = payload["chrome_collector"]
+        analysis_worker = payload["analysis_worker"]
         application = payload["application"]
         privacy = payload["privacy"]
         seller_intelligence = payload["seller_intelligence"]
@@ -93,6 +95,23 @@ def load_settings(
                     chrome_collector, "handshake_timeout_seconds"
                 ),
             ),
+            analysis_worker=AnalysisWorkerSettings(
+                enabled=_boolean(analysis_worker, "enabled"),
+                max_attempts=_positive_integer(analysis_worker, "max_attempts"),
+                retry_delay_seconds=_positive_integer(
+                    analysis_worker, "retry_delay_seconds"
+                ),
+                max_images=_positive_integer(analysis_worker, "max_images"),
+                max_bytes_per_image=_positive_integer(
+                    analysis_worker, "max_bytes_per_image"
+                ),
+                max_total_bytes=_positive_integer(analysis_worker, "max_total_bytes"),
+                download_timeout_seconds=_positive_integer(
+                    analysis_worker, "download_timeout_seconds"
+                ),
+                ocr_language=_text(analysis_worker, "ocr_language"),
+                ocr_device=_text(analysis_worker, "ocr_device"),
+            ),
             seller_intelligence=SellerIntelligenceSettings(
                 enabled=_boolean(seller_intelligence, "enabled"),
                 auto_ignore_enabled=_boolean(seller_intelligence, "auto_ignore_enabled"),
@@ -141,6 +160,12 @@ def load_settings(
     if settings.chrome_collector.enabled and not settings.chrome_collector.allowed_extension_ids:
         raise ConfigurationError(
             "chrome_collector.enabled requires at least one allowed extension ID"
+        )
+    if settings.analysis_worker.max_images > 50:
+        raise ConfigurationError("analysis_worker.max_images must not exceed 50")
+    if settings.analysis_worker.max_total_bytes < settings.analysis_worker.max_bytes_per_image:
+        raise ConfigurationError(
+            "analysis_worker.max_total_bytes must cover at least one image"
         )
     return settings
 

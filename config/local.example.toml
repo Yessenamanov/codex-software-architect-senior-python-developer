@@ -3,3 +3,6 @@
 
 [desktop]
 show_minimize_notification = false
+
+[analysis_worker]
+enabled = false

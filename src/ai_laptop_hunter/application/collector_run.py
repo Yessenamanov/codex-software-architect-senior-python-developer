@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Literal
@@ -11,6 +12,7 @@ from ai_laptop_hunter.application.ingestion import IngestOlxListing
 from ai_laptop_hunter.domain.errors import SourceContractError
 from ai_laptop_hunter.domain.listings import ListingDetails, ListingSummary
 from ai_laptop_hunter.domain.money import parse_olx_kzt_price
+from ai_laptop_hunter.domain.observations import ObservationResult
 from ai_laptop_hunter.infrastructure.collector.protocol import (
     PROTOCOL_VERSION,
     CancelRunMessage,
@@ -51,9 +53,11 @@ class CollectorRunCoordinator:
         self,
         repository: SQLiteListingRepository,
         ingestion: IngestOlxListing,
+        observation_recorded: Callable[[ObservationResult], None] | None = None,
     ) -> None:
         self._repository = repository
         self._ingestion = ingestion
+        self._observation_recorded = observation_recorded
         self._run_id: str | None = None
         self._state: RunState = "idle"
         self._phase: str | None = None
@@ -219,6 +223,8 @@ class CollectorRunCoordinator:
             ),
             message.observed_at,
         )
+        if result.created_snapshot and self._observation_recorded is not None:
+            self._observation_recorded(result)
         self._detail_ingested.add(listing.listing_id)
         return ListingAcceptedMessage(
             protocol_version=PROTOCOL_VERSION,
