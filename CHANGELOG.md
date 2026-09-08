@@ -62,6 +62,8 @@
   stable identity, while preserving later manual seller decisions across observations.
 - Added transactional, versioned persistence for structured Analyzer facts, conflicts, and
   curated knowledge provenance; uncalibrated confidence and rating remain explicitly unknown.
+- Composed the temporary OLX photo batch, local OCR, Analyzer, cleanup, and persistence into
+  one testable use case ready for a background post-ingestion worker.
 - Kept scheduled collection disabled while the external access, rate-limit, retention, and
   longer Stage D soak gates remain open.
 
