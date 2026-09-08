@@ -56,6 +56,8 @@
   explicit empty result for each photo on which no text was recognized.
 - Restricted extracted image URLs to the observed HTTPS OLX CDN in the extension, JSON
   protocol schema, and desktop validation boundary before image downloading is connected.
+- Added a caller-bounded OLX photo downloader that rejects redirects, oversized or mislabeled
+  content and guarantees cleanup of each temporary image batch.
 - Kept scheduled collection disabled while the external access, rate-limit, retention, and
   longer Stage D soak gates remain open.
 

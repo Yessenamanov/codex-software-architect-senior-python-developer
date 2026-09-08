@@ -18,11 +18,11 @@ from pydantic import (
 )
 
 from ai_laptop_hunter.domain.errors import SourceContractError
+from ai_laptop_hunter.infrastructure.olx.image_urls import validated_olx_photo_url
 
 PROTOCOL_VERSION: Literal["1.0"] = "1.0"
 OLX_PARSER_CONTRACT_VERSION: Literal["olx.kz-2026-09-08.1"] = "olx.kz-2026-09-08.1"
 MAX_REQUEST_ID_LENGTH = 128
-_OLX_IMAGE_HOST = "apollo.olxcdn.com"
 
 CollectorErrorCode = Literal[
     "desktop_unavailable",
@@ -83,7 +83,7 @@ class ListingSummaryPayload(_StrictModel):
     @field_validator("preview_image_url")
     @classmethod
     def validate_preview_image_url(cls, value: str | None) -> str | None:
-        return None if value is None else _validated_olx_photo_url(value)
+        return None if value is None else validated_olx_photo_url(value)
 
 
 class ListingDetailPayload(_StrictModel):
@@ -103,7 +103,7 @@ class ListingDetailPayload(_StrictModel):
     @field_validator("photo_urls")
     @classmethod
     def validate_photo_urls(cls, values: tuple[str, ...]) -> tuple[str, ...]:
-        return tuple(_validated_olx_photo_url(value) for value in values)
+        return tuple(validated_olx_photo_url(value) for value in values)
 
 
 class ListingSummaryMessage(_RunMessage):
@@ -283,26 +283,6 @@ def _validated_olx_listing_url(value: str) -> str:
         or parsed.fragment
     ):
         raise ValueError("listing URL must be a canonical OLX.kz listing URL")
-    return value
-
-
-def _validated_olx_photo_url(value: str) -> str:
-    parsed = urlparse(value)
-    hostname = parsed.hostname
-    try:
-        port = parsed.port
-    except ValueError as error:
-        raise ValueError("photo URL has an invalid port") from error
-    if (
-        parsed.scheme != "https"
-        or hostname is None
-        or not (hostname == _OLX_IMAGE_HOST or hostname.endswith(f".{_OLX_IMAGE_HOST}"))
-        or parsed.username
-        or parsed.password
-        or port is not None
-        or not parsed.path.startswith("/")
-    ):
-        raise ValueError("photo URL must use the approved OLX image CDN")
     return value
 
 

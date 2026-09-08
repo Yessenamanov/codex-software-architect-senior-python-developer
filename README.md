@@ -70,6 +70,12 @@ models through oneDNN reliably. OCR output preserves the 1-based source-photo or
 confidence of every recognized line, including an explicit empty result for a photo with no
 recognized text; temporary image paths are never retained as evidence.
 
+The preparatory OLX photo downloader is bounded by caller-supplied count, per-image, total-byte,
+and timeout limits. It accepts only the observed OLX image CDN, rejects redirects and content
+whose signature disagrees with its declared image type, and removes each temporary batch when
+the caller exits. It is not connected to automatic collection yet; the post-ingestion
+OCR/analyzer worker remains an explicit MVP task.
+
 The OLX adapter is disabled by default. Set `olx.enabled` only after recording the approved request limits and operational scope; the first MVP must use manual runs, not a background scheduler.
 
 ## Seller Intelligence

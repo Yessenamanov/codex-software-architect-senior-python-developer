@@ -104,7 +104,11 @@ input artifacts and must be deleted by the caller after processing.
 Before any future image download, both extension extraction and the desktop protocol restrict
 photo URLs to the observed HTTPS OLX image CDN (`*.apollo.olxcdn.com`). This boundary prevents
 page-controlled image fields from turning the local OCR pipeline into an arbitrary network
-client.
+client. The downloader additionally rejects redirects, unexpected HTTP/media responses,
+oversized content, and mismatched image signatures. It yields a source-ordered batch inside a
+scoped temporary directory that is removed on success or failure. Wiring this downloader,
+PaddleOCR, analysis, and versioned persistence into a background post-ingestion worker remains
+pending.
 
 ## OLX integration feasibility — verified 2026-08-11
 
