@@ -94,7 +94,12 @@ User-provided seed deals enter SQLite only through an explicit, schema-validated
 
 ## OCR privacy and contract
 
-OCR uses the local PaddleOCR 3.x pipeline, not its hosted API. The adapter reads only local image files and returns non-empty `rec_texts` together with their `rec_scores`, validated against PaddleOCR's documented result contract. Images remain temporary input artifacts and must be deleted by the caller after processing.
+OCR uses the local PaddleOCR 3.x pipeline, not its hosted API. The adapter reads only local
+image files and returns validated non-empty text lines with their source-photo number and
+PaddleOCR confidence. The document retains an explicit result for every input photo,
+including photos with no recognized text, while the Analyzer receives the combined text in
+source order. Local paths are not evidence and are not persisted. Images remain temporary
+input artifacts and must be deleted by the caller after processing.
 
 ## OLX integration feasibility — verified 2026-08-11
 

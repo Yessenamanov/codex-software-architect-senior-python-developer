@@ -71,6 +71,12 @@ def main() -> int:
     text = document.text.casefold()
     required = ("i7-1165g7", "16 gb ram", "512 gb ssd")
     missing = tuple(token for token in required if token not in text)
+    provenance_valid = (
+        document.image_count == 1
+        and len(document.images) == 1
+        and document.images[0].image_index == 1
+        and all(line.image_index == 1 for line in document.lines)
+    )
 
     print(f"PaddlePaddle {version('paddlepaddle')}; PaddleOCR {version('paddleocr')}")
     print(f"Inference: {elapsed:.3f}s on {args.device}")
@@ -78,6 +84,9 @@ def main() -> int:
         print(f"{line.confidence:.4f}\t{line.text}")
     if missing:
         print(f"Validation failed; missing expected tokens: {', '.join(missing)}")
+        return 1
+    if not provenance_valid:
+        print("Validation failed; per-photo OCR provenance is incomplete")
         return 1
     print("Local PaddleOCR validation passed.")
     return 0

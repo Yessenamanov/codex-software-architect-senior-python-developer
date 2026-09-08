@@ -73,7 +73,7 @@ must not be enabled until those gates and the relevant stage acceptance tests pa
 - [ ] Implement verified OLX adapter with cancellation, retries, rate limiting, and fixtures.
 - [x] Implement transactional listing ingestion, deduplication, and price history.
 - [x] Normalize verified OLX KZT prices and validate source identity before ingestion.
-- [ ] Implement OCR adapter and evidence provenance.
+- [x] Implement OCR adapter with per-photo and per-line evidence provenance.
 - [x] Implement deterministic evidence-first extraction of explicit CPU/RAM/SSD values.
 - [x] Implement median/IQR market-price estimation with explicit insufficient-data handling.
 - [x] Implement transparent score aggregation without embedded policy coefficients.

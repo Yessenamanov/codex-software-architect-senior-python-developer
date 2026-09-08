@@ -52,6 +52,8 @@
   content script, removing the runtime module loader that left no message receiver in Chrome.
 - Accepted Stage B/C in repeated bounded windowed Chrome runs and verified browser plus
   desktop-loopback restart recovery, SQLite deduplication, integrity, and foreign keys.
+- Preserved PaddleOCR evidence by source-photo number and line confidence, including an
+  explicit empty result for each photo on which no text was recognized.
 - Kept scheduled collection disabled while the external access, rate-limit, retention, and
   longer Stage D soak gates remain open.
 

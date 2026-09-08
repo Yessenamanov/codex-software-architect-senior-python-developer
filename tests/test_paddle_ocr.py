@@ -3,6 +3,9 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any
 
+import pytest
+
+from ai_laptop_hunter.domain.errors import ExternalServiceError
 from ai_laptop_hunter.infrastructure.ocr.paddle import PaddleOcrAdapter, create_local_paddle_ocr
 
 
@@ -32,6 +35,30 @@ def test_adapter_returns_only_non_empty_recognized_lines(tmp_path: Path) -> None
 
     assert document.text == "CPU: i5"
     assert document.lines[0].confidence == 0.98
+    assert document.lines[0].image_index == 1
+    assert document.image_count == 1
+    assert document.images[0].text == "CPU: i5"
+
+
+def test_adapter_retains_empty_results_and_source_photo_order(tmp_path: Path) -> None:
+    first = tmp_path / "first.jpg"
+    second = tmp_path / "second.jpg"
+    first.touch()
+    second.touch()
+
+    class _OrderedEngine:
+        def predict(self, image_path: str) -> list[_FakeResult]:
+            if Path(image_path).name == "second.jpg":
+                return []
+            return [_FakeResult()]
+
+    document = PaddleOcrAdapter(_OrderedEngine()).recognize((first, second))
+
+    assert document.image_count == 2
+    assert tuple(image.image_index for image in document.images) == (1, 2)
+    assert document.images[0].text == "CPU: i5"
+    assert document.images[1].text == ""
+    assert document.images[1].lines == ()
 
 
 def test_adapter_accepts_current_nested_paddleocr_result(tmp_path: Path) -> None:
@@ -42,6 +69,22 @@ def test_adapter_accepts_current_nested_paddleocr_result(tmp_path: Path) -> None
 
     assert document.text == "RAM: 16 GB"
     assert document.lines[0].confidence == 0.91
+
+
+@pytest.mark.parametrize("score", [True, float("nan"), -0.1, 1.1])
+def test_adapter_rejects_invalid_confidence(tmp_path: Path, score: object) -> None:
+    image_path = tmp_path / "photo.jpg"
+    image_path.touch()
+
+    class _InvalidResult:
+        json = {"rec_texts": ["CPU: i5"], "rec_scores": [score]}
+
+    class _InvalidEngine:
+        def predict(self, image_path: str) -> list[_InvalidResult]:
+            return [_InvalidResult()]
+
+    with pytest.raises(ExternalServiceError):
+        PaddleOcrAdapter(_InvalidEngine()).recognize((image_path,))
 
 
 def test_factory_uses_stable_windows_cpu_engine(monkeypatch: Any) -> None:

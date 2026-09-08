@@ -20,18 +20,22 @@ class PaddleOcrAdapter:
     def recognize(self, image_paths: tuple[Path, ...]) -> OcrDocument:
         """Recognize all supplied images and retain only non-empty, validated lines."""
         lines: list[OcrLine] = []
-        for image_path in image_paths:
-            lines.extend(self._recognize_one(image_path))
-        return OcrDocument(lines=tuple(lines))
+        for image_index, image_path in enumerate(image_paths, start=1):
+            lines.extend(self._recognize_one(image_path, image_index))
+        return OcrDocument(lines=tuple(lines), image_count=len(image_paths))
 
-    def _recognize_one(self, image_path: Path) -> list[OcrLine]:
+    def _recognize_one(self, image_path: Path, image_index: int) -> list[OcrLine]:
         if not image_path.is_file():
             raise ExternalServiceError(f"OCR input file does not exist: {image_path}")
         try:
             results = self._engine.predict(str(image_path))
         except Exception as error:
             raise ExternalServiceError("Local PaddleOCR inference failed") from error
-        return [line for result in results for line in _lines_from_result(result)]
+        return [
+            line
+            for result in results
+            for line in _lines_from_result(result, image_index=image_index)
+        ]
 
 
 def create_local_paddle_ocr(*, language: str | None, device: str | None) -> PaddleOcrAdapter:
@@ -57,7 +61,7 @@ def create_local_paddle_ocr(*, language: str | None, device: str | None) -> Padd
     return PaddleOcrAdapter(engine)
 
 
-def _lines_from_result(result: object) -> Iterable[OcrLine]:
+def _lines_from_result(result: object, *, image_index: int) -> Iterable[OcrLine]:
     payload = getattr(result, "json", None)
     if not isinstance(payload, dict):
         raise ExternalServiceError("PaddleOCR result does not expose a JSON mapping")
@@ -72,8 +76,21 @@ def _lines_from_result(result: object) -> Iterable[OcrLine]:
         raise ExternalServiceError("PaddleOCR result has invalid recognised-text fields")
     lines: list[OcrLine] = []
     for text, score in zip(texts, scores, strict=True):
-        if not isinstance(text, str) or not isinstance(score, (float, int)):
+        if (
+            not isinstance(text, str)
+            or isinstance(score, bool)
+            or not isinstance(score, (float, int))
+        ):
             raise ExternalServiceError("PaddleOCR result contains an invalid text line")
         if text.strip():
-            lines.append(OcrLine(text=text.strip(), confidence=float(score)))
+            try:
+                lines.append(
+                    OcrLine(
+                        text=text.strip(),
+                        confidence=float(score),
+                        image_index=image_index,
+                    )
+                )
+            except ValueError as error:
+                raise ExternalServiceError("PaddleOCR result contains invalid evidence") from error
     return lines
