@@ -85,7 +85,9 @@ class SQLiteListingRepository:
             observation.listing_id
         )
         self._upsert_current_listing(observation, observed_at)
-        _, created_snapshot = self._create_snapshot(observation, observed_at, content_hash)
+        snapshot_id, created_snapshot = self._create_snapshot(
+            observation, observed_at, content_hash
+        )
         price_changed = created_snapshot and self._record_price_change(
             observation, existing_price, observed_at
         )
@@ -94,6 +96,7 @@ class SQLiteListingRepository:
             is_new_listing=is_new_listing,
             created_snapshot=created_snapshot,
             price_changed=price_changed,
+            snapshot_id=snapshot_id,
         )
 
     def find_collection_fingerprint(self, listing_id: str) -> CollectionFingerprint | None:
@@ -196,8 +199,8 @@ class SQLiteListingRepository:
             INSERT INTO advertisements (
                 listing_id, source_url, title, description, current_price_minor, currency_code,
                 location_text, published_at_text, first_seen_at, last_seen_at, status,
-                photo_count
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?)
+                photo_count, eligibility_status, eligibility_reason
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?)
             ON CONFLICT(listing_id) DO UPDATE SET
                 source_url = excluded.source_url,
                 title = excluded.title,
@@ -208,7 +211,23 @@ class SQLiteListingRepository:
                 published_at_text = excluded.published_at_text,
                 last_seen_at = excluded.last_seen_at,
                 status = 'active',
-                photo_count = excluded.photo_count
+                photo_count = excluded.photo_count,
+                eligibility_status = CASE
+                    WHEN advertisements.seller_id IS NOT NULL
+                      OR advertisements.eligibility_status IN (
+                          'filtered_blacklist', 'filtered_commercial'
+                      )
+                    THEN advertisements.eligibility_status
+                    ELSE excluded.eligibility_status
+                END,
+                eligibility_reason = CASE
+                    WHEN advertisements.seller_id IS NOT NULL
+                      OR advertisements.eligibility_status IN (
+                          'filtered_blacklist', 'filtered_commercial'
+                      )
+                    THEN advertisements.eligibility_reason
+                    ELSE excluded.eligibility_reason
+                END
             """,
             (
                 observation.listing_id,
@@ -222,6 +241,8 @@ class SQLiteListingRepository:
                 observed_at,
                 observed_at,
                 len(observation.photo_urls),
+                observation.eligibility_status.value,
+                observation.eligibility_reason,
             ),
         )
 

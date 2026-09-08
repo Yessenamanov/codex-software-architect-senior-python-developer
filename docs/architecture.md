@@ -70,6 +70,11 @@ Market price is estimated only from caller-defined comparable listings that rema
 
 The pipeline boundary is `basic listing parse → stable seller identity → Seller Intelligence → image download/OCR/analyzer`. It records a minimal listing and seller observation before deciding eligibility, so filtered listings are auditable but do not consume image, OCR, or deep-analysis resources.
 
+The current Chrome contract supplies no stable seller identity. Its ingestion path therefore
+stores `unknown_seller`, which remains eligible for user review and later analysis without
+claiming that the seller passed classification. Once a listing is associated with a seller,
+subsequent observations preserve the persisted manual or automatic decision.
+
 `sellers` is the current projection: platform identity, display data, observed counters, latest commercial score/confidence, manual statuses, and notes. `seller_observations` is append-only history of seen listings and their eligibility outcome. `seller_classifications` records automatic and manual decisions with explainable reasons. Existing `advertisements` retain history and gain an optional seller link plus eligibility status/reason; no old user data is deleted.
 
 Identity priority is: source-supplied stable platform seller ID, then canonical profile URL. A display name is never used as an identity key because names can change and collide. If neither stable value is actually supplied, the listing remains eligible with `unknown_seller`; it is not automatically blocked or merged. The current verified OLX extraction contract has no seller fields, phone number, profile inventory, or photo-background evidence, so none of those are assumed.

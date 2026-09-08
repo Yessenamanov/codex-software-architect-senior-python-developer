@@ -13,13 +13,20 @@ def test_ingestion_normalizes_price_and_persists_observation(tmp_path: Path) -> 
     use_case = IngestOlxListing(SQLiteListingRepository(connection))
 
     result = use_case.execute(_summary(), _details(), _observed_at())
-    stored_price = connection.execute(
-        "SELECT current_price_minor, currency_code FROM advertisements"
+    stored = connection.execute(
+        "SELECT current_price_minor, currency_code, eligibility_status, eligibility_reason "
+        "FROM advertisements"
     ).fetchone()
     connection.close()
 
     assert result.is_new_listing is True
-    assert stored_price == (600_000, "KZT")
+    assert stored == (
+        600_000,
+        "KZT",
+        "unknown_seller",
+        "source supplied no stable seller identity",
+    )
+    assert result.snapshot_id > 0
 
 
 def test_ingestion_rejects_mismatched_source_identity(tmp_path: Path) -> None:

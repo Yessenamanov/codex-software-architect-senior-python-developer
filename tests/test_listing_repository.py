@@ -42,6 +42,7 @@ def test_current_listing_projection_can_separate_filtered_records(tmp_path: Path
         "'filtered_blacklist', eligibility_reason = 'manual blacklist'"
     )
     connection.commit()
+    repository.record_observation(_observation(price_minor=590_000))
 
     assert repository.list_current("eligible") == []
     filtered = repository.list_current("filtered")

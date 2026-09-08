@@ -8,6 +8,7 @@ from ai_laptop_hunter.domain.errors import SourceContractError
 from ai_laptop_hunter.domain.listings import ListingDetails, ListingSummary
 from ai_laptop_hunter.domain.money import parse_olx_kzt_price
 from ai_laptop_hunter.domain.observations import ListingObservation, ObservationResult
+from ai_laptop_hunter.domain.sellers import SellerEligibility
 from ai_laptop_hunter.infrastructure.repositories.listings import SQLiteListingRepository
 
 
@@ -37,6 +38,8 @@ class IngestOlxListing:
             published_at_text=details.published_at_text,
             photo_urls=details.photo_urls,
             observed_at=observed_at,
+            eligibility_status=SellerEligibility.UNKNOWN_SELLER,
+            eligibility_reason="source supplied no stable seller identity",
         )
         return self._repository.record_observation(observation)
 

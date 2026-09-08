@@ -58,6 +58,8 @@
   protocol schema, and desktop validation boundary before image downloading is connected.
 - Added a caller-bounded OLX photo downloader that rejects redirects, oversized or mislabeled
   content and guarantees cleanup of each temporary image batch.
+- Marked Chrome-collected listings as `unknown_seller` when the approved source supplies no
+  stable identity, while preserving later manual seller decisions across observations.
 - Kept scheduled collection disabled while the external access, rate-limit, retention, and
   longer Stage D soak gates remain open.
 
