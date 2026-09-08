@@ -25,7 +25,7 @@
             "[data-testid=\"ad-card-title\"]": [{ "text": "Example Notebook One" }],
             "[data-testid=\"ad-price\"]": [{ "text": "175 000 KZT" }],
             "[data-testid=\"location-date\"]": [{ "text": "Example City - today" }],
-            "img": [{ "attributes": { "src": "https://images.example.invalid/notebook-one.jpg" } }]
+            "img": [{ "attributes": { "src": "https://fixture.apollo.olxcdn.com/notebook-one.jpg" } }]
           }
         },
         {
@@ -36,7 +36,7 @@
             ],
             "[data-testid=\"ad-card-title\"]": [{ "text": "Example Notebook Two" }],
             "[data-testid=\"location-date\"]": [{ "text": "Example City - yesterday" }],
-            "img": [{ "attributes": { "data-src": "https://images.example.invalid/notebook-two.jpg" } }]
+            "img": [{ "attributes": { "data-src": "https://fixture.apollo.olxcdn.com/notebook-two.jpg" } }]
           }
         }
       ]

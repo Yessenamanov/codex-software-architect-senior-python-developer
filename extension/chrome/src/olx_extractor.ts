@@ -1,4 +1,4 @@
-export const OLX_PARSER_CONTRACT_VERSION = "olx.kz-2026-09-07.1" as const;
+export const OLX_PARSER_CONTRACT_VERSION = "olx.kz-2026-09-08.1" as const;
 
 export type ExtractionErrorCode =
   | "access_denied"
@@ -162,7 +162,7 @@ export function extractListingDetail(
   const photoUrls = uniqueUrls(
     Array.from(page.querySelectorAll(SELECTORS.detail.photo))
       .map((image) => image.getAttribute("src") ?? image.getAttribute("data-src"))
-      .map((value) => optionalUrl(value, pageUrl))
+      .map((value) => optionalImageUrl(value, pageUrl))
       .filter((value): value is string => value !== null),
   );
   return {
@@ -195,7 +195,7 @@ function extractSearchCard(card: ElementPort, pageUrl: URL): ListingSummaryRecor
     title,
     price_text: text(card.querySelector(SELECTORS.search.price)),
     location_date_text: text(card.querySelector(SELECTORS.search.locationDate)),
-    preview_image_url: optionalUrl(
+    preview_image_url: optionalImageUrl(
       image?.getAttribute("src") ?? image?.getAttribute("data-src") ?? null,
       pageUrl,
     ),
@@ -282,13 +282,15 @@ function descriptionText(element: ElementPort | null): string | null {
   return value?.replace(/^ОПИСАНИЕ\s*/iu, "").trim() || null;
 }
 
-function optionalUrl(value: string | null, baseUrl: URL): string | null {
+function optionalImageUrl(value: string | null, baseUrl: URL): string | null {
   if (value === null || value.trim() === "" || value.startsWith("data:")) {
     return null;
   }
   try {
     const url = new URL(value, baseUrl);
-    return url.protocol === "https:" ? url.href : null;
+    const allowedHost =
+      url.hostname === "apollo.olxcdn.com" || url.hostname.endsWith(".apollo.olxcdn.com");
+    return url.protocol === "https:" && allowedHost && url.port === "" ? url.href : null;
   } catch {
     return null;
   }
@@ -308,4 +310,3 @@ function validTimestamp(value: string): string {
   }
   return value;
 }
-

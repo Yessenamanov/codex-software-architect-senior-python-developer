@@ -32,7 +32,7 @@ function request(overrides = {}) {
 function searchPage(listings = [listing]) {
   return {
     kind: "search",
-    parser_contract_version: "olx.kz-2026-09-07.1",
+    parser_contract_version: "olx.kz-2026-09-08.1",
     source_search_id: "gaming",
     page_url: "https://www.olx.kz/list/q-rtx/",
     observed_at: observedAt,
@@ -44,7 +44,7 @@ function searchPage(listings = [listing]) {
 function detailPage() {
   return {
     kind: "detail",
-    parser_contract_version: "olx.kz-2026-09-07.1",
+    parser_contract_version: "olx.kz-2026-09-08.1",
     listing_id: listing.listing_id,
     listing_url: listing.listing_url,
     observed_at: observedAt,

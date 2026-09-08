@@ -175,7 +175,7 @@ def _summary(
         request_id=f"summary-{run_id}-{listing_id}",
         run_id=run_id,
         search_id="notebooks",
-        parser_contract_version="olx.kz-2026-09-07.1",
+        parser_contract_version="olx.kz-2026-09-08.1",
         observed_at=NOW,
         listing=ListingSummaryPayload(
             listing_id=listing_id,
@@ -183,7 +183,7 @@ def _summary(
             title="Example notebook",
             price_text=price_text,
             location_date_text="Example city - today",
-            preview_image_url="https://images.example.invalid/preview.jpg",
+            preview_image_url="https://fixture.apollo.olxcdn.com/preview.jpg",
         ),
     )
 
@@ -194,7 +194,7 @@ def _detail(run_id: str, price_text: str) -> ListingDetailMessage:
         protocol_version=PROTOCOL_VERSION,
         request_id=f"detail-{run_id}",
         run_id=run_id,
-        parser_contract_version="olx.kz-2026-09-07.1",
+        parser_contract_version="olx.kz-2026-09-08.1",
         observed_at=NOW,
         listing=ListingDetailPayload(
             listing_id="fixture1",
@@ -203,7 +203,7 @@ def _detail(run_id: str, price_text: str) -> ListingDetailMessage:
             price_text=price_text,
             description="Intel Core i5, 16 GB RAM, 512 GB SSD",
             published_at_text="Published today",
-            photo_urls=("https://images.example.invalid/one.jpg",),
+            photo_urls=("https://fixture.apollo.olxcdn.com/one.jpg",),
         ),
     )
 

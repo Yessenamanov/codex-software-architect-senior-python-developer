@@ -20,8 +20,9 @@ from pydantic import (
 from ai_laptop_hunter.domain.errors import SourceContractError
 
 PROTOCOL_VERSION: Literal["1.0"] = "1.0"
-OLX_PARSER_CONTRACT_VERSION: Literal["olx.kz-2026-09-07.1"] = "olx.kz-2026-09-07.1"
+OLX_PARSER_CONTRACT_VERSION: Literal["olx.kz-2026-09-08.1"] = "olx.kz-2026-09-08.1"
 MAX_REQUEST_ID_LENGTH = 128
+_OLX_IMAGE_HOST = "apollo.olxcdn.com"
 
 CollectorErrorCode = Literal[
     "desktop_unavailable",
@@ -79,6 +80,11 @@ class ListingSummaryPayload(_StrictModel):
     def validate_listing_url(cls, value: str) -> str:
         return _validated_olx_listing_url(value)
 
+    @field_validator("preview_image_url")
+    @classmethod
+    def validate_preview_image_url(cls, value: str | None) -> str | None:
+        return None if value is None else _validated_olx_photo_url(value)
+
 
 class ListingDetailPayload(_StrictModel):
     listing_id: str = Field(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9]+$")
@@ -97,15 +103,13 @@ class ListingDetailPayload(_StrictModel):
     @field_validator("photo_urls")
     @classmethod
     def validate_photo_urls(cls, values: tuple[str, ...]) -> tuple[str, ...]:
-        if any(urlparse(value).scheme != "https" for value in values):
-            raise ValueError("photo URLs must use HTTPS")
-        return values
+        return tuple(_validated_olx_photo_url(value) for value in values)
 
 
 class ListingSummaryMessage(_RunMessage):
     type: Literal["listing_summary"]
     search_id: str = Field(min_length=1, max_length=64)
-    parser_contract_version: Literal["olx.kz-2026-09-07.1"]
+    parser_contract_version: Literal["olx.kz-2026-09-08.1"]
     observed_at: datetime
     listing: ListingSummaryPayload
 
@@ -117,7 +121,7 @@ class ListingSummaryMessage(_RunMessage):
 
 class ListingDetailMessage(_RunMessage):
     type: Literal["listing_detail"]
-    parser_contract_version: Literal["olx.kz-2026-09-07.1"]
+    parser_contract_version: Literal["olx.kz-2026-09-08.1"]
     observed_at: datetime
     listing: ListingDetailPayload
 
@@ -279,6 +283,26 @@ def _validated_olx_listing_url(value: str) -> str:
         or parsed.fragment
     ):
         raise ValueError("listing URL must be a canonical OLX.kz listing URL")
+    return value
+
+
+def _validated_olx_photo_url(value: str) -> str:
+    parsed = urlparse(value)
+    hostname = parsed.hostname
+    try:
+        port = parsed.port
+    except ValueError as error:
+        raise ValueError("photo URL has an invalid port") from error
+    if (
+        parsed.scheme != "https"
+        or hostname is None
+        or not (hostname == _OLX_IMAGE_HOST or hostname.endswith(f".{_OLX_IMAGE_HOST}"))
+        or parsed.username
+        or parsed.password
+        or port is not None
+        or not parsed.path.startswith("/")
+    ):
+        raise ValueError("photo URL must use the approved OLX image CDN")
     return value
 
 

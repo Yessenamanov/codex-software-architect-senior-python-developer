@@ -167,6 +167,8 @@ anonymized fixtures and the user-facing experimental-source notice is implemente
 - Host permissions use the narrowest OLX and loopback scopes supported by Chrome.
 - Raw page HTML is not retained in production. Sanitized fixtures remove seller contact
   data, account identifiers, query secrets, and unrelated content before commit.
+- Image fields are accepted only from the observed HTTPS OLX CDN
+  (`*.apollo.olxcdn.com`) at both the extension and desktop protocol boundaries.
 - Images are temporary inputs and follow the existing local deletion/retention policy.
 - Logs contain run/listing IDs and typed errors, never tokens, cookies, full HTML, or
   private browser state.

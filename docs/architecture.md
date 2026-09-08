@@ -101,6 +101,11 @@ including photos with no recognized text, while the Analyzer receives the combin
 source order. Local paths are not evidence and are not persisted. Images remain temporary
 input artifacts and must be deleted by the caller after processing.
 
+Before any future image download, both extension extraction and the desktop protocol restrict
+photo URLs to the observed HTTPS OLX image CDN (`*.apollo.olxcdn.com`). This boundary prevents
+page-controlled image fields from turning the local OCR pipeline into an arbitrary network
+client.
+
 ## OLX integration feasibility — verified 2026-08-11
 
 The official OLX API is not a viable primary source for this product: OLX's FAQ states that API clients cannot read other people's advertisements and can manage only advertisements belonging to the authorized account. Its Developer Portal requires a registered, approved application before client credentials are issued. The API can therefore be used only for a future owner-account feature, which is out of scope for version 1.0.

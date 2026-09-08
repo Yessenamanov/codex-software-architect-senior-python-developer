@@ -61,7 +61,7 @@ test("extracts sanitized real-search contract and preserves explicit unknown pri
     title: "Example Notebook One",
     price_text: "175 000 KZT",
     location_date_text: "Example City - today",
-    preview_image_url: "https://images.example.invalid/notebook-one.jpg",
+    preview_image_url: "https://fixture.apollo.olxcdn.com/notebook-one.jpg",
   });
   assert.equal(result.listings[1].price_text, null);
   assert.equal(result.listings[1].listing_url.includes("?"), false);
@@ -75,11 +75,25 @@ test("extracts sanitized real-detail contract without seller contact data", asyn
   assert.equal(result.listing_id, "fixture1");
   assert.equal(result.description, "Intel Core i5, 16 GB RAM, 512 GB SSD.");
   assert.deepEqual(result.photo_urls, [
-    "https://images.example.invalid/notebook-one-1.jpg",
-    "https://images.example.invalid/notebook-one-2.jpg",
+    "https://fixture.apollo.olxcdn.com/notebook-one-1.jpg",
+    "https://fixture.apollo.olxcdn.com/notebook-one-2.jpg",
   ]);
   assert.equal(JSON.stringify(result).includes("seller"), false);
   assert.equal(JSON.stringify(result).includes("phone"), false);
+});
+
+test("drops image URLs outside the observed OLX CDN", async () => {
+  const detail = await loadFixture("olx_detail_page.json");
+  const photoSelector = '[data-testid="ad-photo"] img';
+  detail.node.selectors[photoSelector].push({
+    attributes: { src: "https://attacker.example/tracking.jpg" },
+  });
+
+  const result = extractCurrentPage(detail, detail.url, "2026-09-08T08:00:00.000Z");
+
+  assert.equal(result.kind, "detail");
+  assert.equal(result.photo_urls.some((url) => url.includes("attacker.example")), false);
+  assert.equal(result.photo_urls.length, 2);
 });
 
 test("stops on broad search selector drift", async () => {

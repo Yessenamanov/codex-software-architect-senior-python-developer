@@ -17,9 +17,9 @@
       "[data-testid=\"ad_description\"]": [{ "text": "ОПИСАНИЕ Intel Core i5, 16 GB RAM, 512 GB SSD." }],
       "[data-testid=\"ad-posted-at\"]": [{ "text": "Published 7 September 2026" }],
       "[data-testid=\"ad-photo\"] img": [
-        { "attributes": { "src": "https://images.example.invalid/notebook-one-1.jpg" } },
-        { "attributes": { "src": "https://images.example.invalid/notebook-one-2.jpg" } },
-        { "attributes": { "src": "https://images.example.invalid/notebook-one-2.jpg" } }
+        { "attributes": { "src": "https://fixture.apollo.olxcdn.com/notebook-one-1.jpg" } },
+        { "attributes": { "src": "https://fixture.apollo.olxcdn.com/notebook-one-2.jpg" } },
+        { "attributes": { "src": "https://fixture.apollo.olxcdn.com/notebook-one-2.jpg" } }
       ]
     }
   }

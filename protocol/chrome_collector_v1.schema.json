@@ -58,6 +58,13 @@
       "maxLength": 2048,
       "pattern": "^https://www\\.olx\\.kz/d/obyavlenie/[^?#]+\\.html$"
     },
+    "olxPhotoUrl": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2048,
+      "format": "uri",
+      "pattern": "^https://(?:[A-Za-z0-9-]+\\.)*apollo\\.olxcdn\\.com/"
+    },
     "timestamp": { "type": "string", "format": "date-time" },
     "searchDefinition": {
       "type": "object",
@@ -84,7 +91,12 @@
         "title": { "type": "string", "minLength": 1, "maxLength": 512 },
         "price_text": { "type": ["string", "null"], "maxLength": 128 },
         "location_date_text": { "type": ["string", "null"], "maxLength": 512 },
-        "preview_image_url": { "type": ["string", "null"], "maxLength": 2048, "pattern": "^https://" }
+        "preview_image_url": {
+          "anyOf": [
+            { "$ref": "#/$defs/olxPhotoUrl" },
+            { "type": "null" }
+          ]
+        }
       },
       "additionalProperties": false
     },
@@ -109,7 +121,7 @@
         "photo_urls": {
           "type": "array",
           "maxItems": 50,
-          "items": { "type": "string", "format": "uri", "pattern": "^https://" }
+          "items": { "$ref": "#/$defs/olxPhotoUrl" }
         }
       },
       "additionalProperties": false
@@ -204,7 +216,7 @@
           "properties": {
             "type": { "const": "listing_summary" },
             "search_id": { "type": "string", "minLength": 1, "maxLength": 64 },
-            "parser_contract_version": { "const": "olx.kz-2026-09-07.1" },
+            "parser_contract_version": { "const": "olx.kz-2026-09-08.1" },
             "observed_at": { "$ref": "#/$defs/timestamp" },
             "listing": { "$ref": "#/$defs/listingSummaryPayload" }
           }
@@ -236,7 +248,7 @@
           "required": ["parser_contract_version", "observed_at", "listing"],
           "properties": {
             "type": { "const": "listing_detail" },
-            "parser_contract_version": { "const": "olx.kz-2026-09-07.1" },
+            "parser_contract_version": { "const": "olx.kz-2026-09-08.1" },
             "observed_at": { "$ref": "#/$defs/timestamp" },
             "listing": { "$ref": "#/$defs/listingDetailPayload" }
           }

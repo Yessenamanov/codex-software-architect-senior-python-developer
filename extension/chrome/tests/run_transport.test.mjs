@@ -12,7 +12,7 @@ test("run transport correlates a desktop disposition to its summary", async () =
     request_id: "summary-one",
     run_id: "run-one",
     search_id: "gaming",
-    parser_contract_version: "olx.kz-2026-09-07.1",
+    parser_contract_version: "olx.kz-2026-09-08.1",
     observed_at: "2026-09-07T09:00:00Z",
     listing: {
       listing_id: "abc123",
@@ -49,7 +49,7 @@ test("run transport rejects a mismatched listing reply", async () => {
       request_id: "summary-one",
       run_id: "run-one",
       search_id: "gaming",
-      parser_contract_version: "olx.kz-2026-09-07.1",
+      parser_contract_version: "olx.kz-2026-09-08.1",
       observed_at: "2026-09-07T09:00:00Z",
       listing: {
         listing_id: "abc123",

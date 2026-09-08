@@ -120,7 +120,7 @@ async def _simulate_extension_run(websocket: Any, index: int, price: str) -> int
         f"summary-{index}",
         run_id,
         search_id="notebooks",
-        parser_contract_version="olx.kz-2026-09-07.1",
+        parser_contract_version="olx.kz-2026-09-08.1",
         observed_at="2026-09-07T09:30:00Z",
         listing=listing,
     )
@@ -133,7 +133,7 @@ async def _simulate_extension_run(websocket: Any, index: int, price: str) -> int
             "listing_detail",
             f"detail-{index}",
             run_id,
-            parser_contract_version="olx.kz-2026-09-07.1",
+            parser_contract_version="olx.kz-2026-09-08.1",
             observed_at="2026-09-07T09:30:00Z",
             listing={
                 "listing_id": listing["listing_id"],

@@ -54,6 +54,8 @@
   desktop-loopback restart recovery, SQLite deduplication, integrity, and foreign keys.
 - Preserved PaddleOCR evidence by source-photo number and line confidence, including an
   explicit empty result for each photo on which no text was recognized.
+- Restricted extracted image URLs to the observed HTTPS OLX CDN in the extension, JSON
+  protocol schema, and desktop validation boundary before image downloading is connected.
 - Kept scheduled collection disabled while the external access, rate-limit, retention, and
   longer Stage D soak gates remain open.
 
