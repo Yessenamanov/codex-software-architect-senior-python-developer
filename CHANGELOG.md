@@ -60,6 +60,8 @@
   content and guarantees cleanup of each temporary image batch.
 - Marked Chrome-collected listings as `unknown_seller` when the approved source supplies no
   stable identity, while preserving later manual seller decisions across observations.
+- Added transactional, versioned persistence for structured Analyzer facts, conflicts, and
+  curated knowledge provenance; uncalibrated confidence and rating remain explicitly unknown.
 - Kept scheduled collection disabled while the external access, rate-limit, retention, and
   longer Stage D soak gates remain open.
 

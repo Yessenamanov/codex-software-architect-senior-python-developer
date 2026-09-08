@@ -76,6 +76,11 @@ whose signature disagrees with its declared image type, and removes each tempora
 the caller exits. It is not connected to automatic collection yet; the post-ingestion
 OCR/analyzer worker remains an explicit MVP task.
 
+Structured Analyzer output can already be stored against the exact immutable listing snapshot.
+The record includes analyzer/rating-policy versions, fact sources, conflicts, curated knowledge
+citations, and OCR character count. Rating and analysis confidence remain empty until labelled
+data supports a reviewed policy.
+
 The OLX adapter is disabled by default. Set `olx.enabled` only after recording the approved request limits and operational scope; the first MVP must use manual runs, not a background scheduler.
 
 ## Seller Intelligence

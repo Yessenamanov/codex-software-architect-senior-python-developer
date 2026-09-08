@@ -25,6 +25,7 @@ def test_initial_migration_creates_core_tables(tmp_path: Path) -> None:
         ("0004_seller_intelligence.sql",),
         ("0005_deal_import_identity.sql",),
         ("0006_deal_event_history.sql",),
+        ("0007_nullable_analysis_confidence.sql",),
     ]
 
 
@@ -40,7 +41,7 @@ def test_migrations_are_idempotent(tmp_path: Path) -> None:
     finally:
         second_connection.close()
 
-    assert migration_count == 6
+    assert migration_count == 7
 
 
 def test_deals_can_retain_unknown_historical_values(tmp_path: Path) -> None:
@@ -52,6 +53,72 @@ def test_deals_can_retain_unknown_historical_values(tmp_path: Path) -> None:
             VALUES ('Acer Swift 3 SF314-54', 'KZT', 'held', '2026-08-11T00:00:00Z',
             '2026-08-11T00:00:00Z')
             """
+        )
+        connection.commit()
+    finally:
+        connection.close()
+
+
+def test_analysis_confidence_upgrade_preserves_existing_runs(tmp_path: Path) -> None:
+    connection = sqlite3.connect(tmp_path / "legacy-analysis.sqlite3")
+    connection.execute("PRAGMA foreign_keys = ON")
+    migrations = files("ai_laptop_hunter.infrastructure.migrations")
+    connection.execute("CREATE TABLE schema_migrations (version TEXT PRIMARY KEY)")
+    try:
+        for index in range(1, 7):
+            candidates = tuple(
+                item for item in migrations.iterdir() if item.name.startswith(f"{index:04d}_")
+            )
+            assert len(candidates) == 1
+            migration = candidates[0]
+            connection.executescript(migration.read_text(encoding="utf-8"))
+            connection.execute(
+                "INSERT INTO schema_migrations(version) VALUES (?)", (migration.name,)
+            )
+            connection.commit()
+        connection.execute(
+            """
+            INSERT INTO advertisements (
+                listing_id, source_url, title, first_seen_at, last_seen_at, status
+            ) VALUES (
+                'listing1', 'https://www.olx.kz/d/obyavlenie/example-IDlisting1.html',
+                'Example', '2026-09-08T08:00:00Z', '2026-09-08T08:00:00Z', 'active'
+            )
+            """
+        )
+        snapshot_id = connection.execute(
+            """
+            INSERT INTO listing_snapshots (
+                listing_id, observed_at, content_hash, title, photo_urls_json
+            ) VALUES ('listing1', '2026-09-08T08:00:00Z', 'hash', 'Example', '[]')
+            """
+        ).lastrowid
+        connection.execute(
+            """
+            INSERT INTO analysis_runs (
+                listing_id, snapshot_id, analyzer_version, rating_version, completed_at,
+                confidence, rating, explanation_json, extracted_attributes_json
+            ) VALUES ('listing1', ?, 'legacy', 'legacy', '2026-09-08T08:01:00Z',
+                      0.8, 75, '{}', '{}')
+            """,
+            (snapshot_id,),
+        )
+        connection.commit()
+
+        apply_migrations(connection)
+
+        assert connection.execute(
+            "SELECT analyzer_version, confidence, rating FROM analysis_runs"
+        ).fetchone() == ("legacy", 0.8, 75)
+        connection.execute(
+            """
+            INSERT INTO analysis_runs (
+                listing_id, snapshot_id, analyzer_version, rating_version, completed_at,
+                confidence, rating, explanation_json, extracted_attributes_json
+            ) VALUES ('listing1', ?, 'current', 'unrated', '2026-09-08T08:02:00Z',
+                      NULL, NULL, '{}', '{}')
+            """,
+            (snapshot_id,),
         )
         connection.commit()
     finally:

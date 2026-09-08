@@ -17,6 +17,7 @@ class ListingAnalysis:
 
     extracted: AnalysisResult
     knowledge: LaptopKnowledge | None
+    knowledge_schema_version: str
 
 
 class ListingAnalysisService:
@@ -39,4 +40,5 @@ class ListingAnalysisService:
         return ListingAnalysis(
             extracted=extracted,
             knowledge=self._knowledge_base.find_in_text(searchable_text),
+            knowledge_schema_version=self._knowledge_base.schema_version,
         )

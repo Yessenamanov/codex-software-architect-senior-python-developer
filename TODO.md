@@ -75,7 +75,8 @@ must not be enabled until those gates and the relevant stage acceptance tests pa
 - [x] Normalize verified OLX KZT prices and validate source identity before ingestion.
 - [x] Implement OCR adapter with per-photo and per-line evidence provenance.
 - [x] Implement bounded OLX-CDN photo download with signature checks and guaranteed temporary cleanup.
-- [ ] Connect a background post-ingestion photo/OCR/analyzer pipeline and persist versioned analysis results.
+- [ ] Connect a background post-ingestion photo/OCR/analyzer pipeline.
+- [x] Persist versioned structured analysis results without inventing uncalibrated confidence or rating.
 - [x] Implement deterministic evidence-first extraction of explicit CPU/RAM/SSD values.
 - [x] Implement median/IQR market-price estimation with explicit insufficient-data handling.
 - [x] Implement transparent score aggregation without embedded policy coefficients.

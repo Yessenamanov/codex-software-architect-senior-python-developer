@@ -56,7 +56,9 @@ Core tables for the first migration:
 - `advertisements`: current OLX state, listing identity, status, latest score/confidence.
 - `listing_snapshots`: raw retrieval metadata, source timestamp, content hash, and normalized payload version.
 - `price_history`: old/new amount, currency, observed timestamp, change percentage.
-- `analysis_runs`: versioned extraction/rating result plus explanations and confidence.
+- `analysis_runs`: versioned extraction/rating result plus explanations and nullable confidence.
+  Structured extraction may be persisted before rating calibration; in that state both rating
+  and confidence remain `NULL` and the explicit rating version records that policy is pending.
 - `notifications`: idempotency key, channel, delivery status and timestamps.
 - `deals`, `settings`, `knowledge_cache`, `application_logs`, `schema_version`.
 
