@@ -30,7 +30,7 @@ must not be enabled until those gates and the relevant stage acceptance tests pa
 - [x] Confirm target marketplace: OLX Kazakhstan (`olx.kz`).
 - [x] Verify official API scope: it cannot read other sellers' listings; unsuitable for market monitoring.
 - [x] Select a dedicated Google Chrome Manifest V3 extension as the autonomous browser-collection architecture.
-- [ ] Request written OLX approval for a rate-limited public-listing monitoring integration or access to a partner API.
+- [x] Request written OLX approval for a rate-limited public-listing monitoring integration or access to a partner API (sent 2026-09-08).
 - [ ] Record OLX-approved access method, rate limit, scope, and retention rules before implementing any collection adapter.
 - [x] Collect anonymized current search/detail listing fixtures and version their contract tests.
 - [ ] Extend the fixture set with approved removal/change cases when those states are observed.

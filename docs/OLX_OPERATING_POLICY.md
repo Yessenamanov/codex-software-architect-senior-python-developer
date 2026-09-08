@@ -1,6 +1,6 @@
 # OLX operating policy
 
-Status: **external approval pending; automated collection disabled**.
+Status: **request sent 2026-09-08; external response pending; automated collection disabled**.
 
 ## What “approved mode” means
 

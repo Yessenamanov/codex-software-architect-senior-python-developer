@@ -1,4 +1,6 @@
-# Draft request to OLX
+# Request to OLX
+
+Status: **sent 2026-09-08; awaiting written response**.
 
 Recipient from the OLX Developer Portal terms: `support-partner-api@olx.com`
 

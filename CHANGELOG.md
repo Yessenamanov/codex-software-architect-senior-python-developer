@@ -4,6 +4,7 @@
 
 - Documented the proposed OLX access, retention, geography, time, notification, and rating
   acceptance policy together with a ready-to-send written approval request.
+- Recorded that the written OLX approval request was sent on 2026-09-08 and remains pending.
 - Replaced hard-coded collector run limits with validated configuration and conservative,
   disabled-by-default values: 10 detail pages and a 10-second minimum navigation delay.
 - Selected a dedicated Google Chrome Manifest V3 extension as the autonomous OLX collector.
