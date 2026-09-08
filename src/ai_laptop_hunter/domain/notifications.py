@@ -17,8 +17,8 @@ class NotificationIntent:
 
 
 @dataclass(frozen=True, slots=True)
-class PendingWindowsNotification:
-    """Seller-eligible projection needed by the Windows delivery channel."""
+class PendingNotification:
+    """Seller-eligible projection shared by external delivery channels."""
 
     idempotency_key: str
     listing_id: str
@@ -27,3 +27,7 @@ class PendingWindowsNotification:
     current_price_minor: int | None
     currency_code: str | None
     rating: int | None
+
+
+# Backwards-compatible name retained for the existing Windows dispatcher.
+PendingWindowsNotification = PendingNotification

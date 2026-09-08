@@ -38,7 +38,12 @@ class PaddleOcrAdapter:
         ]
 
 
-def create_local_paddle_ocr(*, language: str | None, device: str | None) -> PaddleOcrAdapter:
+def create_local_paddle_ocr(
+    *,
+    language: str | None,
+    device: str | None,
+    model_root: Path | None = None,
+) -> PaddleOcrAdapter:
     """Create a local PaddleOCR 3.x engine; importing the optional package happens here."""
     try:
         paddleocr = import_module("paddleocr")
@@ -46,8 +51,21 @@ def create_local_paddle_ocr(*, language: str | None, device: str | None) -> Padd
         raise ExternalServiceError(
             "PaddleOCR is not installed; install the 'ocr' optional dependency"
         ) from error
+    model_arguments: dict[str, str] = {}
+    if model_root is not None:
+        detection = model_root / "PP-OCRv6_medium_det"
+        recognition = model_root / "PP-OCRv6_medium_rec"
+        missing = [path.name for path in (detection, recognition) if not path.is_dir()]
+        if missing:
+            raise ExternalServiceError(
+                "Bundled OCR model files are missing: " + ", ".join(missing)
+            )
+        model_arguments = {
+            "text_detection_model_dir": str(detection),
+            "text_recognition_model_dir": str(recognition),
+        }
+    language_arguments = {} if model_root is not None else {"lang": language}
     engine = paddleocr.PaddleOCR(
-        lang=language,
         device=device,
         use_doc_orientation_classify=False,
         use_doc_unwarping=False,
@@ -57,6 +75,8 @@ def create_local_paddle_ocr(*, language: str | None, device: str | None) -> Padd
         # non-oneDNN path until the upstream runtime fixes that incompatibility.
         enable_mkldnn=False,
         engine="paddle",
+        **language_arguments,
+        **model_arguments,
     )
     return PaddleOcrAdapter(engine)
 

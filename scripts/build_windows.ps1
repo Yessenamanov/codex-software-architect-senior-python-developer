@@ -23,6 +23,9 @@ $env:PYTHONPATH = if ($previousPythonPath) {
 
 Push-Location $projectRoot
 try {
+    & $PythonExecutable scripts\prepare_ocr_models.py
+    if ($LASTEXITCODE -ne 0) { throw "OCR model preparation failed" }
+
     & $NodeExecutable (Join-Path $extensionRoot "scripts\build.mjs")
     if ($LASTEXITCODE -ne 0) { throw "Chrome extension build failed" }
 
@@ -39,6 +42,9 @@ try {
 
     & $PythonExecutable scripts\smoke_windows_distribution.py $distribution (Join-Path $projectRoot "build")
     if ($LASTEXITCODE -ne 0) { throw "Packaged application smoke test failed" }
+
+    & $PythonExecutable scripts\smoke_packaged_ocr.py $distribution (Join-Path $projectRoot "build")
+    if ($LASTEXITCODE -ne 0) { throw "Packaged OCR smoke test failed" }
 
     New-Item -ItemType Directory -Path $artifacts -Force | Out-Null
     if (Test-Path -LiteralPath $archive) { Remove-Item -LiteralPath $archive -Force }

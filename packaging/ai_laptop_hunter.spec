@@ -4,9 +4,23 @@ import os
 import sys
 from pathlib import Path
 
+from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs, copy_metadata
+
 
 PROJECT_ROOT = Path(SPECPATH).resolve().parent
 PACKAGE_DESTINATION = "ai_laptop_hunter"
+
+# Paddle probes and creates per-user cache directories while PyInstaller discovers
+# dynamic submodules. Keep those build-time writes inside the disposable build tree.
+_ocr_build_home = PROJECT_ROOT / "build" / "pyinstaller-ocr-home"
+_ocr_build_cache = _ocr_build_home / ".cache"
+_ocr_build_paddlex = _ocr_build_home / ".paddlex"
+for _directory in (_ocr_build_home, _ocr_build_cache, _ocr_build_paddlex):
+    _directory.mkdir(parents=True, exist_ok=True)
+os.environ["HOME"] = str(_ocr_build_home)
+os.environ["USERPROFILE"] = str(_ocr_build_home)
+os.environ["XDG_CACHE_HOME"] = str(_ocr_build_cache)
+os.environ["PADDLE_PDX_CACHE_HOME"] = str(_ocr_build_paddlex)
 
 # PyInstaller resolves native imports against PATH. Build agents may expose unrelated
 # DLL toolchains there (for example Poppler's incompatible generic ICU DLL names), so
@@ -44,16 +58,56 @@ datas.extend(
     )
 )
 
+ocr_model_root = PROJECT_ROOT / "data" / "ocr-runtime" / "paddlex" / "official_models"
+for model_name in ("PP-OCRv6_medium_det", "PP-OCRv6_medium_rec"):
+    model_directory = ocr_model_root / model_name
+    if not model_directory.is_dir():
+        raise FileNotFoundError(f"Required OCR model is missing: {model_directory}")
+    datas.append(
+        (
+            str(model_directory),
+            f"{PACKAGE_DESTINATION}/_bundled/ocr-models/{model_name}",
+        )
+    )
+
+ocr_datas = []
+ocr_binaries = []
+# Paddle's wheel also ships C/C++ headers, import libraries and type stubs that are
+# useful when developing Paddle itself but are not runtime assets. PyInstaller's
+# Paddle hook plus collect_dynamic_libs below include the executable modules and
+# DLLs required by OCR; only PaddleOCR/PaddleX need their packaged data files.
+for distribution_name in ("paddleocr", "paddlex"):
+    ocr_datas.extend(collect_data_files(distribution_name))
+# PaddleX checks installed OCR extras through importlib.metadata at runtime. Keep the
+# dependency metadata alongside the frozen modules so those checks remain meaningful.
+ocr_datas.extend(copy_metadata("paddlex", recursive=True))
+for dependency_name in (
+    "imagesize",
+    "opencv-contrib-python",
+    "pyclipper",
+    "pypdfium2",
+    "python-bidi",
+    "shapely",
+):
+    ocr_datas.extend(copy_metadata(dependency_name))
+ocr_binaries.extend(collect_dynamic_libs("paddle"))
+datas.extend(ocr_datas)
+
 analysis = Analysis(
     [str(PROJECT_ROOT / "src" / PACKAGE_DESTINATION / "presentation" / "main.py")],
     pathex=[str(PROJECT_ROOT / "src")],
-    binaries=[],
+    binaries=ocr_binaries,
     datas=datas,
-    hiddenimports=[],
+    hiddenimports=[
+        "httpx",
+        "keyring",
+        "keyring.backends.Windows",
+        "paddleocr",
+    ],
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=["paddleocr", "paddle", "playwright", "keyring", "httpx"],
+    excludes=["playwright"],
     noarchive=False,
     optimize=1,
 )

@@ -49,7 +49,6 @@ def load_settings(
                 database_path=root / _text(storage, "database_path"),
                 backup_directory=root / _text(storage, "backup_directory"),
                 backup_retention_count=_positive_integer(storage, "backup_retention_count"),
-                backup_interval_hours=_positive_integer(storage, "backup_interval_hours"),
             ),
             logging=LoggingSettings(
                 directory=root / _text(logging, "directory"),

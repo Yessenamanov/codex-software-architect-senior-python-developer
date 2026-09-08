@@ -66,6 +66,7 @@ def main() -> int:
     document = create_local_paddle_ocr(
         language=args.language,
         device=args.device,
+        model_root=cache_dir / "paddlex" / "official_models",
     ).recognize((image_path,))
     elapsed = perf_counter() - started
     text = document.text.casefold()

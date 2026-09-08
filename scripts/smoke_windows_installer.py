@@ -8,6 +8,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from check_distribution import distribution_errors
+from smoke_packaged_ocr import main as smoke_ocr
 from smoke_windows_distribution import main as smoke_distribution
 
 
@@ -43,9 +44,15 @@ def main(arguments: list[str] | None = None) -> int:
     if errors:
         raise RuntimeError(f"Installed distribution is invalid: {'; '.join(errors)}")
 
-    runtime_root = work_root / "runtime"
+    # Keep the imported-database temporary path below legacy MAX_PATH. Nesting
+    # it under the installer work root can exceed 260 characters on Windows,
+    # while a real LocalAppData installation uses a much shorter path.
+    runtime_root = Path(values[1]).resolve() / "r"
     if smoke_distribution([str(install_directory), str(runtime_root)]) != 0:
         raise RuntimeError("Installed application smoke test failed")
+    ocr_runtime_root = Path(values[1]).resolve() / "o"
+    if smoke_ocr([str(install_directory), str(ocr_runtime_root)]) != 0:
+        raise RuntimeError("Installed OCR smoke test failed")
     databases = tuple(runtime_root.rglob("ai_laptop_hunter.sqlite3"))
     if not databases:
         raise RuntimeError("Installed application did not create isolated user data")

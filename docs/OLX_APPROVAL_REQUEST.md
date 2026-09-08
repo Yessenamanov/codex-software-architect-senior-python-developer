@@ -1,8 +1,16 @@
 # Request to OLX
 
-Status: **sent 2026-09-08; awaiting written response**.
+Status: **accepted by the official OLX Kazakhstan Help Center form on 2026-09-08; awaiting written response**.
 
-Recipient from the OLX Developer Portal terms: `support-partner-api@olx.com`
+The request was sent to `support-partner-api@olx.com`, the address published in the OLX
+Developer Portal terms, but Gmail returned it because the mailbox does not exist. The current
+official contact page requires signing in with an OLX account before contacting API Technical
+Support: <https://developer.olx.kz/contact>.
+
+The same request was then submitted through the official OLX Kazakhstan Help Center contact
+form at <https://help.olx.kz/olxkzhelp/s/contactsupport?language=ru>. The form displayed
+`Обращение принято!`; no files were attached. Broad Developer Portal OAuth access to profile,
+adverts, and messages was not granted.
 
 Subject: Request for approval — personal rate-limited monitoring of public laptop listings on OLX.kz
 

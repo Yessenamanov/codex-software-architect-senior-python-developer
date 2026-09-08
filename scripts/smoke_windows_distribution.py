@@ -42,7 +42,8 @@ def main(arguments: list[str] | None = None) -> int:
     )
     try:
         target = isolated_local / "AI Laptop Hunter" / "data" / "ai_laptop_hunter.sqlite3"
-        _wait_for_database(process, target, timeout_seconds=15)
+        log_path = isolated_local / "AI Laptop Hunter" / "logs" / "application.log"
+        _wait_for_startup(process, target, log_path, timeout_seconds=15)
         _verify_imported_database(target)
     finally:
         _stop_process(process)
@@ -65,16 +66,28 @@ def _prepare_legacy_database(path: Path) -> None:
         connection.close()
 
 
-def _wait_for_database(process: subprocess.Popen[bytes], path: Path, timeout_seconds: int) -> None:
+def _wait_for_startup(
+    process: subprocess.Popen[bytes],
+    database_path: Path,
+    log_path: Path,
+    timeout_seconds: int,
+) -> None:
     deadline = time.monotonic() + timeout_seconds
     while time.monotonic() < deadline:
         exit_code = process.poll()
         if exit_code is not None:
             raise RuntimeError(f"Packaged application exited early with code {exit_code}")
-        if path.is_file() and path.stat().st_size > 0:
+        log_text = log_path.read_text(encoding="utf-8") if log_path.is_file() else ""
+        if (
+            database_path.is_file()
+            and database_path.stat().st_size > 0
+            and "Telegram credential vault is available" in log_text
+        ):
             return
         time.sleep(0.1)
-    raise RuntimeError("Packaged application did not create its per-user database in time")
+    raise RuntimeError(
+        "Packaged application did not initialize its database and Telegram vault in time"
+    )
 
 
 def _verify_imported_database(path: Path) -> None:

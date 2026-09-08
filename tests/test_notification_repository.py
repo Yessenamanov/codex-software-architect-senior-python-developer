@@ -40,8 +40,14 @@ def test_pending_windows_queue_excludes_filtered_and_other_channels(tmp_path: Pa
     telegram = NotificationIntent("listing", None, "hot_listing", "telegram", "telegram:1", _now())
     repository.enqueue(windows)
     repository.enqueue(telegram)
+    connection.execute(
+        "UPDATE advertisements SET eligibility_status = 'unknown_seller' "
+        "WHERE listing_id = 'listing'"
+    )
+    connection.commit()
 
     assert [item.idempotency_key for item in repository.list_pending_windows()] == ["windows:1"]
+    assert [item.idempotency_key for item in repository.list_pending_telegram()] == ["telegram:1"]
 
     connection.execute(
         "UPDATE advertisements SET eligibility_status = "
@@ -49,6 +55,28 @@ def test_pending_windows_queue_excludes_filtered_and_other_channels(tmp_path: Pa
     )
     connection.commit()
     assert repository.list_pending_windows() == []
+    assert repository.list_pending_telegram() == []
+    connection.close()
+
+
+def test_retry_failed_telegram_does_not_change_other_channels(tmp_path: Path) -> None:
+    connection = initialize_database(tmp_path / "application.sqlite3")
+    _create_listing(connection)
+    repository = SQLiteNotificationRepository(connection)
+    windows = NotificationIntent("listing", None, "hot_listing", "windows", "windows:1", _now())
+    telegram = NotificationIntent("listing", None, "hot_listing", "telegram", "telegram:1", _now())
+    repository.enqueue(windows)
+    repository.enqueue(telegram)
+    repository.mark_failed(windows.idempotency_key, "tray failure")
+    repository.mark_failed(telegram.idempotency_key, "old chat")
+
+    assert repository.retry_failed_telegram() == 1
+    assert connection.execute(
+        "SELECT channel, status, failure_reason FROM notifications ORDER BY channel"
+    ).fetchall() == [
+        ("telegram", "pending", None),
+        ("windows", "failed", "tray failure"),
+    ]
     connection.close()
 
 

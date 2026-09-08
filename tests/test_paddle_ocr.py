@@ -104,3 +104,33 @@ def test_factory_uses_stable_windows_cpu_engine(monkeypatch: Any) -> None:
     assert captured["engine"] == "paddle"
     assert captured["enable_mkldnn"] is False
     assert captured["device"] == "cpu"
+
+
+def test_factory_uses_bundled_detection_and_recognition_models(
+    monkeypatch: Any, tmp_path: Path
+) -> None:
+    captured: dict[str, object] = {}
+
+    class _FakePaddleOcr:
+        def __init__(self, **kwargs: object) -> None:
+            captured.update(kwargs)
+
+    module = ModuleType("paddleocr")
+    module.PaddleOCR = _FakePaddleOcr  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "paddleocr", module)
+    for name in ("PP-OCRv6_medium_det", "PP-OCRv6_medium_rec"):
+        (tmp_path / name).mkdir()
+
+    create_local_paddle_ocr(language="en", device="cpu", model_root=tmp_path)
+
+    assert captured["text_detection_model_dir"] == str(tmp_path / "PP-OCRv6_medium_det")
+    assert captured["text_recognition_model_dir"] == str(tmp_path / "PP-OCRv6_medium_rec")
+
+
+def test_factory_rejects_missing_bundled_model(monkeypatch: Any, tmp_path: Path) -> None:
+    module = ModuleType("paddleocr")
+    module.PaddleOCR = object  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "paddleocr", module)
+
+    with pytest.raises(ExternalServiceError, match="PP-OCRv6_medium"):
+        create_local_paddle_ocr(language="en", device="cpu", model_root=tmp_path)

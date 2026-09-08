@@ -30,7 +30,11 @@ try {
     & $venvPython -m pip install --upgrade pip
     if ($LASTEXITCODE -ne 0) { throw "pip upgrade failed" }
 
-    $extra = if ($WithPackaging) { ".[dev,package]" } else { ".[dev]" }
+    $extra = if ($WithPackaging) {
+        ".[notifications,ocr,dev,package]"
+    } else {
+        ".[notifications,dev]"
+    }
     & $venvPython -m pip install -e $extra
     if ($LASTEXITCODE -ne 0) { throw "Project dependency installation failed" }
 

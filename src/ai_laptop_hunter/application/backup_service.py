@@ -48,13 +48,19 @@ class BackupService:
             for path in list_backups(self._backup_directory)
         ]
 
+    @property
+    def backup_directory(self) -> Path:
+        return self._backup_directory
+
     def create(self, at: datetime | None = None) -> Path:
-        return create_backup(
+        path = create_backup(
             self._database_path,
             self._backup_directory,
             self._retention_count,
             created_at=at,
         )
+        self._write_restore_instructions()
+        return path
 
     def verify(self, backup_path: Path) -> None:
         verify_backup(backup_path)
@@ -68,3 +74,25 @@ class BackupService:
             retention_count=self._retention_count,
             restored_at=at,
         )
+
+    def _write_restore_instructions(self) -> None:
+        readme = self._backup_directory / "README.txt"
+        temporary = readme.with_suffix(".tmp")
+        text = (
+            "AI Laptop Hunter — как восстановить данные\n\n"
+            "1. Установите и запустите AI Laptop Hunter на новом компьютере.\n"
+            "2. Откройте вкладку «Резервные копии».\n"
+            "3. Нажмите «Восстановить из файла» и выберите файл "
+            "ai_laptop_hunter-*.sqlite3.\n"
+            "4. Подтвердите восстановление. Приложение проверит файл и сначала "
+            "создаст страховочную копию текущих данных.\n\n"
+            "Файл можно выбрать прямо с флешки или из любой папки. При желании "
+            "его можно заранее скопировать в:\n"
+            "%LOCALAPPDATA%\\AI Laptop Hunter\\backups\n"
+        )
+        try:
+            temporary.write_text(text, encoding="utf-8")
+            temporary.replace(readme)
+        except OSError:
+            temporary.unlink(missing_ok=True)
+            raise

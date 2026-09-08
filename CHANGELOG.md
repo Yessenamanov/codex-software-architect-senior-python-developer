@@ -2,11 +2,32 @@
 
 ## Unreleased
 
+- Replaced scheduled backups with an explicit two-button workflow: create-and-verify now
+  displays the exact path and writes a nearby new-computer `README.txt`; restore accepts a
+  file from any folder, verifies it, and automatically protects the current database first.
+- Bundled PaddleOCR 3.7, PaddlePaddle 3.3, and the pinned PP-OCRv6 detection and recognition
+  model files in the Windows distribution, with checksum preparation, artifact inspection,
+  and real packaged-inference smoke coverage.
+- Gave the unpacked Chrome extension a stable public-key-derived ID and added desktop actions
+  to open `chrome://extensions`, open the exact packaged extension folder, and copy the
+  one-time pairing code without manual allow-list editing.
 - Documented the proposed OLX access, retention, geography, time, notification, and rating
   acceptance policy together with a ready-to-send written approval request.
-- Recorded that the written OLX approval request was sent on 2026-09-08 and remains pending.
+- Recorded that the published OLX approval email recipient no longer exists and that the
+  official OLX Kazakhstan Help Center accepted the replacement request on 2026-09-08.
 - Replaced hard-coded collector run limits with validated configuration and conservative,
   disabled-by-default values: 10 detail pages and a 10-second minimum navigation delay.
+- Counted every search/detail navigation and timeout retry against one aggregate per-run
+  budget, reducing remaining detail work when retries consume capacity.
+- Added Telegram setup and background delivery: atomic Windows Credential Manager credentials,
+  strict token and chat validation, private-chat discovery, bounded current Bot API messages,
+  idempotent queue delivery, and explicit retryable versus terminal failure handling without
+  secret-bearing errors or URLs. A verified reconnect retries only failed Telegram intents.
+- Included the Telegram HTTP and Windows credential-vault dependencies in development bootstrap,
+  Windows CI, and the packaged desktop application.
+- Compiled the production Inno Setup 6.7.3 installer and passed an isolated lifecycle test covering
+  install, packaged startup, legacy database import, Telegram vault access, uninstall, and user-data
+  retention; kept the smoke-test runtime path below the legacy Windows path-length boundary.
 - Selected a dedicated Google Chrome Manifest V3 extension as the autonomous OLX collector.
 - Added the CTO-level extension specification covering system boundaries, authenticated
   loopback transport, collection state machine, privacy, failure handling, delivery stages,
@@ -72,8 +93,8 @@
 - Added a durable per-snapshot analysis queue and a thread-confined background worker with
   restart recovery, seller-eligibility enforcement, idempotent analysis persistence, bounded
   retries, event-driven wakeups, and configurable photo/OCR resource limits.
-- Added automatic verified SQLite backups at the configured interval, with immediate first-run
-  protection, bounded retention, independent database connections, and failure retry isolation.
+- Added verified SQLite backup primitives with bounded retention; the final product workflow
+  exposes them only through explicit manual creation and guarded restore actions.
 - Added guarded startup cleanup for abandoned downloader-owned photo batches after an
   interrupted process, without traversing links or touching unrelated cache directories.
 - Kept scheduled collection disabled while the external access, rate-limit, retention, and

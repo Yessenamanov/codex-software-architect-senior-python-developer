@@ -95,9 +95,10 @@ the extension through the desktop UI; the extension stores the token in
 `chrome.storage.local`. The token is never committed, logged, placed in URLs, or stored in
 SQLite.
 
-Chrome extension identity must be allow-listed during the handshake. Every message uses a
-request ID and protocol version. Invalid tokens, origins, oversized frames, replayed request
-IDs, and incompatible versions are rejected before payload parsing.
+Chrome extension identity is derived from the public `manifest.key` and permanently
+allow-listed during the handshake. Every message uses a request ID and protocol version.
+Invalid tokens, origins, oversized frames, replayed request IDs, and incompatible versions
+are rejected before payload parsing.
 
 Native Messaging remains a fallback if Chrome prevents a reliable loopback connection.
 It is not the first implementation because it requires per-machine host registration and

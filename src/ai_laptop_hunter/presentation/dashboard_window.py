@@ -8,10 +8,12 @@ from PySide6.QtWidgets import QLabel, QMainWindow, QPushButton, QTabWidget, QVBo
 
 from ai_laptop_hunter.__about__ import __version__
 from ai_laptop_hunter.application.backup_service import BackupService
+from ai_laptop_hunter.application.chrome_extension_setup import ChromeExtensionSetup
 from ai_laptop_hunter.application.collector_runtime import ChromeCollectorRuntime
 from ai_laptop_hunter.application.health_service import HealthService
 from ai_laptop_hunter.application.local_settings import LocalSettingsService
 from ai_laptop_hunter.application.seed_deal_import import SeedDealImporter
+from ai_laptop_hunter.application.telegram_setup import TelegramSetupService
 from ai_laptop_hunter.infrastructure.repositories.dashboard import SQLiteDashboardRepository
 from ai_laptop_hunter.infrastructure.repositories.deals import SQLiteDealRepository
 from ai_laptop_hunter.infrastructure.repositories.listings import SQLiteListingRepository
@@ -44,6 +46,8 @@ class DashboardWindow(QMainWindow):
         health_service: HealthService,
         settings_service: LocalSettingsService,
         collector_runtime: ChromeCollectorRuntime | None = None,
+        extension_setup: ChromeExtensionSetup | None = None,
+        telegram_setup: TelegramSetupService | None = None,
     ) -> None:
         super().__init__()
         self._dashboard_repository = dashboard_repository
@@ -76,9 +80,11 @@ class DashboardWindow(QMainWindow):
         self._price_history = PriceHistoryPanel(listing_repository)
         self._backups = BackupPanel(backup_service)
         self._health = HealthPanel(health_service)
-        self._settings = SettingsPanel(settings_service)
+        self._settings = SettingsPanel(settings_service, telegram_setup)
         self._collector = (
-            None if collector_runtime is None else CollectorPanel(collector_runtime)
+            None
+            if collector_runtime is None
+            else CollectorPanel(collector_runtime, extension_setup)
         )
         tabs.addTab(self._overview, "Обзор")
         tabs.addTab(self._hot, "Горячие")
@@ -103,6 +109,7 @@ class DashboardWindow(QMainWindow):
     def request_exit(self) -> None:
         self._exit_requested = True
         self._health.shutdown()
+        self._settings.shutdown()
         self.close()
 
     def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802 - Qt override

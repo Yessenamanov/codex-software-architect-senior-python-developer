@@ -108,8 +108,8 @@ def restore_backup(
 ) -> Path:
     """Restore a verified backup in place after preserving the current database."""
     resolved_backup = backup_path.resolve()
-    if resolved_backup.parent != backup_directory.resolve():
-        raise PersistenceError("Backup must belong to the configured backup directory")
+    if resolved_backup == database_path.resolve():
+        raise PersistenceError("The active database cannot be used as a backup file")
     verify_backup(resolved_backup)
     existing_backup_count = len(list_backups(backup_directory))
     safety_backup = create_backup(

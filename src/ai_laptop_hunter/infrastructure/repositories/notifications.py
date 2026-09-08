@@ -6,7 +6,7 @@ import sqlite3
 from datetime import UTC, datetime
 
 from ai_laptop_hunter.domain.errors import PersistenceError
-from ai_laptop_hunter.domain.notifications import NotificationIntent, PendingWindowsNotification
+from ai_laptop_hunter.domain.notifications import NotificationIntent, PendingNotification
 
 
 class SQLiteNotificationRepository:
@@ -40,8 +40,15 @@ class SQLiteNotificationRepository:
             raise PersistenceError("Unable to enqueue notification") from error
         return cursor.rowcount == 1
 
-    def list_pending_windows(self, limit: int = 20) -> list[PendingWindowsNotification]:
+    def list_pending_windows(self, limit: int = 20) -> list[PendingNotification]:
         """Return eligible Windows intents without claiming or changing delivery state."""
+        return self._list_pending("windows", limit)
+
+    def list_pending_telegram(self, limit: int = 20) -> list[PendingNotification]:
+        """Return eligible Telegram intents without changing retryable delivery state."""
+        return self._list_pending("telegram", limit)
+
+    def _list_pending(self, channel: str, limit: int) -> list[PendingNotification]:
         if limit <= 0:
             raise ValueError("Notification batch limit must be positive")
         rows = self._connection.execute(
@@ -51,15 +58,15 @@ class SQLiteNotificationRepository:
             FROM notifications AS n
             JOIN advertisements AS a ON a.listing_id = n.listing_id
             WHERE n.status = 'pending'
-              AND n.channel = 'windows'
-              AND a.eligibility_status = 'eligible'
+              AND n.channel = ?
+              AND a.eligibility_status IN ('eligible', 'unknown_seller')
             ORDER BY n.created_at, n.id
             LIMIT ?
             """,
-            (limit,),
+            (channel, limit),
         ).fetchall()
         return [
-            PendingWindowsNotification(
+            PendingNotification(
                 idempotency_key=str(row[0]),
                 listing_id=str(row[1]),
                 title=str(row[2]),
@@ -90,6 +97,25 @@ class SQLiteNotificationRepository:
             "WHERE idempotency_key = ? AND status = 'pending'",
             (reason, idempotency_key),
         )
+
+    def retry_failed_telegram(self) -> int:
+        """Retry terminal Telegram intents only after a verified credential reconnect."""
+        try:
+            with self._connection:
+                cursor = self._connection.execute(
+                    """
+                    UPDATE notifications
+                    SET status = 'pending', failure_reason = NULL, delivered_at = NULL
+                    WHERE channel = 'telegram' AND status = 'failed'
+                      AND listing_id IN (
+                          SELECT listing_id FROM advertisements
+                          WHERE eligibility_status IN ('eligible', 'unknown_seller')
+                      )
+                    """
+                )
+        except sqlite3.Error as error:
+            raise PersistenceError("Unable to reset Telegram notification failures") from error
+        return cursor.rowcount
 
     def _transition(
         self, idempotency_key: str, statement: str, parameters: tuple[str, ...]

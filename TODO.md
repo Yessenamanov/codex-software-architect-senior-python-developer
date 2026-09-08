@@ -30,7 +30,7 @@ must not be enabled until those gates and the relevant stage acceptance tests pa
 - [x] Confirm target marketplace: OLX Kazakhstan (`olx.kz`).
 - [x] Verify official API scope: it cannot read other sellers' listings; unsuitable for market monitoring.
 - [x] Select a dedicated Google Chrome Manifest V3 extension as the autonomous browser-collection architecture.
-- [x] Request written OLX approval for a rate-limited public-listing monitoring integration or access to a partner API (sent 2026-09-08).
+- [x] Request written OLX approval for a rate-limited public-listing monitoring integration or access to a partner API. The published email bounced; the official OLX Kazakhstan Help Center accepted the request on 2026-09-08.
 - [ ] Record OLX-approved access method, rate limit, scope, and retention rules before implementing any collection adapter.
 - [x] Collect anonymized current search/detail listing fixtures and version their contract tests.
 - [ ] Extend the fixture set with approved removal/change cases when those states are observed.
@@ -48,17 +48,19 @@ must not be enabled until those gates and the relevant stage acceptance tests pa
 - [x] Add and fault-test the repository transaction boundary for listing ingestion.
 - [x] Add rotating log redaction and operational health checks in the desktop UI.
 - [x] Add verified manual SQLite backups with bounded retention.
-- [x] Schedule verified SQLite backups automatically once per configured interval.
+- [x] Keep backups explicitly manual, show their path, and write new-computer restore instructions.
 - [x] Add user-confirmed restore workflow with integrity/schema verification and a safety backup.
 - [x] Add Windows CI: UTF-8 validation, compilation, Ruff, mypy, pytest/migrations, UI smoke, and wheel build.
 - [x] Package immutable runtime assets and use verified `%LOCALAPPDATA%` storage with non-destructive legacy import.
 - [x] Add reproducible verified PyInstaller `onedir` development artifacts in Windows CI.
+- [x] Bundle PaddleOCR and pinned trained detection/recognition models in the Windows installer.
 
 ## OLX browser adapter
 
 - [x] Verify the public OLX.kz category and listing-page field contract.
 - [x] Add configuration-driven, manual browser extraction for listing summaries and detail pages.
 - [x] Complete Chrome collector Stage A: Manifest V3 skeleton, strict protocol, pairing store, and authenticated loopback transport.
+- [x] Pin the unpacked extension ID and add one-click Chrome/folder setup actions in the desktop UI.
 - [x] Implement Stage B passive fixture-backed search/detail extraction and regression tests.
 - [x] Validate the Stage B content script in a dedicated windowed Chrome profile.
 - [x] Implement Stage C controlled navigation, ingestion, deduplication, and failure handling.
@@ -67,7 +69,10 @@ must not be enabled until those gates and the relevant stage acceptance tests pa
 - [ ] Accept Stage D after the verified restart recovery with a longer approved bounded soak.
 - [x] Capture, sanitize, review, and commit current search/detail fixtures before enabling collection.
 - [x] Add circuit breakers for CAPTCHA, access denial, login walls, and broad selector drift.
-- [ ] Record the authorized request limit and add an aggregate limiter that counts retries before enabling scheduled collection.
+- [x] Add an aggregate navigation-attempt limiter that counts timeout retries against the
+  provisional per-run page budget.
+- [ ] Replace the provisional navigation budget with the authorized request limit before
+  enabling scheduled collection.
 - [x] Move per-run navigation limits into validated configuration with conservative disabled defaults.
 - [ ] Add approved, anonymized contract fixtures for page-change regression tests.
 
@@ -101,7 +106,10 @@ must not be enabled until those gates and the relevant stage acceptance tests pa
 - [x] Combine listing text, local OCR evidence, and curated knowledge in one analysis service.
 - [x] Implement durable notification idempotency and delivery-state tracking.
 - [x] Implement eligibility-safe durable Windows tray notification delivery.
-- [ ] Implement Telegram notification delivery after credential-vault and retry-policy validation.
+- [x] Implement the tested Telegram credential-vault, current Bot API, private-chat discovery,
+  bounded background delivery, and retry-classification foundation.
+- [x] Connect the Telegram setup wizard and delivery runtime to the desktop application.
+- [ ] Validate Telegram setup and one durable queued notification with the user's bot.
 - [x] Implement configurable single-instance and graceful system-tray lifecycle.
 - [x] Add a bounded cancellable Qt worker with progress and move diagnostics off the UI thread.
 - [x] Complete responsive PySide6 UI polish and connect approved collection progress states.
@@ -133,6 +141,6 @@ must not be enabled until those gates and the relevant stage acceptance tests pa
 - [x] Document installation, pairing, repair, emergency disable, retention, and uninstall.
 - [x] Add upgrade compatibility tests for protocol and parser-contract versions.
 - [ ] Sign executable and installer after choosing a release channel and obtaining a trusted certificate.
-- [ ] Add Telegram delivery after secrets and retry policy are validated.
+- [ ] Complete live Telegram setup and delivery acceptance after the user supplies a bot token.
 - [x] Load-test 100,000 listings and recovery from process interruption.
 - [ ] Run acceptance tests on real approved fixtures and tune only against labelled outcomes.

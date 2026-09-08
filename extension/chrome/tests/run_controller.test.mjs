@@ -229,6 +229,39 @@ test("run controller retries navigation timeout with bounded backoff", async () 
   assert.equal(controller.status.phase, "completed");
 });
 
+test("run controller counts timeout retries against the aggregate navigation budget", async () => {
+  const browser = new FakeBrowser();
+  browser.searchResult = searchPage([
+    listing,
+    {
+      ...listing,
+      listing_id: "def456",
+      listing_url: "https://www.olx.kz/d/obyavlenie/laptop-IDdef456.html",
+    },
+  ]);
+  browser.collectDetail = async () => {
+    browser.detailCalls += 1;
+    throw new BrowserCollectionError("navigation_timeout", "slow detail page");
+  };
+  const transport = new FakeTransport();
+  const delays = [];
+  const controller = new CollectorRunController(
+    browser,
+    transport,
+    () => Date.parse(observedAt),
+    async (milliseconds) => delays.push(milliseconds),
+  );
+
+  await controller.start(request({ max_detail_pages: 2 }));
+
+  assert.equal(browser.searchCalls, 1);
+  assert.equal(browser.detailCalls, 2);
+  assert.deepEqual(delays, [1_000]);
+  assert.equal(transport.sent.at(-1).type, "run_completed");
+  assert.equal(transport.sent.at(-1).detail_count, 0);
+  assert.equal(controller.status.phase, "completed");
+});
+
 test("run controller circuit breaker stops immediately on CAPTCHA", async () => {
   const browser = new FakeBrowser();
   browser.searchError = new BrowserCollectionError("captcha_required", "challenge");

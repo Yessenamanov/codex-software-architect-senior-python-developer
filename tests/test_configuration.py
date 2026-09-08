@@ -74,6 +74,9 @@ def test_enabled_chrome_collector_requires_allowlisted_extension(tmp_path: Path)
     source = Path("config/default.toml").read_text(encoding="utf-8")
     invalid = source.replace(
         "[chrome_collector]\nenabled = false", "[chrome_collector]\nenabled = true"
+    ).replace(
+        'allowed_extension_ids = ["khfkkndegceoimingfldmaiheakgdhcc"]',
+        "allowed_extension_ids = []",
     )
     config_path = tmp_path / "default.toml"
     config_path.write_text(invalid, encoding="utf-8")

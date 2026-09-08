@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Protocol
+
 from PySide6.QtWidgets import (
     QComboBox,
     QDoubleSpinBox,
@@ -20,12 +22,25 @@ from ai_laptop_hunter.application.local_settings import (
     SearchPreferences,
 )
 from ai_laptop_hunter.domain.errors import ConfigurationError
+from ai_laptop_hunter.presentation.background_tasks import BackgroundTaskRunner, TaskContext
+
+
+class TelegramSetup(Protocol):
+    def is_configured(self) -> bool: ...
+
+    def connect(self, raw_token: str) -> object: ...
 
 
 class SettingsPanel(QWidget):
-    def __init__(self, service: LocalSettingsService) -> None:
+    def __init__(
+        self,
+        service: LocalSettingsService,
+        telegram_setup: TelegramSetup | None = None,
+    ) -> None:
         super().__init__()
         self._service = service
+        self._telegram_setup = telegram_setup
+        self._tasks = BackgroundTaskRunner(self, maximum_threads=1)
         layout = QVBoxLayout(self)
         note = QLabel(
             "Настройки сохраняются только на этом компьютере. Изменения интервала и "
@@ -53,6 +68,29 @@ class SettingsPanel(QWidget):
         save = QPushButton("Сохранить настройки")
         save.clicked.connect(self._save)
         layout.addWidget(save)
+        telegram_title = QLabel("Telegram")
+        telegram_title.setStyleSheet("font-size: 18px; font-weight: 600; margin-top: 14px;")
+        layout.addWidget(telegram_title)
+        telegram_help = QLabel(
+            "Создайте личного бота через @BotFather, отправьте боту любое сообщение, "
+            "затем вставьте token. Chat ID определится автоматически; token и Chat ID "
+            "будут сохранены только в Windows Credential Manager."
+        )
+        telegram_help.setWordWrap(True)
+        layout.addWidget(telegram_help)
+        self._telegram_status = QLabel()
+        self._telegram_status.setObjectName("telegramStatus")
+        layout.addWidget(self._telegram_status)
+        self._telegram_token = QLineEdit()
+        self._telegram_token.setObjectName("telegramTokenInput")
+        self._telegram_token.setEchoMode(QLineEdit.EchoMode.Password)
+        self._telegram_token.setPlaceholderText("Token от BotFather")
+        layout.addWidget(self._telegram_token)
+        self._telegram_connect = QPushButton("Подключить и отправить тест")
+        self._telegram_connect.setObjectName("telegramConnectButton")
+        self._telegram_connect.clicked.connect(self._connect_telegram)
+        self._telegram_connect.setEnabled(telegram_setup is not None)
+        layout.addWidget(self._telegram_connect)
         layout.addStretch()
         self.refresh()
 
@@ -64,6 +102,17 @@ class SettingsPanel(QWidget):
         self._score.setValue(settings.minimum_notification_score)
         self._price_drop.setValue(settings.minimum_price_drop_percent)
         self._cities.setText(", ".join(settings.cities))
+        if self._telegram_setup is None:
+            self._telegram_status.setText("Telegram недоступен в этой сборке.")
+        else:
+            try:
+                configured = self._telegram_setup.is_configured()
+            except ConfigurationError as error:
+                self._telegram_status.setText(str(error))
+            else:
+                self._telegram_status.setText(
+                    "Telegram подключён." if configured else "Telegram ещё не подключён."
+                )
 
     def _save(self) -> None:
         preferences = SearchPreferences(
@@ -83,3 +132,33 @@ class SettingsPanel(QWidget):
             "Настройки сохранены",
             "Настройки проверены и сохранены. Перезапустите приложение для их применения.",
         )
+
+    def shutdown(self) -> None:
+        self._tasks.shutdown()
+
+    def _connect_telegram(self) -> None:
+        setup = self._telegram_setup
+        token = self._telegram_token.text().strip()
+        if setup is None or not token:
+            QMessageBox.warning(self, "Telegram", "Вставьте token, полученный от BotFather.")
+            return
+        self._telegram_token.clear()
+        self._telegram_connect.setEnabled(False)
+        self._telegram_status.setText("Проверяю бота и ищу ваше сообщение…")
+
+        def connect(_context: TaskContext) -> object:
+            return setup.connect(token)
+
+        self._tasks.start(
+            connect,
+            on_succeeded=self._telegram_connected,
+            on_failed=self._telegram_failed,
+            on_finished=lambda: self._telegram_connect.setEnabled(True),
+        )
+
+    def _telegram_connected(self, _result: object) -> None:
+        self._telegram_status.setText("Telegram подключён, тестовое сообщение доставлено.")
+
+    def _telegram_failed(self, message: str) -> None:
+        self._telegram_status.setText(message)
+        QMessageBox.warning(self, "Telegram не подключён", message)

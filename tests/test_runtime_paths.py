@@ -24,6 +24,10 @@ def test_runtime_paths_use_local_app_data_and_bundled_assets(tmp_path: Path) -> 
     assert paths.application_data == (tmp_path / "local" / "AI Laptop Hunter").resolve()
     assert paths.default_config == bundled / "default.toml"
     assert paths.local_config == paths.application_data / "config" / "local.toml"
+    assert paths.ocr_models == (
+        tmp_path / "source" / "data" / "ocr-runtime" / "paddlex" / "official_models"
+    )
+    assert paths.chrome_extension == tmp_path / "source" / "extension" / "chrome" / "dist"
     assert paths.legacy_database_candidates == ()
 
 

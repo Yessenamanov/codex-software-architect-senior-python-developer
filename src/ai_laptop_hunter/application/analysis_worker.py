@@ -109,10 +109,16 @@ class AnalysisWorkerRuntime:
         settings: ApplicationSettings,
         application_data: Path,
         knowledge_base_path: Path,
+        ocr_models_path: Path | None = None,
     ) -> None:
         self._settings = settings
         self._application_data = application_data
         self._knowledge_base_path = knowledge_base_path
+        self._ocr_models_path = (
+            ocr_models_path
+            if ocr_models_path is not None
+            else application_data / "ocr-runtime" / "paddlex" / "official_models"
+        )
         enabled = settings.analysis_worker.enabled and settings.olx.enabled
         if not settings.analysis_worker.enabled:
             error = "Анализ фотографий отключён в локальной конфигурации"
@@ -222,7 +228,11 @@ class AnalysisWorkerRuntime:
                     timeout_seconds=worker.download_timeout_seconds,
                 ),
             ),
-            create_local_paddle_ocr(language=worker.ocr_language, device=worker.ocr_device),
+            create_local_paddle_ocr(
+                language=worker.ocr_language,
+                device=worker.ocr_device,
+                model_root=self._ocr_models_path,
+            ),
             AnalyzeListingSnapshot(
                 ListingAnalysisService(
                     EvidenceFirstAnalyzer(), load_knowledge_base(self._knowledge_base_path)

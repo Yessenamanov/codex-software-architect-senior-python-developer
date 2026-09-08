@@ -118,7 +118,10 @@ does not invent missing values or turn one record into a market norm.
 The **«Настройки»** tab edits the local search interval, minimum notification rating,
 minimum price-drop percentage, and comma-separated city list. Values are validated before
 the local override is replaced, unrelated overrides are preserved, and the application tells
-the user when a restart is required. Secrets are never written by this screen.
+the user when a restart is required. The same tab connects a personal Telegram bot: the user
+messages the bot once, pastes the BotFather token, and the application discovers the private
+chat and verifies it with a test message. The token field is cleared immediately and the token
+plus chat ID are stored together in Windows Credential Manager, never in TOML or SQLite.
 
 The Deals tab also has an explicit **«Импортировать 3 примера»** action. It imports the user-provided Lenovo, Acer, and Dell history from `resources/seed_deals.json`. Stable import keys make the operation safe to repeat: existing records are skipped, never duplicated. The imported records remain calibration seeds, not live market-price samples.
 
@@ -128,13 +131,13 @@ An existing deal can be moved through its lifecycle, assigned an actual sale pri
 
 The **«Оценка сделки»** tab is a manual scenario calculator. It keeps asking price, explicitly estimated negotiated price, quick-sale value, repairs, upgrades, other costs, risk reserve, and desired profit separate. It reports maximum safe purchase price, profit, ROI, and whether the requested target is feasible. It does not fabricate Negotiation Potential or market value.
 
-The application creates a transactionally consistent SQLite backup at startup when none exists
-and then once per configured interval (24 hours by default), using an event-driven scheduler
-that stays idle until the next copy is due. The **«Резервные копии»** tab also creates backups
-on demand, checks integrity and schema compatibility, and enforces configured retention.
-Restore requires explicit confirmation and first creates a protected safety backup of the
-current database. If restore fails, the service attempts to put that safety copy back
-automatically.
+The application creates backups only when the user presses **«Создать копию сейчас»**.
+Every copy is transactionally consistent, checked for integrity and schema compatibility,
+and stored under `%LOCALAPPDATA%\AI Laptop Hunter\backups`; the exact path remains visible
+in the backup screen. A UTF-8 `README.txt` beside the copies explains how to restore on a
+new computer. **«Восстановить из файла»** accepts a copy from any folder, verifies it before
+use, asks for confirmation, and first creates a protected safety copy of the current database.
+If restore fails, the service attempts to put that safety copy back automatically.
 
 The **«Диагностика»** tab checks SQLite integrity, foreign keys, packaged migrations, a rolled-back write probe, the latest backup, available disk space, and optional runtime components. It never starts OLX collection or downloads OCR models. Application logs rotate under `logs/`, and configured secret fields such as tokens, chat IDs, and passwords are redacted before they reach disk.
 
@@ -142,7 +145,7 @@ Diagnostics run in a bounded background thread with visible stage progress and c
 
 On Windows, only one process may own the configured local database at a time. When the system tray is available, closing the main window hides it there; **Выйти** in the tray menu performs a graceful application shutdown and closes SQLite. All tray and single-instance behavior is controlled by `[desktop]` in configuration. If a tray is unavailable, closing the window exits normally instead of leaving an invisible process.
 
-Pending `windows` notifications are delivered through the existing Qt system tray only for listings that remain Seller-Intelligence eligible. Successful handoff to Qt is recorded as `sent`; this does not claim that the user read the notification. If the tray is unavailable, the intent remains `pending` for retry. Sender exceptions are persisted as `failed` evidence instead of deleting the intent.
+Pending `windows` notifications are delivered through the existing Qt system tray only for listings that remain Seller-Intelligence eligible. Successful handoff to Qt is recorded as `sent`; this does not claim that the user read the notification. If the tray is unavailable, the intent remains `pending` for retry. Sender exceptions are persisted as `failed` evidence instead of deleting the intent. Telegram follows the same eligibility and idempotency rules in a low-overhead background runtime. Temporary Bot API failures stay pending; terminal credential or destination failures remain recorded until a verified reconnect safely retries Telegram intents. Live acceptance still requires the user's bot.
 
 ## Configuration and secrets
 
@@ -181,15 +184,16 @@ archive:
 cd extension\chrome
 npm ci
 cd ..\..
-.\.venv\Scripts\python.exe -m pip install -e ".[package]"
+.\.venv\Scripts\python.exe -m pip install -e ".[ocr,package]"
 .\scripts\build_windows.ps1
 ```
 
-The script rebuilds and includes the unpacked Manifest V3 extension under
-`chrome-extension`, validates the executable, configuration, seed data, knowledge base,
-SQLite migrations, and extension manifest, then runs the packaged application with
-isolated `%LOCALAPPDATA%`. It verifies legacy import and database integrity and confirms
-that the source database was not modified before creating
+The script downloads or verifies the two pinned PP-OCRv6 model sets, rebuilds and includes
+the unpacked Manifest V3 extension under `chrome-extension`, and packages PaddleOCR plus the
+trained detection and recognition files. It validates the executable, configuration, seed
+data, knowledge base, SQLite migrations, extension manifest, and embedded OCR models, then
+runs the packaged application with isolated `%LOCALAPPDATA%`. It verifies legacy import,
+database integrity, real OCR inference, and confirms that the source database was not modified before creating
 `artifacts\ai-laptop-hunter-windows-x64.zip` plus its SHA-256 file. This remains an
 unsigned development artifact. GitHub Actions builds the same artifact on Windows and
 retains it for 14 days; trusted code signing remains a release gate.
@@ -202,7 +206,7 @@ For personal non-commercial distribution, install Inno Setup 6 and build the per
 
 The installer writes program binaries under `%LOCALAPPDATA%\Programs\AI Laptop Hunter` without requesting administrator privileges. Upgrade replaces only installed binaries. Uninstall removes only that program directory and shortcuts; `%LOCALAPPDATA%\AI Laptop Hunter` data, backups, logs, and local configuration are deliberately retained. The development installer remains unsigned until a trusted code-signing certificate is configured.
 
-The build creates `artifacts\ai-laptop-hunter-setup-0.1.0-windows-x64.exe` and a matching SHA-256 file. It also runs an isolated lifecycle check covering installation, packaged startup, database migration, uninstall, and user-data retention.
+The build creates `artifacts\ai-laptop-hunter-setup-0.1.0-windows-x64.exe` and a matching SHA-256 file. It includes OCR, its two trained model sets, and the stable-ID Chrome extension, and runs an isolated lifecycle check covering installation, packaged startup, database migration, uninstall, and user-data retention.
 
 Installation, pairing, repair, emergency-disable, backup, and uninstall procedures are in
 [the operations guide](docs/OPERATIONS.md). Release-scale SQLite acceptance can be repeated

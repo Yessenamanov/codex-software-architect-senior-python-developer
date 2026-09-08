@@ -23,6 +23,12 @@ REQUIRED_EXTENSION_FILES = frozenset(
         "service_worker.js",
     }
 )
+REQUIRED_OCR_MODELS = frozenset(
+    {
+        "PP-OCRv6_medium_det",
+        "PP-OCRv6_medium_rec",
+    }
+)
 
 
 def distribution_errors(distribution: Path) -> tuple[str, ...]:
@@ -37,6 +43,14 @@ def distribution_errors(distribution: Path) -> tuple[str, ...]:
     migrations = tuple(distribution.rglob("*.sql"))
     if not migrations:
         errors.append("missing packaged SQLite migrations")
+    model_directories = {
+        path.name
+        for path in distribution.rglob("PP-OCRv6_medium_*")
+        if path.is_dir() and (path / "inference.pdiparams").is_file()
+    }
+    missing_models = REQUIRED_OCR_MODELS - model_directories
+    if missing_models:
+        errors.append(f"missing bundled OCR models: {sorted(missing_models)}")
     extension = distribution / "chrome-extension"
     extension_files = (
         {path.name for path in extension.iterdir() if path.is_file()}

@@ -21,6 +21,8 @@ class RuntimePaths:
     local_config: Path
     seed_deals: Path
     knowledge_base: Path
+    ocr_models: Path
+    chrome_extension: Path
     legacy_database_candidates: tuple[Path, ...]
 
 
@@ -53,6 +55,14 @@ def resolve_runtime_paths(
         bundled / "knowledge_base.json",
         detected_source / "resources" / "knowledge_base.json",
     )
+    ocr_models = _directory_asset(
+        bundled / "ocr-models",
+        detected_source / "data" / "ocr-runtime" / "paddlex" / "official_models",
+    )
+    chrome_extension = _directory_asset(
+        detected_executable / "chrome-extension",
+        detected_source / "extension" / "chrome" / "dist",
+    )
     application_data = Path(local_app_data).expanduser().resolve() / _APPLICATION_DIRECTORY
     target_database = application_data / "data" / _DATABASE_NAME
     candidates = _unique_existing_candidates(
@@ -69,6 +79,8 @@ def resolve_runtime_paths(
         local_config=application_data / "config" / "local.toml",
         seed_deals=seed_deals,
         knowledge_base=knowledge_base,
+        ocr_models=ocr_models,
+        chrome_extension=chrome_extension,
         legacy_database_candidates=candidates,
     )
 
@@ -79,6 +91,12 @@ def _asset(bundled: Path, source_fallback: Path) -> Path:
     if source_fallback.is_file():
         return source_fallback
     raise ConfigurationError(f"Required packaged asset is missing: {bundled.name}")
+
+
+def _directory_asset(bundled: Path, source_fallback: Path) -> Path:
+    if bundled.is_dir():
+        return bundled
+    return source_fallback
 
 
 def _unique_existing_candidates(

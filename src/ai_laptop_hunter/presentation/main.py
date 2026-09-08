@@ -6,14 +6,15 @@ import logging
 import sqlite3
 import sys
 from datetime import timedelta
+from pathlib import Path
 
 from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QApplication, QMessageBox
 
 from ai_laptop_hunter.__about__ import __version__
 from ai_laptop_hunter.application.analysis_worker import AnalysisWorkerRuntime
-from ai_laptop_hunter.application.automatic_backup import AutomaticBackupRuntime
 from ai_laptop_hunter.application.backup_service import BackupService
+from ai_laptop_hunter.application.chrome_extension_setup import ChromeExtensionSetup
 from ai_laptop_hunter.application.collector_runtime import ChromeCollectorRuntime
 from ai_laptop_hunter.application.health_service import HealthService
 from ai_laptop_hunter.application.legacy_data_import import import_legacy_database
@@ -21,7 +22,10 @@ from ai_laptop_hunter.application.local_settings import LocalSettingsService
 from ai_laptop_hunter.application.notification_delivery import WindowsNotificationDispatcher
 from ai_laptop_hunter.application.scheduler import SearchScheduler
 from ai_laptop_hunter.application.seed_deal_import import SeedDealImporter
+from ai_laptop_hunter.application.telegram_runtime import TelegramDeliveryRuntime
+from ai_laptop_hunter.application.telegram_setup import TelegramSetupService
 from ai_laptop_hunter.config.loader import load_settings
+from ai_laptop_hunter.config.models import ApplicationSettings
 from ai_laptop_hunter.config.runtime_paths import resolve_runtime_paths
 from ai_laptop_hunter.domain.errors import PersistenceError
 from ai_laptop_hunter.infrastructure.logging import configure_logging
@@ -32,6 +36,8 @@ from ai_laptop_hunter.infrastructure.repositories.notifications import SQLiteNot
 from ai_laptop_hunter.infrastructure.repositories.sellers import SQLiteSellerRepository
 from ai_laptop_hunter.infrastructure.single_instance import SingleInstanceGuard
 from ai_laptop_hunter.infrastructure.sqlite import initialize_database
+from ai_laptop_hunter.infrastructure.telegram.client import TelegramBotClient
+from ai_laptop_hunter.infrastructure.telegram.credentials import TelegramCredentialStore
 from ai_laptop_hunter.presentation.dashboard_window import DashboardWindow
 from ai_laptop_hunter.presentation.desktop_lifecycle import DesktopLifecycle
 
@@ -44,6 +50,8 @@ def main() -> int:
         runtime.application_data,
     )
     configure_logging(settings.logging, settings.redacted_log_fields)
+    if len(sys.argv) == 3 and sys.argv[1] == "--smoke-ocr":
+        return _smoke_ocr(runtime.application_data, runtime.ocr_models, Path(sys.argv[2]), settings)
     application = QApplication(sys.argv)
     application.setApplicationName(settings.name)
     application.setApplicationVersion(__version__)
@@ -59,7 +67,7 @@ def main() -> int:
     lifecycle: DesktopLifecycle | None = None
     collector_runtime: ChromeCollectorRuntime | None = None
     analysis_runtime: AnalysisWorkerRuntime | None = None
-    automatic_backup_runtime: AutomaticBackupRuntime | None = None
+    telegram_runtime: TelegramDeliveryRuntime | None = None
     scheduler: SearchScheduler | None = None
     try:
         try:
@@ -78,11 +86,11 @@ def main() -> int:
                 legacy_import.source,
             )
         connection = initialize_database(settings.storage.database_path)
-        automatic_backup_runtime = AutomaticBackupRuntime(settings.storage)
         analysis_runtime = AnalysisWorkerRuntime(
             settings,
             runtime.application_data,
             runtime.knowledge_base,
+            runtime.ocr_models,
         )
         collector_runtime = ChromeCollectorRuntime(
             settings,
@@ -90,6 +98,13 @@ def main() -> int:
             lambda _result: analysis_runtime.request_run(),
         )
         deal_repository = SQLiteDealRepository(connection)
+        telegram_client = TelegramBotClient()
+        telegram_credentials = TelegramCredentialStore()
+        telegram_runtime = TelegramDeliveryRuntime(
+            settings.storage.database_path,
+            telegram_credentials,
+            telegram_client,
+        )
         window = DashboardWindow(
             SQLiteDashboardRepository(connection),
             SQLiteSellerRepository(connection),
@@ -113,6 +128,12 @@ def main() -> int:
                 runtime.application_data,
             ),
             collector_runtime,
+            ChromeExtensionSetup(runtime.chrome_extension),
+            TelegramSetupService(
+                telegram_client,
+                telegram_credentials,
+                telegram_runtime.credentials_changed,
+            ),
         )
         lifecycle = DesktopLifecycle(application, window, settings.desktop)
         notification_dispatcher = WindowsNotificationDispatcher(
@@ -120,9 +141,9 @@ def main() -> int:
             lifecycle.send_windows_notification,
         )
         window.show()
-        automatic_backup_runtime.start()
         analysis_runtime.start()
         collector_runtime.start()
+        telegram_runtime.start()
         scheduler = SearchScheduler(
             timedelta(minutes=settings.search.interval_minutes),
             collector_runtime.request_run,
@@ -136,15 +157,38 @@ def main() -> int:
             scheduler.stop(timeout=5)
         if collector_runtime is not None:
             collector_runtime.stop()
+        if telegram_runtime is not None:
+            telegram_runtime.stop()
         if analysis_runtime is not None:
             analysis_runtime.stop()
-        if automatic_backup_runtime is not None:
-            automatic_backup_runtime.stop()
         if lifecycle is not None:
             lifecycle.exit_application()
         if connection is not None:
             connection.close()
         guard.release()
+
+
+def _smoke_ocr(
+    application_data: Path,
+    model_root: Path,
+    image_path: Path,
+    settings: ApplicationSettings,
+) -> int:
+    """Exercise the packaged OCR runtime without opening the desktop window."""
+    from ai_laptop_hunter.application.analysis_worker import _prepare_private_ocr_runtime
+    from ai_laptop_hunter.infrastructure.ocr.paddle import create_local_paddle_ocr
+
+    try:
+        _prepare_private_ocr_runtime(application_data / "ocr-runtime")
+        document = create_local_paddle_ocr(
+            language=settings.analysis_worker.ocr_language,
+            device=settings.analysis_worker.ocr_device,
+            model_root=model_root,
+        ).recognize((image_path,))
+    except Exception:
+        logging.getLogger(__name__).exception("Packaged OCR smoke test failed")
+        return 5
+    return 0 if document.lines else 6
 
 
 if __name__ == "__main__":

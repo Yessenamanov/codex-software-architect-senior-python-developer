@@ -32,7 +32,8 @@ class SQLiteDashboardRepository:
             listings_total=_count(self._connection, "SELECT COUNT(*) FROM advertisements"),
             listings_eligible=_count(
                 self._connection,
-                "SELECT COUNT(*) FROM advertisements WHERE eligibility_status = 'eligible'",
+                "SELECT COUNT(*) FROM advertisements WHERE eligibility_status IN "
+                "('eligible', 'unknown_seller')",
             ),
             listings_filtered=_count(
                 self._connection,
@@ -52,7 +53,11 @@ class SQLiteDashboardRepository:
                 "('likely_commercial', 'commercial')",
             ),
             pending_notifications=_count(
-                self._connection, "SELECT COUNT(*) FROM notifications WHERE status = 'pending'"
+                self._connection,
+                "SELECT COUNT(*) FROM notifications n "
+                "JOIN advertisements a ON a.listing_id = n.listing_id "
+                "WHERE n.status = 'pending' AND a.eligibility_status IN "
+                "('eligible', 'unknown_seller')",
             ),
             deals_total=_count(self._connection, "SELECT COUNT(*) FROM deals"),
             deals_closed_sold=_count(

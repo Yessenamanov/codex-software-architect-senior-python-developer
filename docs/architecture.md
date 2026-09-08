@@ -31,11 +31,10 @@ Each stage records a durable outcome. Failed individual advertisements remain re
 
 SQLite backups use the online backup API and are accepted for restore only after integrity and migration-version checks. Restore is explicitly confirmed in the UI, first snapshots the current database, then restores through the already-open SQLite connection and reapplies any missing packaged migrations. A failed restore attempts automatic rollback from the protected safety copy.
 
-An event-driven backup thread creates the first verified copy when no backup exists, then sleeps
-until the configured interval is due. Each automatic copy opens its own short-lived SQLite
-connections, so the UI connection never crosses threads; WAL and SQLite's online backup API
-provide a consistent image while ingestion or analysis continues. A failed automatic attempt is
-logged and retried after a bounded delay without stopping the desktop application.
+Backups are intentionally manual. The application creates one only after the user presses the
+backup button, immediately validates it, and writes recovery instructions in the same folder.
+Restore accepts a selected file from any location, validates it before replacement, creates a
+protected safety copy of the active database, and rolls back to that safety copy on failure.
 
 Operational diagnostics are read-only except for a SQLite write probe enclosed in a savepoint and rolled back before completion. Dependency checks inspect local module availability without importing heavy OCR engines, accessing OLX, or downloading anything. Rotating logs apply configured key-based secret redaction before formatting and writing each record.
 
@@ -45,7 +44,7 @@ Configuration has one immutable, versioned default file and an optional ignored 
 
 Installed binaries and immutable defaults/seed resources are versioned together. Mutable state follows the Windows per-user convention under `%LOCALAPPDATA%\AI Laptop Hunter`; SQLite and caches are never placed in roaming or cloud-synchronized folders. A one-time legacy import uses SQLite's online backup API into a unique temporary file, verifies integrity and known migration history, then atomically publishes it. It never overwrites the destination or deletes the source. CI inspects the built wheel for all required runtime assets.
 
-The desktop development artifact uses PyInstaller's default `onedir` model with a dedicated `_internal` contents directory. This avoids one-file temporary extraction and makes DLL/data inspection and incident diagnosis straightforward. Optional OLX, OCR, and Telegram dependencies are excluded from the base artifact until their corresponding product gates are enabled. CI validates required files, starts the packaged executable against isolated data, verifies non-destructive legacy import and SQLite integrity, then publishes a ZIP and SHA-256 digest. Trusted code signing remains a separate release gate.
+The desktop development artifact uses PyInstaller's default `onedir` model with a dedicated `_internal` contents directory. This avoids one-file temporary extraction and makes DLL/data inspection and incident diagnosis straightforward. Telegram HTTP, Windows credential-vault, PaddleOCR, PaddlePaddle, and the two pinned PP-OCRv6 model sets are included. CI validates required files, starts the packaged executable against isolated data, verifies non-destructive legacy import, SQLite integrity, and packaged OCR inference, then publishes a ZIP and SHA-256 digest. Trusted code signing remains a separate release gate.
 
 Release identity has one source in `ai_laptop_hunter.__about__`. Python packaging, the Qt application, diagnostics, frozen executable, and installer consume that value rather than maintaining independent version strings.
 
@@ -95,7 +94,7 @@ The Rating Engine accepts named, policy-supplied adjustments rather than embeddi
 
 ## Notification delivery
 
-Notification intent is durable before delivery and idempotent by key. The Windows dispatcher reads only pending Windows intents whose current listing is still seller-eligible, then hands a bounded batch to the Qt tray on the UI thread. A missing tray defers without state loss; a sender exception records failure evidence; successful Qt handoff transitions pending to sent exactly once. Telegram uses the same durable intent model but remains a separate adapter pending credential-vault and retry-policy decisions.
+Notification intent is durable before delivery and idempotent by key. The Windows dispatcher reads only pending Windows intents whose current listing is still seller-eligible, then hands a bounded batch to the Qt tray on the UI thread. A missing tray defers without state loss; a sender exception records failure evidence; successful Qt handoff transitions pending to sent exactly once. Telegram uses the same seller-safe queue projection on a background thread with its own SQLite connection. Its token and chat ID are stored as one versioned secret in Windows Credential Manager, Bot API errors are sanitized, temporary failures remain pending for the next cycle, and credential/destination failures are retained as terminal evidence. A successful setup or reconnect resets failed Telegram intents only, then wakes delivery. Live bot acceptance remains pending.
 
 ## Deal economics and negotiation safety
 

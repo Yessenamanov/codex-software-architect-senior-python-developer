@@ -20,6 +20,10 @@ import type {
 
 const MAX_NAVIGATION_ATTEMPTS = 3;
 
+type CollectionAttempt<T> =
+  | { collected: true; value: T }
+  | { collected: false };
+
 export interface CollectorRunTransport {
   send(message: ClientRunMessage): Promise<void>;
   submitSummary(message: ListingSummaryMessage, timeoutMs: number): Promise<ListingDispositionMessage>;
@@ -36,6 +40,8 @@ export class CollectorRunController {
   private activeRunId: string | null = null;
   private cancelled = false;
   private cancellationSignal = createCancellationSignal();
+  private navigationAttempts = 0;
+  private navigationBudget = 0;
   private currentStatus: RunControllerStatus = {
     runId: null,
     phase: "idle",
@@ -68,6 +74,8 @@ export class CollectorRunController {
     this.activeRunId = request.run_id;
     this.cancelled = false;
     this.cancellationSignal = createCancellationSignal();
+    this.navigationAttempts = 0;
+    this.navigationBudget = request.searches.length + request.max_detail_pages;
     try {
       this.ensureActive(request);
       await this.transport.send(envelope({ type: "run_started", run_id: request.run_id }));
@@ -81,10 +89,18 @@ export class CollectorRunController {
           throw new Error("Run search index is invalid");
         }
         this.setStatus("search", `Поиск ${index + 1} из ${request.searches.length}`);
-        const extraction = await this.collectWithBackoff(
+        const attempt = await this.collectWithBackoff(
           () => this.browser.collectSearch(search, request.navigation_timeout_ms),
           request,
+          request.searches.length - index - 1,
         );
+        if (!attempt.collected) {
+          throw new BrowserCollectionError(
+            "navigation_timeout",
+            "Navigation budget was exhausted before all searches completed",
+          );
+        }
+        const extraction = attempt.value;
         const searchPage = requireSearchPage(extraction, search.search_id);
         for (const listing of searchPage.listings) {
           this.ensureActive(request);
@@ -139,10 +155,14 @@ export class CollectorRunController {
           throw new Error("Detail queue index is invalid");
         }
         this.setStatus("detail", `Объявление ${index + 1} из ${detailQueue.length}`);
-        const extraction = await this.collectWithBackoff(
+        const attempt = await this.collectWithBackoff(
           () => this.browser.collectDetail(summary.listing_url, request.navigation_timeout_ms),
           request,
         );
+        if (!attempt.collected) {
+          break;
+        }
+        const extraction = attempt.value;
         const detail = requireDetailPage(extraction, summary.listing_id);
         const accepted = await this.transport.submitDetail(
           detailMessage(request.run_id, detail),
@@ -209,18 +229,25 @@ export class CollectorRunController {
   private async collectWithBackoff<T>(
     operation: () => Promise<T>,
     request: RunRequestedMessage,
-  ): Promise<T> {
+    reservedAttempts = 0,
+  ): Promise<CollectionAttempt<T>> {
     let lastError: unknown;
     for (let attempt = 1; attempt <= MAX_NAVIGATION_ATTEMPTS; attempt += 1) {
       this.ensureActive(request);
+      if (!this.consumeNavigationAttempt(reservedAttempts)) {
+        return { collected: false };
+      }
       try {
-        return await operation();
+        return { collected: true, value: await operation() };
       } catch (error) {
         lastError = error;
         if (!(error instanceof BrowserCollectionError) || error.code !== "navigation_timeout") {
           throw error;
         }
-        if (attempt < MAX_NAVIGATION_ATTEMPTS) {
+        if (
+          attempt < MAX_NAVIGATION_ATTEMPTS &&
+          this.navigationBudget - this.navigationAttempts > reservedAttempts
+        ) {
           await this.politeDelay(
             Math.max(request.minimum_delay_ms, 1_000 * 2 ** (attempt - 1)),
             request,
@@ -229,6 +256,14 @@ export class CollectorRunController {
       }
     }
     throw lastError;
+  }
+
+  private consumeNavigationAttempt(reservedAttempts: number): boolean {
+    if (this.navigationBudget - this.navigationAttempts <= reservedAttempts) {
+      return false;
+    }
+    this.navigationAttempts += 1;
+    return true;
   }
 
   private async politeDelay(milliseconds: number, request: RunRequestedMessage): Promise<void> {

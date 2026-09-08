@@ -1,6 +1,7 @@
 # OLX operating policy
 
-Status: **request sent 2026-09-08; external response pending; automated collection disabled**.
+Status: **official Help Center request accepted 2026-09-08; written response pending;
+automated collection disabled**.
 
 ## What “approved mode” means
 
@@ -45,8 +46,9 @@ permission and cannot close the external gate.
 - Do not collect phone numbers, messages, cookies, credentials, or unrelated tab data.
 
 At the proposed maximum this is 11 normal page navigations per run and 44 per hour. Timeout
-retries can temporarily add navigation attempts, so a future limiter must count every actual
-navigation, including retries, against the OLX-approved budget.
+retries count against the same 11-attempt provisional budget and reduce the number of detail
+pages collected in that run. Replace this provisional ceiling with OLX's written limit before
+scheduled collection is enabled.
 
 ## Product decisions for v1
 

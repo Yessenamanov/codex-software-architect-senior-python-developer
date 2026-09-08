@@ -4,19 +4,17 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QGridLayout,
+    QFileDialog,
+    QHBoxLayout,
     QLabel,
     QMessageBox,
     QPushButton,
-    QTableWidget,
-    QTableWidgetItem,
     QVBoxLayout,
     QWidget,
 )
 
-from ai_laptop_hunter.application.backup_service import BackupEntry, BackupService
+from ai_laptop_hunter.application.backup_service import BackupService
 from ai_laptop_hunter.domain.errors import PersistenceError
 
 
@@ -24,84 +22,80 @@ class BackupPanel(QWidget):
     def __init__(self, service: BackupService) -> None:
         super().__init__()
         self._service = service
-        self._entries: list[BackupEntry] = []
         layout = QVBoxLayout(self)
+        title = QLabel("Резервные копии")
+        title.setStyleSheet("font-size: 20px; font-weight: 600;")
+        layout.addWidget(title)
         explanation = QLabel(
-            "Резервные копии проверяются SQLite integrity_check. Перед "
-            "восстановлением автоматически "
-            "создаётся страховочная копия текущей базы."
+            "Копия создаётся только по вашей команде и сразу проверяется. Рядом с ней "
+            "сохраняется README.txt с инструкцией для нового компьютера. Перед каждым "
+            "восстановлением приложение автоматически сохраняет текущее состояние."
         )
         explanation.setWordWrap(True)
         layout.addWidget(explanation)
-        controls = QGridLayout()
-        create = QPushButton("Создать резервную копию")
+        controls = QHBoxLayout()
+        create = QPushButton("Создать копию сейчас")
+        create.setObjectName("createBackupButton")
         create.clicked.connect(self._create)
-        verify = QPushButton("Проверить выбранную")
-        verify.clicked.connect(self._verify)
-        restore = QPushButton("Восстановить выбранную")
+        restore = QPushButton("Восстановить из файла")
+        restore.setObjectName("restoreBackupButton")
         restore.clicked.connect(self._restore)
-        refresh = QPushButton("Обновить список")
-        refresh.clicked.connect(self.refresh)
-        controls.addWidget(create, 0, 0)
-        controls.addWidget(verify, 0, 1)
-        controls.addWidget(restore, 1, 0)
-        controls.addWidget(refresh, 1, 1)
-        controls.setColumnStretch(2, 1)
+        controls.addWidget(create)
+        controls.addWidget(restore)
+        controls.addStretch()
         layout.addLayout(controls)
-        self._table = QTableWidget(0, 3)
-        self._table.setHorizontalHeaderLabels(["Файл", "Размер", "Изменён"])
-        self._table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
-        self._table.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
-        self._table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
-        self._table.horizontalHeader().setStretchLastSection(True)
-        layout.addWidget(self._table)
+        self._status = QLabel()
+        self._status.setObjectName("backupStatus")
+        self._status.setWordWrap(True)
+        layout.addWidget(self._status)
+        layout.addStretch()
         self.refresh()
 
     def refresh(self) -> None:
-        self._entries = self._service.list()
-        self._table.setRowCount(len(self._entries))
-        for row, entry in enumerate(self._entries):
-            values = (
-                entry.path.name,
-                _size(entry.size_bytes),
-                entry.modified_at.isoformat(timespec="seconds"),
+        entries = self._service.list()
+        if not entries:
+            self._status.setText(
+                "Статус: копий пока нет.\n"
+                f"Папка для копий: {self._service.backup_directory}"
             )
-            for column, value in enumerate(values):
-                cell = QTableWidgetItem(value)
-                cell.setData(Qt.ItemDataRole.UserRole, str(entry.path))
-                self._table.setItem(row, column, cell)
-
-    def _selected_path(self) -> Path | None:
-        row = self._table.currentRow()
-        return self._entries[row].path if 0 <= row < len(self._entries) else None
+            return
+        latest = entries[0]
+        self._status.setText(
+            "Статус: последняя копия проверена при создании.\n"
+            f"Файл: {latest.path}\n"
+            f"Размер: {_size(latest.size_bytes)}\n"
+            f"Создана: {latest.modified_at.strftime('%d.%m.%Y %H:%M:%S')}"
+        )
 
     def _create(self) -> None:
         try:
             path = self._service.create()
         except (PersistenceError, OSError) as error:
+            self._status.setText(f"Статус: копию создать не удалось.\nПричина: {error}")
             QMessageBox.critical(self, "Ошибка резервного копирования", str(error))
             return
         self.refresh()
-        QMessageBox.information(self, "Копия создана", f"Создана и проверена:\n{path}")
-
-    def _verify(self) -> None:
-        path = self._selected_path()
-        if path is None:
-            QMessageBox.information(self, "Копия не выбрана", "Сначала выберите резервную копию.")
-            return
-        try:
-            self._service.verify(path)
-        except PersistenceError as error:
-            QMessageBox.critical(self, "Копия повреждена", str(error))
-            return
         QMessageBox.information(
-            self, "Проверка завершена", "Резервная копия целостна и совместима."
+            self,
+            "Копия создана и проверена",
+            f"Файл:\n{path}\n\nИнструкция:\n{path.parent / 'README.txt'}",
         )
 
     def _restore(self) -> None:
-        path = self._selected_path()
-        if path is None:
-            QMessageBox.information(self, "Копия не выбрана", "Сначала выберите резервную копию.")
+        selected, _ = QFileDialog.getOpenFileName(
+            self,
+            "Выберите резервную копию AI Laptop Hunter",
+            str(self._service.backup_directory),
+            "Резервная копия AI Laptop Hunter (*.sqlite3);;Все файлы (*)",
+        )
+        if not selected:
+            return
+        path = Path(selected)
+        try:
+            self._service.verify(path)
+        except (PersistenceError, OSError) as error:
+            self._status.setText(f"Статус: выбранный файл не прошёл проверку.\nПричина: {error}")
+            QMessageBox.critical(self, "Копия не прошла проверку", str(error))
             return
         answer = QMessageBox.question(
             self,
@@ -116,9 +110,15 @@ class BackupPanel(QWidget):
         try:
             safety = self._service.restore(path)
         except (PersistenceError, OSError) as error:
+            self._status.setText(f"Статус: восстановление не выполнено.\nПричина: {error}")
             QMessageBox.critical(self, "Восстановление не выполнено", str(error))
             return
         self.refresh()
+        self._status.setText(
+            "Статус: данные восстановлены из проверенного файла.\n"
+            f"Источник: {path}\n"
+            f"Автоматическая страховочная копия: {safety}"
+        )
         QMessageBox.information(
             self,
             "База восстановлена",

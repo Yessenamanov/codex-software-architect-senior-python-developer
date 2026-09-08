@@ -58,6 +58,10 @@ def test_dashboard_constructs_all_tabs_offscreen(tmp_path: Path) -> None:
         assert tabs.tabText(8) == "Настройки"
         assert tabs.tabText(9) == "Сбор OLX"
         assert window.windowTitle() == "AI Laptop Hunter 0.1.0"
+        backup_page = tabs.widget(10)
+        assert backup_page is not None
+        backup_buttons = {button.text() for button in backup_page.findChildren(QPushButton)}
+        assert backup_buttons == {"Создать копию сейчас", "Восстановить из файла"}
         window.resize(800, 600)
         window.show()
         application.processEvents()

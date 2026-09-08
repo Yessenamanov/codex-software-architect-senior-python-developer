@@ -17,18 +17,18 @@ artifacts.
 ## Install and pair the Chrome extension
 
 1. Create a dedicated Google Chrome profile for AI Laptop Hunter.
-2. Open `chrome://extensions`, enable **Developer mode**, and choose **Load unpacked**.
-3. Select `%LOCALAPPDATA%\Programs\AI Laptop Hunter\chrome-extension` for an installed
-   build, or `chrome-extension` inside the extracted development ZIP.
-4. Copy the 32-character extension ID shown by Chrome into the desktop collector allow-list.
+2. On the desktop **Сбор OLX** screen, press **Открыть расширения Chrome** and enable
+   **Developer mode**.
+3. Press **Открыть папку расширения**, choose **Load unpacked** in Chrome, and select the
+   folder that the application opened.
+4. The packaged manifest keeps the allow-listed ID stable; no ID needs to be copied.
 5. In the desktop **Сбор OLX** screen, copy the pairing code and enter it in the extension
    popup. Treat this code as a secret.
 6. Complete the visible manual run, restart-recovery check, and bounded live soak before
    scheduled collection is enabled.
 
 Loading an updated unpacked directory may require **Reload** on `chrome://extensions`.
-Pair again only if Chrome assigns a different extension ID or the private pairing state was
-removed.
+Pair again only if the private pairing state was removed.
 
 ## Emergency disable
 
@@ -40,14 +40,16 @@ before resuming.
 
 ## Backup and repair
 
-Create a verified backup from the desktop before upgrades or repair. Runtime data is stored
-under `%LOCALAPPDATA%\AI Laptop Hunter`; pairing tokens are stored separately and are not
-part of GitHub source or database backups.
+Press **Создать копию сейчас** before upgrades or repair. The application verifies the copy,
+shows its exact path, and writes `README.txt` beside it. Runtime data is stored under
+`%LOCALAPPDATA%\AI Laptop Hunter`; pairing tokens are stored separately and are not part of
+GitHub source or database backups.
 
 For a program-file repair, close the application, reinstall the same or newer version to the
 same directory, reload the unpacked extension, then run **Диагностика**. Do not delete or
 replace the runtime-data directory. Restore a database only through the desktop restore flow,
-which creates a safety copy and checks integrity and migration compatibility.
+which accepts a file from any folder, checks integrity and migration compatibility, and
+creates a safety copy before replacement.
 
 ## Uninstall
 

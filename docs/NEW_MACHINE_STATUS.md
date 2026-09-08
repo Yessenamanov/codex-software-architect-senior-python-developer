@@ -15,9 +15,10 @@ Desktop lists the repository, but Windows capture/input failed with an unsupport
 interface. No credentials were extracted or changed.
 
 The `.venv` uses Python 3.12.14 from the bundled local runtime. Base, development,
-and PyInstaller dependencies are installed. This environment depends on that local
-Python runtime remaining available; use the standard bootstrap if it is removed.
-OCR models, Chromium, Telegram, and Inno Setup are not installed or configured.
+PyInstaller, OCR, and Telegram dependencies are installed. This environment depends on
+that local Python runtime remaining available; use the standard bootstrap if it is removed.
+Google Chrome and Inno Setup 6.7.3 are installed. Telegram application support is packaged,
+but the user's bot token and chat connection are intentionally not configured in source control.
 
 The launcher in the task's `outputs` directory sets LOCALAPPDATA for the launched
 process to the project's ignored `data/local-appdata` directory. This isolates the
@@ -71,10 +72,9 @@ jobs, rechecks seller eligibility, retries failures with configured bounds, dele
 photos after OCR, and persists one idempotent versioned analysis result. It remains disabled
 with the OLX gate until the approved operating limits and packaged OCR runtime are ready.
 
-Backup update 2026-09-08: the application now creates an initial verified SQLite backup when
-none exists and schedules later copies at the configured 24-hour interval. The scheduler sleeps
-until work is due, uses independent SQLite connections, retains the configured number of copies,
-and retries a failed attempt without stopping the application.
+Backup update 2026-09-08: backup creation is explicitly manual. The two-button screen creates
+and verifies a copy, displays its exact path, writes a nearby `README.txt` for a new computer,
+and restores a selected file from any folder only after verification and an automatic safety copy.
 
 UI update 2026-09-07: collector search/detail/ingestion progress and explicit cancellation
 are visible in the desktop screen. The crowded Seller, Deals, and Backup action groups now
@@ -99,3 +99,12 @@ resource. Two bounded windowed OLX runs passed with a full Chrome and desktop-lo
 restart between them. The isolated database retained one advertisement, one snapshot, no
 false price-history event, valid foreign keys, and `integrity_check=ok`. Scheduled collection
 remains disabled until OLX access, rate, retention, and a longer bounded-soak gate are recorded.
+
+Release update 2026-09-08: Inno Setup 6.7.3 compiled the production installer and an isolated
+smoke-test installer. The full lifecycle test installed the application, started the installed
+executable, imported and migrated a legacy database, verified the Windows Telegram credential
+vault, uninstalled the application, and confirmed that user data remained. The portable ZIP and
+installer both have generated SHA-256 sidecars in `artifacts/`. Live Telegram delivery still
+requires the user's BotFather token through the in-application **Настройки** screen. Autonomous
+OLX scheduling remains disabled while the actual Help Center response and approved operating
+limits are pending.

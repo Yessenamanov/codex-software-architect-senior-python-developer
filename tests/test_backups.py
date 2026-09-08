@@ -2,6 +2,7 @@ import sqlite3
 from datetime import UTC, datetime
 from pathlib import Path
 
+from ai_laptop_hunter.application.backup_service import BackupService
 from ai_laptop_hunter.infrastructure.backups import create_backup, restore_backup, verify_backup
 from ai_laptop_hunter.infrastructure.sqlite import initialize_database
 
@@ -90,4 +91,65 @@ def test_restore_validates_source_and_preserves_pre_restore_safety_copy(tmp_path
         ]
     finally:
         safety_connection.close()
+        connection.close()
+
+
+def test_restore_accepts_a_verified_backup_from_an_external_folder(tmp_path: Path) -> None:
+    database_path = tmp_path / "data" / "application.sqlite3"
+    backup_directory = tmp_path / "backups"
+    external_directory = tmp_path / "usb-drive"
+    connection = initialize_database(database_path)
+    connection.execute(
+        """
+        INSERT INTO settings(key, value_json, updated_at)
+        VALUES ('restore_marker', '"from-external-file"', 'now')
+        """
+    )
+    connection.commit()
+    external_backup = create_backup(
+        database_path,
+        external_directory,
+        retention_count=1,
+        created_at=datetime(2026, 8, 13, 10, 0, tzinfo=UTC),
+    )
+    connection.execute("DELETE FROM settings WHERE key = 'restore_marker'")
+    connection.commit()
+
+    safety = restore_backup(
+        backup_path=external_backup,
+        database_path=database_path,
+        active_connection=connection,
+        backup_directory=backup_directory,
+        retention_count=3,
+        restored_at=datetime(2026, 8, 13, 11, 0, tzinfo=UTC),
+    )
+
+    try:
+        assert safety.parent == backup_directory
+        assert connection.execute(
+            "SELECT value_json FROM settings WHERE key = 'restore_marker'"
+        ).fetchone() == ('"from-external-file"',)
+    finally:
+        connection.close()
+
+
+def test_manual_backup_writes_new_computer_restore_instructions(tmp_path: Path) -> None:
+    database_path = tmp_path / "data" / "application.sqlite3"
+    backup_directory = tmp_path / "backups"
+    connection = initialize_database(database_path)
+    service = BackupService(
+        database_path=database_path,
+        backup_directory=backup_directory,
+        retention_count=3,
+        active_connection=connection,
+    )
+
+    backup = service.create(datetime(2026, 8, 14, 10, 0, tzinfo=UTC))
+
+    try:
+        service.verify(backup)
+        instructions = (backup_directory / "README.txt").read_text(encoding="utf-8")
+        assert "Восстановить из файла" in instructions
+        assert r"%LOCALAPPDATA%\AI Laptop Hunter\backups" in instructions
+    finally:
         connection.close()

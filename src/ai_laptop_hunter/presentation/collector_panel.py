@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import UTC, datetime
 
 from PySide6.QtCore import QTimer
@@ -14,13 +15,20 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from ai_laptop_hunter.application.chrome_extension_setup import ChromeExtensionSetup
 from ai_laptop_hunter.application.collector_runtime import ChromeCollectorRuntime
+from ai_laptop_hunter.domain.errors import ExternalServiceError
 
 
 class CollectorPanel(QWidget):
-    def __init__(self, runtime: ChromeCollectorRuntime) -> None:
+    def __init__(
+        self,
+        runtime: ChromeCollectorRuntime,
+        extension_setup: ChromeExtensionSetup | None = None,
+    ) -> None:
         super().__init__()
         self._runtime = runtime
+        self._extension_setup = extension_setup
         layout = QVBoxLayout(self)
         title = QLabel("Автоматический сбор OLX")
         title.setStyleSheet("font-size: 20px; font-weight: 600;")
@@ -33,6 +41,10 @@ class CollectorPanel(QWidget):
         self._error = QLabel()
         self._error.setWordWrap(True)
         layout.addWidget(self._error)
+        self._setup_status = QLabel()
+        self._setup_status.setObjectName("chromeExtensionSetupStatus")
+        self._setup_status.setWordWrap(True)
+        layout.addWidget(self._setup_status)
         self._progress = QProgressBar()
         self._progress.setRange(0, 1)
         self._progress.setValue(0)
@@ -48,12 +60,27 @@ class CollectorPanel(QWidget):
         self._pause = QPushButton()
         self._pause.clicked.connect(self._toggle_pause)
         layout.addWidget(self._pause)
+        if extension_setup is not None:
+            open_chrome = QPushButton("Открыть расширения Chrome")
+            open_chrome.setObjectName("openChromeExtensionsButton")
+            open_chrome.clicked.connect(self._open_chrome_extensions)
+            layout.addWidget(open_chrome)
+            open_folder = QPushButton("Открыть папку расширения")
+            open_folder.setObjectName("openChromeExtensionFolderButton")
+            open_folder.clicked.connect(self._open_extension_folder)
+            layout.addWidget(open_folder)
         pairing = QPushButton("Скопировать код сопряжения")
+        pairing.setObjectName("copyPairingCodeButton")
         pairing.clicked.connect(self._copy_pairing_code)
         layout.addWidget(pairing)
         note = QLabel(
             "Код вставляется один раз в расширение AI Laptop Hunter. Управляемые вкладки "
             "открываются последовательно и закрываются после чтения."
+            + (
+                f"\nПапка расширения: {extension_setup.extension_directory}"
+                if extension_setup is not None
+                else ""
+            )
         )
         note.setWordWrap(True)
         layout.addWidget(note)
@@ -127,7 +154,34 @@ class CollectorPanel(QWidget):
 
     def _copy_pairing_code(self) -> None:
         QApplication.clipboard().setText(self._runtime.pairing_code())
-        self._status.setText("Код сопряжения скопирован. Вставьте его в расширение Chrome.")
+        self._setup_status.setText(
+            "Код сопряжения скопирован. Вставьте его в расширение Chrome."
+        )
+
+    def _open_chrome_extensions(self) -> None:
+        self._run_setup_action(
+            self._extension_setup.open_extensions_page if self._extension_setup else None,
+            "Открыта страница расширений Chrome. Включите режим разработчика и нажмите "
+            "«Загрузить распакованное расширение».",
+        )
+
+    def _open_extension_folder(self) -> None:
+        self._run_setup_action(
+            self._extension_setup.open_extension_directory if self._extension_setup else None,
+            "Папка расширения открыта. Выберите именно эту папку в окне Chrome.",
+        )
+
+    def _run_setup_action(
+        self, action: Callable[[], None] | None, success_message: str
+    ) -> None:
+        if action is None:
+            return
+        try:
+            action()
+        except ExternalServiceError as error:
+            self._setup_status.setText(f"Статус настройки: {error}")
+            return
+        self._setup_status.setText(f"Статус настройки: {success_message}")
 
 
 def _last_success(value: datetime | None) -> str:
