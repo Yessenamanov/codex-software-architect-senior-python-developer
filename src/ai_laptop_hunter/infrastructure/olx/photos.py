@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+import shutil
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -21,6 +23,7 @@ _MEDIA_EXTENSIONS = {
     "image/png": ".png",
     "image/webp": ".webp",
 }
+LOGGER = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True, slots=True)
@@ -180,6 +183,32 @@ class OlxPhotoDownloader:
                     raise ExternalServiceError("Cannot write a temporary OLX photo") from error
                 paths.append(path)
             yield tuple(paths)
+
+
+def cleanup_stale_photo_batches(cache_directory: Path) -> int:
+    """Remove only abandoned downloader-owned directories after an interrupted process."""
+    if not cache_directory.exists():
+        return 0
+    try:
+        root = cache_directory.resolve(strict=True)
+        candidates = tuple(cache_directory.glob("listing-*"))
+    except OSError as error:
+        raise ExternalServiceError("Cannot inspect the temporary OLX photo cache") from error
+    removed = 0
+    for candidate in candidates:
+        try:
+            if (
+                not candidate.is_dir()
+                or candidate.is_symlink()
+                or candidate.is_junction()
+                or candidate.resolve(strict=True).parent != root
+            ):
+                continue
+            shutil.rmtree(candidate)
+            removed += 1
+        except OSError as error:
+            LOGGER.warning("Cannot remove stale OLX photo batch %s: %s", candidate.name, error)
+    return removed
 
 
 def _validated_image_extension(content: bytes, media_type: str) -> str:

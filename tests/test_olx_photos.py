@@ -10,6 +10,7 @@ from ai_laptop_hunter.infrastructure.olx.photos import (
     OlxPhotoDownloader,
     PhotoDownloadLimits,
     UrllibPhotoFetcher,
+    cleanup_stale_photo_batches,
 )
 
 PHOTO_ONE = "https://frankfurt.apollo.olxcdn.com/v1/files/one-KZ/image"
@@ -127,3 +128,17 @@ class _FakeOpener:
 def test_network_fetcher_rejects_declared_oversized_response() -> None:
     with pytest.raises(ExternalServiceError, match="per-image byte limit"):
         UrllibPhotoFetcher(_FakeOpener()).fetch(PHOTO_ONE, max_bytes=32, timeout_seconds=2)
+
+
+def test_startup_cleanup_removes_only_abandoned_photo_batches(tmp_path: Path) -> None:
+    cache = tmp_path / "photo-cache"
+    stale = cache / "listing-abandoned"
+    unrelated = cache / "keep-me"
+    stale.mkdir(parents=True)
+    unrelated.mkdir()
+    (stale / "01.jpg").write_bytes(b"private temporary evidence")
+    (unrelated / "note.txt").write_text("keep", encoding="utf-8")
+
+    assert cleanup_stale_photo_batches(cache) == 1
+    assert stale.exists() is False
+    assert (unrelated / "note.txt").read_text(encoding="utf-8") == "keep"

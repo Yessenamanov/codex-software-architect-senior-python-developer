@@ -19,7 +19,11 @@ from ai_laptop_hunter.config.models import ApplicationSettings
 from ai_laptop_hunter.domain.listings import ListingDetails
 from ai_laptop_hunter.infrastructure.knowledge_base.json_file import load_knowledge_base
 from ai_laptop_hunter.infrastructure.ocr.paddle import create_local_paddle_ocr
-from ai_laptop_hunter.infrastructure.olx.photos import OlxPhotoDownloader, PhotoDownloadLimits
+from ai_laptop_hunter.infrastructure.olx.photos import (
+    OlxPhotoDownloader,
+    PhotoDownloadLimits,
+    cleanup_stale_photo_batches,
+)
 from ai_laptop_hunter.infrastructure.repositories.analysis import SQLiteAnalysisRepository
 from ai_laptop_hunter.infrastructure.repositories.analysis_jobs import (
     SQLiteAnalysisJobRepository,
@@ -204,9 +208,13 @@ class AnalysisWorkerRuntime:
     ) -> AnalysisJobProcessor:
         _prepare_private_ocr_runtime(self._application_data / "ocr-runtime")
         worker = self._settings.analysis_worker
+        photo_cache = self._application_data / "cache" / "olx-photos"
+        removed = cleanup_stale_photo_batches(photo_cache)
+        if removed:
+            LOGGER.info("Removed %s stale OLX photo batch(es)", removed)
         pipeline = AnalyzeListingPhotos(
             OlxPhotoDownloader(
-                self._application_data / "cache" / "olx-photos",
+                photo_cache,
                 PhotoDownloadLimits(
                     max_images=worker.max_images,
                     max_bytes_per_image=worker.max_bytes_per_image,

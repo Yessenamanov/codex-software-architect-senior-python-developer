@@ -130,6 +130,9 @@ analysis persistence prevents a crash between analysis storage and queue settlem
 duplicating an analysis run. Current seller eligibility is checked again at claim time, so a
 new blacklist or commercial classification prevents image download and OCR. The worker and
 collector remain disabled by default until their shared OLX operating-policy gate is closed.
+On worker startup, abandoned `listing-*` photo directories are removed only when they resolve
+directly inside the dedicated cache and are neither links nor junctions; unrelated files and
+directories are left intact.
 
 ## OLX integration feasibility — verified 2026-08-11
 
