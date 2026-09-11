@@ -52,7 +52,11 @@ try {
     & $InnoCompiler "/DAppVersion=$version" "/DSourceDir=$distribution" "/DDefaultInstallDir=$smokeDefaultDirectory" "/DSmokeTestMode" "/O$smokeCompilerOutput" $installerScript
     if ($LASTEXITCODE -ne 0) { throw "Inno Setup smoke compilation failed" }
     $smokeInstaller = Join-Path $smokeCompilerOutput "ai-laptop-hunter-setup-$version-windows-x64.exe"
-    & $PythonExecutable scripts\smoke_windows_installer.py $smokeInstaller (Join-Path $projectRoot "build")
+    # Keep the installed test tree below MAX_PATH on GitHub-hosted runners. The
+    # checkout path is already long and PaddleX contains deeply nested assets.
+    $smokeWorkRoot = Join-Path ([System.IO.Path]::GetTempPath()) "aih-installer-smoke"
+    New-Item -ItemType Directory -Path $smokeWorkRoot -Force | Out-Null
+    & $PythonExecutable scripts\smoke_windows_installer.py $smokeInstaller $smokeWorkRoot
     if ($LASTEXITCODE -ne 0) { throw "Installer lifecycle smoke test failed" }
     $hash = (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash.ToLowerInvariant()
     $hashFile = "$installer.sha256"

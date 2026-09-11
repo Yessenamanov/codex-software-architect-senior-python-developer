@@ -132,7 +132,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: installer-lifecycle-logs
-          path: build/installer-smoke-*/**/*.log
+          path: ${{ runner.temp }}/aih-installer-smoke/installer-smoke-*/**/*.log
           if-no-files-found: warn
           retention-days: 7
 
