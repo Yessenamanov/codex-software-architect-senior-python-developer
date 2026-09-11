@@ -40,6 +40,10 @@ dedicated laptop-search icon.
 
 Moving to a new computer? Start with the [clean Windows handoff guide](docs/FRESH_WINDOWS_HANDOFF.md). The original project specification is preserved as [docs/SRS.md](docs/SRS.md), and `AGENTS.md` tells a future Codex session how to continue without assuming that tools are already installed.
 
+For the exact current rating-feedback behavior, the planned self-service training package,
+safe future calibration, OLX enablement, and remaining UI issue, read
+[the rating and continuation handoff](docs/RATING_TRAINING_HANDOFF.md).
+
 ## Setup
 
 ```powershell

@@ -12,6 +12,9 @@
   actions backed by actual local readiness checks.
 - Added append-only four-class listing feedback with structured reasons and visible progress
   toward the 300-example rating-calibration gate.
+- Added a complete cross-computer handoff for rating feedback, future self-service training,
+  guarded policy calibration/import, OLX activation, release transfer, and the remaining
+  collector-screen contrast defect.
 - Added previewable, audited source-evidence redaction with an approval-gated retention period,
   startup enforcement when enabled, and source rehydration when a listing is observed again.
 - Replaced the platform-default desktop styling with a consistent hybrid interface: dark

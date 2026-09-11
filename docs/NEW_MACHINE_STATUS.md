@@ -160,3 +160,10 @@ per-user database, and migrated it from eight to nine versions. SQLite integrity
 and every pre-existing row projected onto the old schema matched the pre-update safety copy.
 The desktop shortcut and packaged Chrome extension remain present, and the current production
 installer plus its SHA-256 sidecar were copied to the desktop for offline use.
+
+Handoff update 2026-09-11: rating feedback is durable training evidence but does not currently
+retrain the rating policy. The user wants a self-service export and eventually guarded local
+recalibration that can operate when Codex is unavailable. The complete requirements, data-safety
+rules, evaluation gates, OLX activation steps, transfer procedure, and the observed dark collector
+scroll-area regression are recorded in `docs/RATING_TRAINING_HANDOFF.md`. Treat that document as
+required reading on a replacement computer.

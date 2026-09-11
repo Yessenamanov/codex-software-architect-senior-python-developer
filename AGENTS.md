@@ -5,7 +5,8 @@ These instructions are for any Codex session continuing the project, especially 
 ## Read first
 
 1. Read `docs/SRS.md` completely. It is the preserved source specification from the original computer.
-2. Read `README.md`, `TODO.md`, `CHANGELOG.md`, and `docs/architecture.md` before changing code.
+2. Read `README.md`, `TODO.md`, `CHANGELOG.md`, `docs/architecture.md`, and
+   `docs/RATING_TRAINING_HANDOFF.md` before changing code.
 3. Inspect `git status`, recent commits, and the full test suite. Preserve unrelated user changes.
 
 ## Non-negotiable project rules
@@ -62,9 +63,10 @@ These are calibration seeds and historical evidence, not permanent market-price 
 
 ## Current OLX collection direction
 
-The user selected a dedicated Google Chrome Manifest V3 extension connected to the desktop
-application through an authenticated loopback protocol. Read
-`docs/CHROME_EXTENSION_SPEC.md` before implementing it. Automated collection remains disabled
-until real pages are captured as anonymized fixtures, parsing and failure contracts pass,
-and conservative operating limits and circuit breakers are present. Do not fabricate page
-fields, seller identities, permissions, or access behavior.
+The dedicated Google Chrome Manifest V3 extension, authenticated loopback, bounded collector,
+restart recovery, offline acceptance, OCR handoff, and self-service OLX approval switch are
+implemented. Read `docs/CHROME_EXTENSION_SPEC.md` and `docs/RATING_TRAINING_HANDOFF.md` before
+changing them. Automated collection remains disabled until the user receives and records OLX's
+written access, rate, scope, and retention terms and the final bounded live soak passes. Rating
+feedback is stored but does not retrain the policy automatically. Do not fabricate page fields,
+seller identities, permissions, access behavior, model quality, or approved limits.

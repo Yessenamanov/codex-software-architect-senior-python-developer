@@ -123,6 +123,12 @@ must not be enabled until those gates and the relevant stage acceptance tests pa
 - [x] Complete responsive PySide6 UI polish and connect approved collection progress states.
 - [x] Add a first-run checklist with direct Chrome, extension, Telegram, backup, and pairing actions.
 - [x] Add an append-only rating-labelling workflow with reasons and calibration progress.
+- [ ] Add a one-button sanitized JSON/CSV training-package export with README, SHA-256,
+  verification result, exact path, and labelled-count status.
+- [ ] Add a leakage-safe offline calibration/evaluation pipeline and a validated versioned
+  policy import with preview, explicit activation, and rollback.
+- [ ] Add opt-in autonomous local recalibration only after minimum coverage, untouched-holdout
+  acceptance, shadow operation, audit history, and automatic rollback are implemented.
 - [x] Add validated local search settings for interval, notification score, price-drop threshold, and cities.
 
 ## Scheduling
@@ -154,4 +160,6 @@ must not be enabled until those gates and the relevant stage acceptance tests pa
   trusted certificate only before a future public release.
 - [x] Complete live Telegram setup and test-message delivery acceptance with the user's bot.
 - [x] Load-test 100,000 listings and recovery from process interruption.
+- [ ] Fix the dark `QScrollArea` content background on the light-theme **Сбор OLX** screen and
+  rerun responsive visual verification before the next executable/installer build.
 - [ ] Run acceptance tests on real approved fixtures and tune only against labelled outcomes.
