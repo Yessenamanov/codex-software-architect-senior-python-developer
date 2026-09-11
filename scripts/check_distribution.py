@@ -9,6 +9,9 @@ from pathlib import Path
 REQUIRED_FILES = frozenset(
     {
         "default.toml",
+        "app_icon.png",
+        "Inter-Variable.ttf",
+        "OFL.txt",
         "knowledge_base.json",
         "seed_deals.json",
     }

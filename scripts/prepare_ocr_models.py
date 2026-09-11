@@ -9,10 +9,7 @@ import tempfile
 from pathlib import Path
 from urllib.request import urlopen
 
-BASE_URL = (
-    "https://paddle-model-ecology.bj.bcebos.com/paddlex/official_inference_model/"
-    "paddle3.0.0"
-)
+BASE_URL = "https://paddle-model-ecology.bj.bcebos.com/paddlex/official_inference_model/paddle3.0.0"
 MODELS: dict[str, dict[str, str]] = {
     "PP-OCRv6_medium_det": {
         "inference.json": "0f1a7ec35da36173529c7a60238b7f7919e3831929c3f700ad90ad4896adecd5",
@@ -48,14 +45,18 @@ def _download_model(model_name: str, target: Path, expected_files: dict[str, str
         extracted.mkdir()
         with tarfile.open(archive) as bundle:
             bundle.extractall(extracted, filter="data")
-        candidates = [
-            directory
-            for directory in extracted.rglob(model_name)
-            if directory.is_dir()
+        candidates = {
+            path.parent
+            for filename in expected_files
+            for path in extracted.rglob(filename)
+            if path.is_file()
+        }
+        verified_sources = [
+            directory for directory in candidates if _verified(directory, expected_files)
         ]
-        source = candidates[0] if candidates else extracted
-        if not _verified(source, expected_files):
+        if len(verified_sources) != 1:
             raise RuntimeError(f"Downloaded OCR model failed checksum validation: {model_name}")
+        source = verified_sources[0]
         staged = destination_sibling(target)
         shutil.copytree(source, staged)
         if target.exists():
@@ -73,8 +74,7 @@ def destination_sibling(target: Path) -> Path:
 
 def _verified(directory: Path, expected_files: dict[str, str]) -> bool:
     return all(
-        (directory / name).is_file()
-        and _sha256(directory / name) == expected_hash
+        (directory / name).is_file() and _sha256(directory / name) == expected_hash
         for name, expected_hash in expected_files.items()
     )
 

@@ -27,9 +27,7 @@ NOTIFICATION = PendingNotification(
 def test_telegram_client_posts_bounded_plain_text_message() -> None:
     requests: list[tuple[str, dict[str, object], float]] = []
 
-    def request(
-        url: str, payload: Mapping[str, object], timeout: float
-    ) -> TelegramApiResponse:
+    def request(url: str, payload: Mapping[str, object], timeout: float) -> TelegramApiResponse:
         requests.append((url, dict(payload), timeout))
         return TelegramApiResponse(200, {"ok": True, "result": {"message_id": 1}})
 
@@ -50,9 +48,7 @@ def test_telegram_client_posts_bounded_plain_text_message() -> None:
 def test_telegram_client_discovers_latest_private_chat_without_reading_message_text() -> None:
     requests: list[dict[str, object]] = []
 
-    def request(
-        _url: str, payload: Mapping[str, object], _timeout: float
-    ) -> TelegramApiResponse:
+    def request(_url: str, payload: Mapping[str, object], _timeout: float) -> TelegramApiResponse:
         requests.append(dict(payload))
         return TelegramApiResponse(
             200,

@@ -51,15 +51,11 @@ async def _exercise_server(tmp_path: Path, port: int) -> None:
             await websocket.send(json.dumps(hello))
             assert json.loads(await websocket.recv())["type"] == "hello_ack"
             await websocket.send(
-                json.dumps(
-                    {"type": "ping", "protocol_version": "1.0", "request_id": "ping-one"}
-                )
+                json.dumps({"type": "ping", "protocol_version": "1.0", "request_id": "ping-one"})
             )
             assert json.loads(await websocket.recv())["type"] == "pong"
             await websocket.send(
-                json.dumps(
-                    {"type": "ping", "protocol_version": "1.0", "request_id": "ping-one"}
-                )
+                json.dumps({"type": "ping", "protocol_version": "1.0", "request_id": "ping-one"})
             )
             try:
                 await websocket.recv()

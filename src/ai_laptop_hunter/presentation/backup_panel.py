@@ -55,8 +55,7 @@ class BackupPanel(QWidget):
         entries = self._service.list()
         if not entries:
             self._status.setText(
-                "Статус: копий пока нет.\n"
-                f"Папка для копий: {self._service.backup_directory}"
+                f"Статус: копий пока нет.\nПапка для копий: {self._service.backup_directory}"
             )
             return
         latest = entries[0]

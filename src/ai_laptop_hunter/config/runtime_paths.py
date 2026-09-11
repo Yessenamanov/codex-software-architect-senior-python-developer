@@ -21,6 +21,8 @@ class RuntimePaths:
     local_config: Path
     seed_deals: Path
     knowledge_base: Path
+    app_icon: Path
+    app_font: Path
     ocr_models: Path
     chrome_extension: Path
     legacy_database_candidates: tuple[Path, ...]
@@ -55,6 +57,14 @@ def resolve_runtime_paths(
         bundled / "knowledge_base.json",
         detected_source / "resources" / "knowledge_base.json",
     )
+    app_icon = _asset(
+        bundled / "app_icon.png",
+        detected_source / "resources" / "icons" / "app_icon.png",
+    )
+    app_font = _asset(
+        bundled / "Inter-Variable.ttf",
+        detected_source / "resources" / "fonts" / "Inter-Variable.ttf",
+    )
     ocr_models = _directory_asset(
         bundled / "ocr-models",
         detected_source / "data" / "ocr-runtime" / "paddlex" / "official_models",
@@ -79,6 +89,8 @@ def resolve_runtime_paths(
         local_config=application_data / "config" / "local.toml",
         seed_deals=seed_deals,
         knowledge_base=knowledge_base,
+        app_icon=app_icon,
+        app_font=app_font,
         ocr_models=ocr_models,
         chrome_extension=chrome_extension,
         legacy_database_candidates=candidates,

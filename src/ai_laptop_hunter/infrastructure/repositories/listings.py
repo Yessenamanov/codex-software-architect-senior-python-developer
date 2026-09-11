@@ -81,9 +81,7 @@ class SQLiteListingRepository:
         observed_at = _storage_timestamp(observation.observed_at)
         content_hash = _content_hash(observation)
         existing_price = self._current_price(observation.listing_id)
-        is_new_listing = existing_price is None and not self._listing_exists(
-            observation.listing_id
-        )
+        is_new_listing = existing_price is None and not self._listing_exists(observation.listing_id)
         self._upsert_current_listing(observation, observed_at)
         snapshot_id, created_snapshot = self._create_snapshot(
             observation, observed_at, content_hash
@@ -213,6 +211,7 @@ class SQLiteListingRepository:
                 published_at_text = excluded.published_at_text,
                 last_seen_at = excluded.last_seen_at,
                 status = 'active',
+                source_redacted_at = NULL,
                 photo_count = excluded.photo_count,
                 eligibility_status = CASE
                     WHEN advertisements.seller_id IS NOT NULL
@@ -283,7 +282,30 @@ class SQLiteListingRepository:
         ).fetchone()
         if row is None:
             raise PersistenceError("Snapshot insert did not produce a durable record")
-        return int(row[0]), False
+        snapshot_id = int(row[0])
+        redacted = self._connection.execute(
+            "SELECT source_redacted_at FROM listing_snapshots WHERE id = ?",
+            (snapshot_id,),
+        ).fetchone()
+        if redacted is not None and redacted[0] is not None:
+            self._connection.execute(
+                """
+                UPDATE listing_snapshots
+                SET title = ?, description = ?, price_minor = ?, currency_code = ?,
+                    published_at_text = ?, photo_urls_json = ?, source_redacted_at = NULL
+                WHERE id = ?
+                """,
+                (
+                    observation.title,
+                    observation.description,
+                    observation.price_minor,
+                    observation.currency_code,
+                    observation.published_at_text,
+                    json.dumps(observation.photo_urls, ensure_ascii=False, separators=(",", ":")),
+                    snapshot_id,
+                ),
+            )
+        return snapshot_id, False
 
     def _enqueue_analysis(self, snapshot_id: int, listing_id: str, queued_at: str) -> None:
         self._connection.execute(

@@ -34,9 +34,7 @@ class SecretRedactionFilter(logging.Filter):
 
     def __init__(self, fields: tuple[str, ...]) -> None:
         super().__init__()
-        self._telegram_url_pattern = re.compile(
-            r"(?i)(https://api\.telegram\.org/bot)[^/\s]+(/)"
-        )
+        self._telegram_url_pattern = re.compile(r"(?i)(https://api\.telegram\.org/bot)[^/\s]+(/)")
         escaped = [re.escape(field) for field in fields if field]
         names = "|".join(escaped)
         self._json_pattern = (

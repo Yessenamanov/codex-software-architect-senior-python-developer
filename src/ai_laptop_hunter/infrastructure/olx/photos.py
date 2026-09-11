@@ -104,9 +104,7 @@ class UrllibPhotoFetcher:
             with self._opener.open(request, timeout=timeout_seconds) as response:
                 validated_olx_photo_url(response.geturl())
                 if response.status != 200:
-                    raise ExternalServiceError(
-                        f"OLX photo server returned HTTP {response.status}"
-                    )
+                    raise ExternalServiceError(f"OLX photo server returned HTTP {response.status}")
                 media_type = (
                     response.headers.get("Content-Type", "").split(";", 1)[0].strip().lower()
                 )

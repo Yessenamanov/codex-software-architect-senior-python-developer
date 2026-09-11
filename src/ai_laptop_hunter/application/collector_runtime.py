@@ -227,9 +227,7 @@ class ChromeCollectorRuntime:
                                 navigation_timeout_ms=(
                                     self._settings.chrome_collector.navigation_timeout_ms
                                 ),
-                                minimum_delay_ms=(
-                                    self._settings.chrome_collector.minimum_delay_ms
-                                ),
+                                minimum_delay_ms=(self._settings.chrome_collector.minimum_delay_ms),
                             )
                         )
                 await asyncio.sleep(0.1)

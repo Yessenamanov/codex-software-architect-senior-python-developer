@@ -22,6 +22,10 @@ def test_default_configuration_is_valid() -> None:
     assert settings.chrome_collector.minimum_delay_ms == 10_000
     assert settings.analysis_worker.enabled is False
     assert settings.analysis_worker.max_attempts == 3
+    assert settings.retention.enabled is False
+    assert settings.retention.source_evidence_days == 90
+    assert settings.olx_approval.confirmed is False
+    assert settings.olx_approval.reference == ""
     assert policy_from_settings(settings.seller_intelligence).auto_ignore_score_threshold == 90
 
 
@@ -92,4 +96,29 @@ def test_chrome_collector_rejects_unsafe_navigation_delay(tmp_path: Path) -> Non
     config_path.write_text(invalid, encoding="utf-8")
 
     with pytest.raises(ConfigurationError, match="invalid or missing value"):
+        load_settings(config_path)
+
+
+def test_retention_period_is_bounded(tmp_path: Path) -> None:
+    source = Path("config/default.toml").read_text(encoding="utf-8")
+    invalid = source.replace("source_evidence_days = 90", "source_evidence_days = 0")
+    config_path = tmp_path / "default.toml"
+    config_path.write_text(invalid, encoding="utf-8")
+
+    with pytest.raises(ConfigurationError, match="invalid or missing value"):
+        load_settings(config_path)
+
+
+def test_collection_cannot_be_enabled_without_recorded_approval(tmp_path: Path) -> None:
+    source = Path("config/default.toml").read_text(encoding="utf-8")
+    invalid = source.replace("[olx]\n", "[olx]\n", 1).replace(
+        "[olx]\n# Disabled by default: enable only after recording the approved operating limits.\n"
+        "enabled = false",
+        "[olx]\n# Disabled by default: enable only after recording the approved operating limits.\n"
+        "enabled = true",
+    )
+    config_path = tmp_path / "default.toml"
+    config_path.write_text(invalid, encoding="utf-8")
+
+    with pytest.raises(ConfigurationError, match="recorded written approval"):
         load_settings(config_path)

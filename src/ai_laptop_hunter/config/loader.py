@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import tomllib
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -12,7 +13,9 @@ from ai_laptop_hunter.config.models import (
     ChromeCollectorSettings,
     DesktopSettings,
     LoggingSettings,
+    OlxApprovalSettings,
     OlxSettings,
+    RetentionSettings,
     SearchSettings,
     SellerIntelligenceSettings,
     StorageSettings,
@@ -39,6 +42,8 @@ def load_settings(
         olx = payload["olx"]
         chrome_collector = payload["chrome_collector"]
         analysis_worker = payload["analysis_worker"]
+        retention = payload["retention"]
+        olx_approval = payload["olx_approval"]
         application = payload["application"]
         privacy = payload["privacy"]
         seller_intelligence = payload["seller_intelligence"]
@@ -110,19 +115,26 @@ def load_settings(
             analysis_worker=AnalysisWorkerSettings(
                 enabled=_boolean(analysis_worker, "enabled"),
                 max_attempts=_positive_integer(analysis_worker, "max_attempts"),
-                retry_delay_seconds=_positive_integer(
-                    analysis_worker, "retry_delay_seconds"
-                ),
+                retry_delay_seconds=_positive_integer(analysis_worker, "retry_delay_seconds"),
                 max_images=_positive_integer(analysis_worker, "max_images"),
-                max_bytes_per_image=_positive_integer(
-                    analysis_worker, "max_bytes_per_image"
-                ),
+                max_bytes_per_image=_positive_integer(analysis_worker, "max_bytes_per_image"),
                 max_total_bytes=_positive_integer(analysis_worker, "max_total_bytes"),
                 download_timeout_seconds=_positive_integer(
                     analysis_worker, "download_timeout_seconds"
                 ),
                 ocr_language=_text(analysis_worker, "ocr_language"),
                 ocr_device=_text(analysis_worker, "ocr_device"),
+            ),
+            retention=RetentionSettings(
+                enabled=_boolean(retention, "enabled"),
+                source_evidence_days=_bounded_integer(
+                    retention, "source_evidence_days", minimum=1, maximum=3_650
+                ),
+            ),
+            olx_approval=OlxApprovalSettings(
+                confirmed=_boolean(olx_approval, "confirmed"),
+                reference=_optional_text(olx_approval, "reference"),
+                confirmed_at=_optional_text(olx_approval, "confirmed_at"),
             ),
             seller_intelligence=SellerIntelligenceSettings(
                 enabled=_boolean(seller_intelligence, "enabled"),
@@ -173,12 +185,27 @@ def load_settings(
         raise ConfigurationError(
             "chrome_collector.enabled requires at least one allowed extension ID"
         )
+    if (
+        settings.olx.enabled
+        or settings.chrome_collector.enabled
+        or settings.analysis_worker.enabled
+    ) and not settings.olx_approval.confirmed:
+        raise ConfigurationError("Enabled OLX automation requires a recorded written approval")
+    if settings.olx_approval.confirmed and (
+        not settings.olx_approval.reference or not settings.olx_approval.confirmed_at
+    ):
+        raise ConfigurationError("Recorded OLX approval requires a reference and confirmation date")
+    if settings.olx_approval.confirmed:
+        try:
+            confirmed_at = datetime.fromisoformat(settings.olx_approval.confirmed_at)
+        except ValueError as error:
+            raise ConfigurationError("Recorded OLX approval date is invalid") from error
+        if confirmed_at.tzinfo is None or confirmed_at.utcoffset() is None:
+            raise ConfigurationError("Recorded OLX approval date must include a timezone")
     if settings.analysis_worker.max_images > 50:
         raise ConfigurationError("analysis_worker.max_images must not exceed 50")
     if settings.analysis_worker.max_total_bytes < settings.analysis_worker.max_bytes_per_image:
-        raise ConfigurationError(
-            "analysis_worker.max_total_bytes must cover at least one image"
-        )
+        raise ConfigurationError("analysis_worker.max_total_bytes must cover at least one image")
     return settings
 
 
@@ -219,6 +246,13 @@ def _text(section: dict[str, Any], key: str) -> str:
     return value
 
 
+def _optional_text(section: dict[str, Any], key: str) -> str:
+    value = section[key]
+    if not isinstance(value, str) or "\n" in value or "\r" in value:
+        raise ValueError(key)
+    return value.strip()
+
+
 def _positive_integer(section: dict[str, Any], key: str) -> int:
     value = section[key]
     if not isinstance(value, int) or isinstance(value, bool) or value <= 0:
@@ -226,9 +260,7 @@ def _positive_integer(section: dict[str, Any], key: str) -> int:
     return value
 
 
-def _bounded_integer(
-    section: dict[str, Any], key: str, *, minimum: int, maximum: int
-) -> int:
+def _bounded_integer(section: dict[str, Any], key: str, *, minimum: int, maximum: int) -> int:
     value = _positive_integer(section, key)
     if not minimum <= value <= maximum:
         raise ValueError(key)
@@ -294,8 +326,7 @@ def _port(section: dict[str, Any], key: str) -> int:
 def _extension_ids(section: dict[str, Any], key: str) -> list[str]:
     values = _string_list(section, key)
     invalid = any(
-        len(value) != 32
-        or any(character not in "abcdefghijklmnop" for character in value)
+        len(value) != 32 or any(character not in "abcdefghijklmnop" for character in value)
         for value in values
     )
     if invalid:

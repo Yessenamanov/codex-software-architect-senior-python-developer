@@ -67,9 +67,9 @@ scheduled collection is enabled.
   fields from historical snapshots while retaining content hashes, normalized hardware facts,
   price history, timestamps, and the user's own deal records. No seller contact data is stored.
 
-The current database still retains snapshot descriptions and photo URLs. Automatic collection
-must not be enabled until the external policy is approved and the 90-day redaction job is
-implemented and tested.
+The configurable redaction job is implemented and tested but disabled. Automatic collection
+must not be enabled until OLX confirms the retention period and that exact value is recorded
+and enabled in the local configuration.
 
 ## Rating acceptance policy
 
@@ -90,5 +90,5 @@ can lead to a bad purchase.
 
 Store the OLX response date, responder, approved method, exact limits, permitted fields,
 retention terms, and any account/client-identification requirements in this document. Then
-implement the approved limiter and retention job, run the Stage D soak, and only afterward set
+configure the approved limiter and retention period, run the Stage D soak, and only afterward set
 the collector flags in the user's local configuration.

@@ -64,9 +64,7 @@ def test_download_rejects_foreign_origin_before_fetch(tmp_path: Path) -> None:
 
 def test_download_rejects_mismatched_image_signature_and_cleans_up(tmp_path: Path) -> None:
     class _InvalidFetcher:
-        def fetch(
-            self, url: str, *, max_bytes: int, timeout_seconds: float
-        ) -> tuple[bytes, str]:
+        def fetch(self, url: str, *, max_bytes: int, timeout_seconds: float) -> tuple[bytes, str]:
             return b"<html>not an image</html>", "image/jpeg"
 
     downloader = OlxPhotoDownloader(tmp_path / "cache", LIMITS, _InvalidFetcher())
@@ -82,9 +80,7 @@ def test_download_rejects_mismatched_image_signature_and_cleans_up(tmp_path: Pat
 
 def test_download_enforces_total_batch_limit_and_cleans_up(tmp_path: Path) -> None:
     class _LargeBatchFetcher:
-        def fetch(
-            self, url: str, *, max_bytes: int, timeout_seconds: float
-        ) -> tuple[bytes, str]:
+        def fetch(self, url: str, *, max_bytes: int, timeout_seconds: float) -> tuple[bytes, str]:
             return b"\xff\xd8\xff" + b"x" * 27, "image/jpeg"
 
     downloader = OlxPhotoDownloader(tmp_path / "cache", LIMITS, _LargeBatchFetcher())

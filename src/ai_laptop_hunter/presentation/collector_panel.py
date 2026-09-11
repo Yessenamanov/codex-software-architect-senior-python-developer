@@ -8,16 +8,36 @@ from datetime import UTC, datetime
 from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import (
     QApplication,
+    QFormLayout,
+    QHBoxLayout,
     QLabel,
+    QLineEdit,
+    QMessageBox,
     QProgressBar,
     QPushButton,
+    QScrollArea,
+    QSpinBox,
     QVBoxLayout,
     QWidget,
 )
 
+from ai_laptop_hunter.application.automation_acceptance import (
+    AutomationAcceptanceReport,
+    OfflineAutomationAcceptanceService,
+)
 from ai_laptop_hunter.application.chrome_extension_setup import ChromeExtensionSetup
 from ai_laptop_hunter.application.collector_runtime import ChromeCollectorRuntime
-from ai_laptop_hunter.domain.errors import ExternalServiceError
+from ai_laptop_hunter.application.local_settings import (
+    AutomationPreferences,
+    AutomationState,
+    LocalSettingsService,
+)
+from ai_laptop_hunter.domain.errors import ConfigurationError, ExternalServiceError
+from ai_laptop_hunter.presentation.background_tasks import (
+    BackgroundTaskRunner,
+    TaskContext,
+    TaskHandle,
+)
 
 
 class CollectorPanel(QWidget):
@@ -25,11 +45,25 @@ class CollectorPanel(QWidget):
         self,
         runtime: ChromeCollectorRuntime,
         extension_setup: ChromeExtensionSetup | None = None,
+        settings_service: LocalSettingsService | None = None,
     ) -> None:
         super().__init__()
         self._runtime = runtime
         self._extension_setup = extension_setup
-        layout = QVBoxLayout(self)
+        self._settings_service = settings_service
+        self._automation_state: AutomationState | None = None
+        self._acceptance = OfflineAutomationAcceptanceService()
+        self._acceptance_runner = BackgroundTaskRunner(self)
+        self._acceptance_task: TaskHandle | None = None
+        root = QVBoxLayout(self)
+        root.setContentsMargins(0, 0, 0, 0)
+        scroll = QScrollArea(self)
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QScrollArea.Shape.NoFrame)
+        content = QWidget(scroll)
+        layout = QVBoxLayout(content)
+        scroll.setWidget(content)
+        root.addWidget(scroll)
         title = QLabel("Автоматический сбор OLX")
         title.setStyleSheet("font-size: 20px; font-weight: 600;")
         layout.addWidget(title)
@@ -52,30 +86,80 @@ class CollectorPanel(QWidget):
         layout.addWidget(self._progress)
         self._run = QPushButton("Проверить сейчас")
         self._run.clicked.connect(self._runtime.request_run)
-        layout.addWidget(self._run)
         self._cancel = QPushButton("Отменить текущий сбор")
         self._cancel.clicked.connect(self._runtime.cancel_run)
         self._cancel.setEnabled(False)
-        layout.addWidget(self._cancel)
         self._pause = QPushButton()
         self._pause.clicked.connect(self._toggle_pause)
-        layout.addWidget(self._pause)
+        collector_actions = QHBoxLayout()
+        collector_actions.addWidget(self._run)
+        collector_actions.addWidget(self._cancel)
+        collector_actions.addWidget(self._pause)
+        layout.addLayout(collector_actions)
+        self._acceptance_run = QPushButton("Проверить автоматику без OLX")
+        self._acceptance_run.setObjectName("offlineAutomationCheckButton")
+        self._acceptance_run.clicked.connect(self._start_offline_acceptance)
+        self._acceptance_cancel = QPushButton("Отменить безопасную проверку")
+        self._acceptance_cancel.setEnabled(False)
+        self._acceptance_cancel.clicked.connect(self._cancel_offline_acceptance)
+        acceptance_actions = QHBoxLayout()
+        acceptance_actions.addWidget(self._acceptance_run)
+        acceptance_actions.addWidget(self._acceptance_cancel)
+        layout.addLayout(acceptance_actions)
+        self._acceptance_progress = QProgressBar()
+        self._acceptance_progress.setObjectName("offlineAutomationProgress")
+        self._acceptance_progress.setRange(0, 100)
+        self._acceptance_progress.setValue(0)
+        self._acceptance_progress.setFormat("Безопасная проверка ещё не запускалась")
+        layout.addWidget(self._acceptance_progress)
+        automation_title = QLabel("Включение после ответа OLX")
+        automation_title.setStyleSheet("font-size: 18px; font-weight: 600; margin-top: 8px;")
+        layout.addWidget(automation_title)
+        self._automation_status = QLabel()
+        self._automation_status.setObjectName("automationSwitchStatus")
+        self._automation_status.setWordWrap(True)
+        layout.addWidget(self._automation_status)
+        automation_form = QFormLayout()
+        self._approval_reference = QLineEdit()
+        self._approval_reference.setObjectName("olxApprovalReference")
+        self._approval_reference.setMaxLength(200)
+        self._approval_reference.setPlaceholderText("Например: обращение OLX №12345 от 10.09.2026")
+        self._maximum_details = QSpinBox()
+        self._maximum_details.setRange(1, 200)
+        self._minimum_delay = QSpinBox()
+        self._minimum_delay.setRange(10, 300)
+        self._minimum_delay.setSuffix(" сек.")
+        self._retention_days = QSpinBox()
+        self._retention_days.setRange(1, 3_650)
+        self._retention_days.setSuffix(" дн.")
+        automation_form.addRow("Ссылка на ответ OLX", self._approval_reference)
+        automation_form.addRow("Карточек за один запуск", self._maximum_details)
+        automation_form.addRow("Пауза между страницами", self._minimum_delay)
+        automation_form.addRow("Хранение исходных данных", self._retention_days)
+        layout.addLayout(automation_form)
+        self._automation_toggle = QPushButton()
+        self._automation_toggle.setObjectName("automationToggleButton")
+        self._automation_toggle.clicked.connect(self._toggle_automation)
+        layout.addWidget(self._automation_toggle)
         if extension_setup is not None:
+            extension_actions = QHBoxLayout()
             open_chrome = QPushButton("Открыть расширения Chrome")
             open_chrome.setObjectName("openChromeExtensionsButton")
             open_chrome.clicked.connect(self._open_chrome_extensions)
-            layout.addWidget(open_chrome)
+            extension_actions.addWidget(open_chrome)
             open_folder = QPushButton("Открыть папку расширения")
             open_folder.setObjectName("openChromeExtensionFolderButton")
             open_folder.clicked.connect(self._open_extension_folder)
-            layout.addWidget(open_folder)
+            extension_actions.addWidget(open_folder)
+            layout.addLayout(extension_actions)
         pairing = QPushButton("Скопировать код сопряжения")
         pairing.setObjectName("copyPairingCodeButton")
         pairing.clicked.connect(self._copy_pairing_code)
         layout.addWidget(pairing)
         note = QLabel(
             "Код вставляется один раз в расширение AI Laptop Hunter. Управляемые вкладки "
-            "открываются последовательно и закрываются после чтения."
+            "открываются последовательно и закрываются после чтения. Безопасная проверка "
+            "работает только во временной базе и не открывает OLX."
             + (
                 f"\nПапка расширения: {extension_setup.extension_directory}"
                 if extension_setup is not None
@@ -89,7 +173,11 @@ class CollectorPanel(QWidget):
         self._timer.setInterval(1_000)
         self._timer.timeout.connect(self.refresh)
         self._timer.start()
+        self._refresh_automation_settings()
         self.refresh()
+
+    def shutdown(self) -> None:
+        self._acceptance_runner.shutdown()
 
     def refresh(self) -> None:
         snapshot = self._runtime.snapshot()
@@ -152,11 +240,148 @@ class CollectorPanel(QWidget):
             self._runtime.pause()
         self.refresh()
 
+    def _start_offline_acceptance(self) -> None:
+        if self._acceptance_task is not None:
+            return
+        self._acceptance_run.setEnabled(False)
+        self._acceptance_cancel.setEnabled(True)
+        self._acceptance_progress.setValue(0)
+        self._acceptance_progress.setFormat("Подготовка изолированной проверки…")
+        self._acceptance_task = self._acceptance_runner.start(
+            self._run_offline_acceptance,
+            on_progress=self._show_acceptance_progress,
+            on_succeeded=self._show_acceptance_result,
+            on_failed=self._show_acceptance_error,
+            on_cancelled=lambda: self._acceptance_progress.setFormat("Проверка отменена"),
+            on_finished=self._finish_offline_acceptance,
+        )
+
+    def _cancel_offline_acceptance(self) -> None:
+        if self._acceptance_task is not None:
+            self._acceptance_task.cancel()
+            self._acceptance_cancel.setEnabled(False)
+
+    def _run_offline_acceptance(self, context: TaskContext) -> object:
+        return self._acceptance.run(
+            progress_callback=context.report_progress,
+            cancellation_requested=context.cancellation_requested,
+        )
+
+    def _show_acceptance_progress(self, percent: int, message: str) -> None:
+        self._acceptance_progress.setValue(percent)
+        self._acceptance_progress.setFormat(message)
+
+    def _show_acceptance_result(self, result: object) -> None:
+        if not isinstance(result, AutomationAcceptanceReport):
+            self._show_acceptance_error("неизвестный результат")
+            return
+        self._acceptance_progress.setValue(100)
+        self._acceptance_progress.setFormat(
+            f"Готово: {result.runs_completed} цикла, без дублей, изменение цены сохранено"
+        )
+
+    def _show_acceptance_error(self, details: str) -> None:
+        self._acceptance_progress.setFormat(f"Ошибка безопасной проверки: {details}")
+
+    def _finish_offline_acceptance(self) -> None:
+        self._acceptance_task = None
+        self._acceptance_run.setEnabled(True)
+        self._acceptance_cancel.setEnabled(False)
+
+    def _refresh_automation_settings(self) -> None:
+        service = self._settings_service
+        if service is None:
+            self._automation_status.setText("Переключатель недоступен в этой сборке.")
+            self._automation_toggle.setText("Включить автоматизацию")
+            self._automation_toggle.setEnabled(False)
+            return
+        try:
+            state = service.current_automation()
+        except ConfigurationError as error:
+            self._automation_status.setText(f"Ошибка настроек: {error}")
+            self._automation_toggle.setEnabled(False)
+            return
+        self._automation_state = state
+        self._approval_reference.setText(state.approval_reference)
+        self._maximum_details.setValue(state.max_detail_pages)
+        self._minimum_delay.setValue(state.minimum_delay_seconds)
+        self._retention_days.setValue(state.source_evidence_days)
+        self._automation_status.setText(
+            "Автоматический сбор включён. Перезапустите приложение, если параметры менялись."
+            if state.enabled
+            else (
+                "Автоматический сбор выключен; письменное разрешение уже записано."
+                if state.approval_confirmed
+                else "Автоматический сбор выключен и ожидает письменного ответа OLX."
+            )
+        )
+        self._automation_toggle.setText(
+            "Выключить автоматизацию" if state.enabled else "Включить автоматизацию"
+        )
+        self._automation_toggle.setEnabled(True)
+
+    def _toggle_automation(self) -> None:
+        service = self._settings_service
+        state = self._automation_state
+        if service is None or state is None:
+            return
+        enabling = not state.enabled
+        if enabling:
+            chrome = self._extension_setup.status() if self._extension_setup is not None else None
+            if chrome is not None and (
+                not chrome.chrome_installed or not chrome.extension_package_ready
+            ):
+                QMessageBox.warning(
+                    self,
+                    "Автоматизация не включена",
+                    "Сначала установите Chrome и загрузите расширение AI Laptop Hunter.",
+                )
+                return
+            answer = QMessageBox.question(
+                self,
+                "Включить автоматический сбор?",
+                "Подтвердите, что получили письменный ответ OLX и внесённые лимиты, пауза "
+                "и срок хранения ему соответствуют. После сохранения потребуется перезапуск.",
+            )
+            if answer != QMessageBox.StandardButton.Yes:
+                return
+        preferences = (
+            AutomationPreferences(
+                enabled=True,
+                approval_reference=self._approval_reference.text(),
+                max_detail_pages=self._maximum_details.value(),
+                minimum_delay_seconds=self._minimum_delay.value(),
+                source_evidence_days=self._retention_days.value(),
+            )
+            if enabling
+            else AutomationPreferences(
+                enabled=False,
+                approval_reference=state.approval_reference,
+                max_detail_pages=state.max_detail_pages,
+                minimum_delay_seconds=state.minimum_delay_seconds,
+                source_evidence_days=state.source_evidence_days,
+            )
+        )
+        try:
+            service.save_automation(preferences)
+        except ConfigurationError as error:
+            QMessageBox.warning(self, "Настройки не сохранены", str(error))
+            return
+        if not enabling:
+            self._runtime.pause()
+            self._runtime.cancel_run()
+        self._refresh_automation_settings()
+        QMessageBox.information(
+            self,
+            "Настройки сохранены",
+            "Автоматизация будет включена после перезапуска приложения."
+            if enabling
+            else "Новые запуски остановлены. После перезапуска сбор останется выключенным.",
+        )
+
     def _copy_pairing_code(self) -> None:
         QApplication.clipboard().setText(self._runtime.pairing_code())
-        self._setup_status.setText(
-            "Код сопряжения скопирован. Вставьте его в расширение Chrome."
-        )
+        self._setup_status.setText("Код сопряжения скопирован. Вставьте его в расширение Chrome.")
 
     def _open_chrome_extensions(self) -> None:
         self._run_setup_action(
@@ -171,9 +396,7 @@ class CollectorPanel(QWidget):
             "Папка расширения открыта. Выберите именно эту папку в окне Chrome.",
         )
 
-    def _run_setup_action(
-        self, action: Callable[[], None] | None, success_message: str
-    ) -> None:
+    def _run_setup_action(self, action: Callable[[], None] | None, success_message: str) -> None:
         if action is None:
             return
         try:

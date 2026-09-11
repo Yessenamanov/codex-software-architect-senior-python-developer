@@ -84,9 +84,7 @@ class HealthService:
             ),
             (
                 "Проверка PaddlePaddle",
-                lambda: self._dependency(
-                    "paddle", required=self._settings.analysis_worker.enabled
-                ),
+                lambda: self._dependency("paddle", required=self._settings.analysis_worker.enabled),
             ),
             (
                 "Проверка Chrome collector",
@@ -95,6 +93,7 @@ class HealthService:
                 ),
             ),
             ("Проверка режима OLX", self._olx_state),
+            ("Проверка срока хранения", self._retention_state),
             ("Проверка соединения Chrome", self._chrome_collector_state),
             ("Проверка фонового анализа", self._analysis_worker_state),
         )
@@ -160,6 +159,17 @@ class HealthService:
             "Расширение подключено"
             if snapshot.connected
             else "Ожидается подключение расширения в выделенном профиле Chrome",
+        )
+
+    def _retention_state(self) -> HealthCheck:
+        retention = self._settings.retention
+        return HealthCheck(
+            "source_retention",
+            "Очистка исходных данных OLX",
+            HealthStatus.INFO if retention.enabled else HealthStatus.WARNING,
+            f"Включена; срок {retention.source_evidence_days} дней"
+            if retention.enabled
+            else "Заблокирована до письменного подтверждения срока хранения от OLX",
         )
 
     def _analysis_worker_state(self) -> HealthCheck:

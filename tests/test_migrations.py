@@ -17,7 +17,15 @@ def test_initial_migration_creates_core_tables(tmp_path: Path) -> None:
     finally:
         connection.close()
 
-    assert {"advertisements", "price_history", "notifications", "deals", "deal_events"} <= tables
+    assert {
+        "advertisements",
+        "price_history",
+        "notifications",
+        "deals",
+        "deal_events",
+        "listing_label_events",
+        "source_retention_runs",
+    } <= tables
     assert applied_versions == [
         ("0001_initial.sql",),
         ("0002_deal_economics.sql",),
@@ -27,6 +35,7 @@ def test_initial_migration_creates_core_tables(tmp_path: Path) -> None:
         ("0006_deal_event_history.sql",),
         ("0007_nullable_analysis_confidence.sql",),
         ("0008_analysis_jobs.sql",),
+        ("0009_rating_feedback_and_retention.sql",),
     ]
 
 
@@ -42,7 +51,7 @@ def test_migrations_are_idempotent(tmp_path: Path) -> None:
     finally:
         second_connection.close()
 
-    assert migration_count == 8
+    assert migration_count == 9
 
 
 def test_deals_can_retain_unknown_historical_values(tmp_path: Path) -> None:

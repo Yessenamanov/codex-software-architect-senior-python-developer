@@ -67,6 +67,17 @@ download_timeout_seconds = 20
 ocr_language = "en"
 ocr_device = "cpu"
 
+[retention]
+# Disabled until OLX confirms the allowed retention period in writing.
+enabled = false
+source_evidence_days = 90
+
+[olx_approval]
+# Filled by the in-application automation switch after written OLX approval is received.
+confirmed = false
+reference = ""
+confirmed_at = ""
+
 [privacy]
 # Tokens and chat identifiers are intentionally absent. Store secrets in the OS credential vault.
 redacted_log_fields = ["token", "chat_id", "password"]

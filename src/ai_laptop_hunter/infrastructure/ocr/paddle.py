@@ -57,9 +57,7 @@ def create_local_paddle_ocr(
         recognition = model_root / "PP-OCRv6_medium_rec"
         missing = [path.name for path in (detection, recognition) if not path.is_dir()]
         if missing:
-            raise ExternalServiceError(
-                "Bundled OCR model files are missing: " + ", ".join(missing)
-            )
+            raise ExternalServiceError("Bundled OCR model files are missing: " + ", ".join(missing))
         model_arguments = {
             "text_detection_model_dir": str(detection),
             "text_recognition_model_dir": str(recognition),

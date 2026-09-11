@@ -45,6 +45,18 @@ datas = [
         str(PROJECT_ROOT / "resources" / "knowledge_base.json"),
         f"{PACKAGE_DESTINATION}/_bundled",
     ),
+    (
+        str(PROJECT_ROOT / "resources" / "icons" / "app_icon.png"),
+        f"{PACKAGE_DESTINATION}/_bundled",
+    ),
+    (
+        str(PROJECT_ROOT / "resources" / "fonts" / "Inter-Variable.ttf"),
+        f"{PACKAGE_DESTINATION}/_bundled",
+    ),
+    (
+        str(PROJECT_ROOT / "resources" / "fonts" / "OFL.txt"),
+        f"{PACKAGE_DESTINATION}/_bundled",
+    ),
 ]
 datas.extend(
     (
@@ -125,6 +137,7 @@ executable = EXE(
     upx=False,
     console=False,
     disable_windowed_traceback=False,
+    icon=str(PROJECT_ROOT / "resources" / "icons" / "app_icon.ico"),
     argv_emulation=False,
     target_arch=None,
     codesign_identity=None,

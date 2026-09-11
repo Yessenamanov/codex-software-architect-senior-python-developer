@@ -267,9 +267,7 @@ class AnalysisWorkerRuntime:
                 failed_count=current.failed_count if failed_count is None else failed_count,
                 current_listing_id=current_listing_id,
                 last_error=(
-                    current.last_error
-                    if last_error is _UNSET
-                    else cast(str | None, last_error)
+                    current.last_error if last_error is _UNSET else cast(str | None, last_error)
                 ),
             )
 

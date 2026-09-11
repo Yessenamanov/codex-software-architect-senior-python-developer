@@ -18,7 +18,14 @@ def test_distribution_check_requires_executable_assets_and_migrations(tmp_path: 
         (model_directory / "inference.pdiparams").write_bytes(b"model")
     (distribution / "AI Laptop Hunter.exe").write_bytes(b"executable")
     (migrations / "0001_initial.sql").write_text("SELECT 1;", encoding="utf-8")
-    for name in ("default.toml", "knowledge_base.json", "seed_deals.json"):
+    for name in (
+        "default.toml",
+        "app_icon.png",
+        "Inter-Variable.ttf",
+        "OFL.txt",
+        "knowledge_base.json",
+        "seed_deals.json",
+    ):
         (bundled / name).write_text("asset", encoding="utf-8")
     for name in (
         "content_script.js",
@@ -53,9 +60,7 @@ def test_distribution_check_rejects_incomplete_or_non_mv3_extension(tmp_path: Pa
     distribution = tmp_path / "AI Laptop Hunter"
     extension = distribution / "chrome-extension"
     extension.mkdir(parents=True)
-    (extension / "manifest.json").write_text(
-        '{"manifest_version": 2}', encoding="utf-8"
-    )
+    (extension / "manifest.json").write_text('{"manifest_version": 2}', encoding="utf-8")
 
     errors = distribution_errors(distribution)
 

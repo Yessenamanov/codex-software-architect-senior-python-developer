@@ -104,7 +104,59 @@ Release update 2026-09-08: Inno Setup 6.7.3 compiled the production installer an
 smoke-test installer. The full lifecycle test installed the application, started the installed
 executable, imported and migrated a legacy database, verified the Windows Telegram credential
 vault, uninstalled the application, and confirmed that user data remained. The portable ZIP and
-installer both have generated SHA-256 sidecars in `artifacts/`. Live Telegram delivery still
-requires the user's BotFather token through the in-application **Настройки** screen. Autonomous
+installer both have generated SHA-256 sidecars in `artifacts/`. Telegram setup was subsequently
+completed through the in-application **Настройки** screen and its test message was received. Autonomous
 OLX scheduling remains disabled while the actual Help Center response and approved operating
 limits are pending.
+
+Packaging repair 2026-09-09: the failed clean GitHub packaging run was traced to Paddle's
+official model archives using an `_infer` top-level directory while the preparation script
+looked for the final installed directory name. The script now discovers the directory from
+the required model files and accepts it only when every pinned SHA-256 matches. A clean
+official-model download, 174 Python tests, Ruff, strict mypy, extension type-check/build/22
+tests, packaged startup, real packaged OCR inference, and the complete Inno Setup lifecycle
+all pass locally. The resulting unsigned installer is about 269 MB; most of its size is the
+requested offline Paddle runtime and the two trained model sets. The local artifacts have
+matching SHA-256 sidecars. This repair remains local until an explicit GitHub backup request.
+
+Desktop UX update 2026-09-09: the source now uses the selected hybrid design with dark left
+navigation, a light workspace, responsive overview cards, consistent modern controls, a
+bundled Cyrillic-capable Inter font, and a dedicated laptop-search icon for the application,
+executable, installer, and shortcuts. All twelve screens and the 800x600 layout were rendered
+successfully from an isolated database. The user confirmed receipt of the Telegram test
+notification on the target computer. The personal-use release will remain unsigned; signing
+is deferred unless the application is later distributed publicly. The executable and installer
+were rebuilt on 2026-09-10 with these UX changes and the disabled-by-default OLX approval switch.
+
+Waiting-period polish update 2026-09-09: the source now has fifteen user-facing screens. A
+new-computer checklist verifies Chrome, the packaged extension, Telegram, a valid backup, and
+collector pairing; rating feedback is stored as append-only four-class decisions with reasons
+and progress toward 300 examples; and a privacy screen previews the configurable audited
+redaction of expired OLX source evidence. Retention and scheduled collection remain disabled
+until OLX confirms the exact rules. The full source test suite passes; no executable, installer,
+commit, or GitHub backup was produced during this local stage.
+
+Offline automation update 2026-09-10: **Сбор OLX** now includes a cancellable safe acceptance
+action. It completes 102 protocol/ingestion cycles in a disposable database, proves that 100
+unchanged observations create no duplicate evidence, records one verified price change, and
+checks SQLite integrity and foreign keys. It performs no network request and leaves the live
+OLX and installer gates unchanged.
+
+Self-service enablement update 2026-09-10: **Сбор OLX** now records a written-response
+reference and the approved cards-per-run, inter-page delay, and source-retention period. A
+confirmed button atomically enables the collector, analysis worker, and retention enforcement
+for the next launch. Disabling pauses current work immediately and persists collection-off;
+the approved retention rule remains active for already collected source evidence.
+
+Final local verification 2026-09-11: the interrupted Inno Setup build had completed successfully.
+The production ZIP and unsigned installer were found with matching SHA-256 sidecars. The isolated
+installer lifecycle was extended and rerun to prove clean installation, first startup, legacy-data
+import and all nine migrations, packaged OCR inference, in-place upgrade, second startup,
+stale-runtime cleanup, uninstall, and preservation of the same SQLite user-data marker through
+both upgrade and uninstall. The complete suite passed with 188 Python tests, Ruff, strict mypy,
+UTF-8 and compilation checks, a verified wheel, extension type-check/build, and 22 extension tests.
+The verified build was then installed over the older local copy, started against the real
+per-user database, and migrated it from eight to nine versions. SQLite integrity, foreign keys,
+and every pre-existing row projected onto the old schema matched the pre-update safety copy.
+The desktop shortcut and packaged Chrome extension remain present, and the current production
+installer plus its SHA-256 sidecar were copied to the desktop for offline use.

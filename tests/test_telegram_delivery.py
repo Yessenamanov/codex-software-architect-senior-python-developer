@@ -54,9 +54,10 @@ def test_telegram_dispatcher_records_terminal_configuration_failure(tmp_path: Pa
     summary = TelegramNotificationDispatcher(repository, client, _credentials()).deliver_pending()
 
     assert summary.failed == 1
-    assert connection.execute(
-        "SELECT status, failure_reason FROM notifications"
-    ).fetchone() == ("failed", "Telegram rejected chat access")
+    assert connection.execute("SELECT status, failure_reason FROM notifications").fetchone() == (
+        "failed",
+        "Telegram rejected chat access",
+    )
     connection.close()
 
 

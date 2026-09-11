@@ -30,6 +30,18 @@ artifacts.
 Loading an updated unpacked directory may require **Reload** on `chrome://extensions`.
 Pair again only if the private pairing state was removed.
 
+Before live acceptance, press **Проверить автоматику без OLX** on the same screen. The check
+uses a disposable database and sanitized messages for 102 cycles, verifies that unchanged
+pages do not create duplicate history, verifies one price change, and runs SQLite integrity
+and foreign-key checks. It does not open Chrome, contact OLX, or alter the user's data.
+
+When OLX replies in writing, open **Сбор OLX**, enter the ticket/reference and the exact
+approved maximum cards per run, minimum delay, and source-data retention period. Press
+**Включить автоматизацию**, confirm that the values match the response, close the application,
+and open it again. Do not guess a value that OLX did not state. To stop collection, press
+**Выключить автоматизацию**; the current run is paused immediately and collection remains off
+after restart. The approved retention rule stays enabled for evidence already collected.
+
 ## Emergency disable
 
 Use **Приостановить** on **Сбор OLX** first. If the desktop cannot be opened, disable the
@@ -66,7 +78,9 @@ is no longer needed.
 Before distributing a release:
 
 1. Run the complete Python, Ruff, mypy, UTF-8, extension type-check/build/test, wheel, Windows
-   distribution, and installer lifecycle checks.
+   distribution, and installer lifecycle checks. The installer check must include clean install,
+   first startup and migration, packaged OCR, in-place upgrade, second startup, uninstall, and
+   preservation of the same isolated user data across upgrade and uninstall.
 2. Run `python scripts/load_test_sqlite.py` at its default 100,000-listing scale.
 3. Confirm the dedicated-profile manual run, Chrome and desktop restart recovery, and a
    bounded live soak against the approved source contract.

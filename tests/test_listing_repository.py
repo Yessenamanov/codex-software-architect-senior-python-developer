@@ -158,8 +158,7 @@ def test_observation_batch_rolls_back_every_item_on_failure(tmp_path: Path) -> N
         )
 
     counts = connection.execute(
-        "SELECT (SELECT COUNT(*) FROM advertisements), "
-        "(SELECT COUNT(*) FROM listing_snapshots)"
+        "SELECT (SELECT COUNT(*) FROM advertisements), (SELECT COUNT(*) FROM listing_snapshots)"
     ).fetchone()
     connection.close()
 

@@ -81,9 +81,7 @@ def test_knowledge_base_rejects_duplicate_aliases(tmp_path: Path) -> None:
     "source_urls",
     [None, [], ["http://manufacturer.example/specifications/one"], ["not-a-url"]],
 )
-def test_knowledge_base_requires_secure_citation_urls(
-    tmp_path: Path, source_urls: object
-) -> None:
+def test_knowledge_base_requires_secure_citation_urls(tmp_path: Path, source_urls: object) -> None:
     knowledge_path = tmp_path / "knowledge.json"
     record: dict[str, object] = {
         "manufacturer": "Example",
@@ -102,9 +100,7 @@ def test_knowledge_base_requires_secure_citation_urls(
 
 def test_knowledge_base_rejects_unsupported_schema_version(tmp_path: Path) -> None:
     knowledge_path = tmp_path / "knowledge.json"
-    knowledge_path.write_text(
-        json.dumps({"schema_version": "1", "records": []}), encoding="utf-8"
-    )
+    knowledge_path.write_text(json.dumps({"schema_version": "1", "records": []}), encoding="utf-8")
 
     with pytest.raises(ConfigurationError, match="Invalid knowledge base"):
         load_knowledge_base(knowledge_path)

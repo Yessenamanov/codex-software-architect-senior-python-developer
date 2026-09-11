@@ -163,11 +163,7 @@ def _start(
     max_detail_pages: int = 10,
 ) -> None:
     coordinator.create_run_request(
-        (
-            SearchDefinition(
-                search_id="notebooks", url="https://www.olx.kz/list/q-notebook/"
-            ),
-        ),
+        (SearchDefinition(search_id="notebooks", url="https://www.olx.kz/list/q-notebook/"),),
         NOW + timedelta(minutes=10),
         max_detail_pages=max_detail_pages,
         navigation_timeout_ms=30_000,

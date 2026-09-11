@@ -37,6 +37,7 @@ Compression=lzma2/ultra64
 SolidCompression=yes
 #endif
 WizardStyle=modern
+SetupIconFile=..\resources\icons\app_icon.ico
 SetupLogging=yes
 CloseApplications=yes
 CloseApplicationsFilter={#AppExeName}
@@ -52,7 +53,7 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "russian"; MessagesFile: "compiler:Languages\Russian.isl"
 
 [Tasks]
-Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
+Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
 
 [InstallDelete]
 Type: filesandordirs; Name: "{app}\_internal"

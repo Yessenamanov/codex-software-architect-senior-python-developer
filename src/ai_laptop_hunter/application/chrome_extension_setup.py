@@ -5,11 +5,18 @@ from __future__ import annotations
 import os
 import subprocess
 from collections.abc import Callable, Mapping
+from dataclasses import dataclass
 from pathlib import Path
 
 from ai_laptop_hunter.domain.errors import ExternalServiceError
 
 LaunchCommand = Callable[[tuple[str, ...]], None]
+
+
+@dataclass(frozen=True, slots=True)
+class ChromeSetupStatus:
+    chrome_installed: bool
+    extension_package_ready: bool
 
 
 class ChromeExtensionSetup:
@@ -29,6 +36,12 @@ class ChromeExtensionSetup:
     @property
     def extension_directory(self) -> Path:
         return self._extension_directory
+
+    def status(self) -> ChromeSetupStatus:
+        return ChromeSetupStatus(
+            chrome_installed=_find_chrome(self._environment) is not None,
+            extension_package_ready=(self._extension_directory / "manifest.json").is_file(),
+        )
 
     def open_extensions_page(self) -> None:
         chrome = _find_chrome(self._environment)

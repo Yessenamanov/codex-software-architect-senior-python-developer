@@ -141,11 +141,7 @@ class TelegramDeliveryRuntime:
             ).deliver_pending()
             current = self.snapshot()
             state = "retrying" if summary.deferred else "ready"
-            error = (
-                "Telegram rejected one or more queued notifications"
-                if summary.failed
-                else None
-            )
+            error = "Telegram rejected one or more queued notifications" if summary.failed else None
             self._replace_snapshot(
                 state=state,
                 configured=True,

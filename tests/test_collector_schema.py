@@ -25,9 +25,7 @@ def test_language_neutral_collector_schema_is_valid_and_accepts_python_message()
         protocol_version=PROTOCOL_VERSION,
         request_id="request-one",
         run_id="run-one",
-        searches=(
-            SearchDefinition(search_id="gaming", url="https://www.olx.kz/list/q-rtx/"),
-        ),
+        searches=(SearchDefinition(search_id="gaming", url="https://www.olx.kz/list/q-rtx/"),),
         deadline=datetime(2026, 9, 7, 12, 0, tzinfo=UTC),
         max_detail_pages=25,
         navigation_timeout_ms=30_000,
@@ -53,14 +51,10 @@ def test_language_neutral_collector_schema_rejects_unknown_fields() -> None:
 def test_protocol_and_parser_versions_are_synchronized_across_languages() -> None:
     schema = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
     typescript_protocol = Path("extension/chrome/src/protocol.ts").read_text(encoding="utf-8")
-    typescript_parser = Path("extension/chrome/src/olx_extractor.ts").read_text(
-        encoding="utf-8"
-    )
+    typescript_parser = Path("extension/chrome/src/olx_extractor.ts").read_text(encoding="utf-8")
 
     protocol_match = re.search(r'PROTOCOL_VERSION = "([^"]+)"', typescript_protocol)
-    parser_match = re.search(
-        r'OLX_PARSER_CONTRACT_VERSION = "([^"]+)"', typescript_parser
-    )
+    parser_match = re.search(r'OLX_PARSER_CONTRACT_VERSION = "([^"]+)"', typescript_parser)
 
     assert protocol_match is not None
     assert parser_match is not None

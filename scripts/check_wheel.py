@@ -9,6 +9,9 @@ from zipfile import BadZipFile, ZipFile
 REQUIRED_ASSETS = frozenset(
     {
         "ai_laptop_hunter/_bundled/default.toml",
+        "ai_laptop_hunter/_bundled/app_icon.png",
+        "ai_laptop_hunter/_bundled/Inter-Variable.ttf",
+        "ai_laptop_hunter/_bundled/Inter-OFL.txt",
         "ai_laptop_hunter/_bundled/knowledge_base.json",
         "ai_laptop_hunter/_bundled/seed_deals.json",
     }

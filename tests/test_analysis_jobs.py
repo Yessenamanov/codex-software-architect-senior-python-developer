@@ -96,13 +96,16 @@ def test_failed_jobs_retry_then_recover_after_process_interruption(tmp_path: Pat
 
     first = jobs.claim_next(NOW)
     assert first is not None
-    assert jobs.fail(
-        first.id,
-        RuntimeError("temporary failure\nwith detail"),
-        NOW,
-        max_attempts=3,
-        retry_delay=timedelta(minutes=5),
-    ) == "pending"
+    assert (
+        jobs.fail(
+            first.id,
+            RuntimeError("temporary failure\nwith detail"),
+            NOW,
+            max_attempts=3,
+            retry_delay=timedelta(minutes=5),
+        )
+        == "pending"
+    )
     assert jobs.claim_next(NOW + timedelta(minutes=4)) is None
     second = jobs.claim_next(NOW + timedelta(minutes=5))
     assert second is not None
@@ -112,13 +115,16 @@ def test_failed_jobs_retry_then_recover_after_process_interruption(tmp_path: Pat
     recovered = jobs.claim_next(NOW + timedelta(minutes=6))
     assert recovered is not None
     assert recovered.attempt_count == 3
-    assert jobs.fail(
-        recovered.id,
-        RuntimeError("permanent failure"),
-        NOW + timedelta(minutes=6),
-        max_attempts=3,
-        retry_delay=timedelta(minutes=5),
-    ) == "failed"
+    assert (
+        jobs.fail(
+            recovered.id,
+            RuntimeError("permanent failure"),
+            NOW + timedelta(minutes=6),
+            max_attempts=3,
+            retry_delay=timedelta(minutes=5),
+        )
+        == "failed"
+    )
     assert connection.execute(
         "SELECT status, attempt_count, last_error FROM analysis_jobs"
     ).fetchone() == ("failed", 3, "permanent failure")
@@ -148,9 +154,10 @@ def test_seller_ineligible_snapshot_is_recorded_without_becoming_claimable(
 
     jobs = SQLiteAnalysisJobRepository(connection)
     assert jobs.claim_next(NOW) is None
-    assert connection.execute(
-        "SELECT status, attempt_count FROM analysis_jobs"
-    ).fetchone() == ("ineligible", 0)
+    assert connection.execute("SELECT status, attempt_count FROM analysis_jobs").fetchone() == (
+        "ineligible",
+        0,
+    )
     connection.close()
 
 
@@ -163,9 +170,7 @@ def test_runtime_processes_durable_backlog_and_stops_cleanly(tmp_path: Path) -> 
     )
     connection = initialize_database(settings.storage.database_path)
     _ingest(SQLiteListingRepository(connection))
-    connection.execute(
-        "UPDATE analysis_jobs SET available_at = '2026-09-08T00:00:00+00:00'"
-    )
+    connection.execute("UPDATE analysis_jobs SET available_at = '2026-09-08T00:00:00+00:00'")
     connection.commit()
     connection.close()
     runtime = _TestAnalysisRuntime(settings, tmp_path)

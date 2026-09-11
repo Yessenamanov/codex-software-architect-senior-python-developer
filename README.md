@@ -10,7 +10,8 @@ The project now includes durable listing history, dedicated hot and potential op
 views, a price-change journal, explainable market and deal-economics primitives, a local OCR
 adapter, and Seller Intelligence. Seller Intelligence applies manual whitelist, manual
 blacklist, then a conservative automatic commercial-seller policy before expensive
-image/OCR/analysis work. The approved automated collection workflow remains in progress.
+image/OCR/analysis work. The automated collection workflow is implemented but remains
+disabled by default until the user records OLX's written response and its exact operating limits.
 The selected collection architecture is a dedicated Google Chrome Manifest V3 extension
 connected to the local desktop application through an authenticated loopback protocol.
 Controlled Stage C runs, transactional deduplication, and the disabled-by-default Stage D
@@ -22,8 +23,14 @@ limit, so scheduled collection stays disabled. The implementation contract is do
 
 The collection screen mirrors the live run phase and bounded completed/total counts, shows
 an indeterminate state while Chrome prepares the run, and provides explicit cancellation.
-Dense action groups use multi-row layouts at smaller desktop window sizes, while the tab bar
-keeps every screen reachable through scroll controls.
+Dense action groups use multi-row layouts at smaller desktop window sizes, while the
+scrollable left navigation keeps every screen reachable.
+
+The desktop uses a dark left navigation rail with a light analytics workspace, responsive
+overview cards, and one consistent control/table theme. A bundled Inter variable font keeps
+Cyrillic rendering deterministic in source and packaged runs; its Open Font License is
+distributed with the application. The application, installer, and shortcuts use the same
+dedicated laptop-search icon.
 
 ## Prerequisites
 
@@ -115,6 +122,13 @@ separates records eligible for analysis from filtered technical evidence. **«П
 asking/purchase/sale prices, combined known costs, negotiation facts, status, and notes. It
 does not invent missing values or turn one record into a market norm.
 
+On a new computer, **«Начало работы»** presents one checklist for Chrome, the packaged
+extension, Telegram, a verified backup, and the desktop-extension connection. The
+**«Обучение рейтинга»** tab records an append-only user judgement and main reason for every
+eligible listing and shows progress toward the 300-example calibration gate. The
+**«Конфиденциальность»** tab previews source evidence due for redaction; execution remains
+locked until OLX confirms the retention period in writing.
+
 The **«Настройки»** tab edits the local search interval, minimum notification rating,
 minimum price-drop percentage, and comma-separated city list. Values are validated before
 the local override is replaced, unrelated overrides are preserved, and the application tells
@@ -141,11 +155,26 @@ If restore fails, the service attempts to put that safety copy back automaticall
 
 The **«Диагностика»** tab checks SQLite integrity, foreign keys, packaged migrations, a rolled-back write probe, the latest backup, available disk space, and optional runtime components. It never starts OLX collection or downloads OCR models. Application logs rotate under `logs/`, and configured secret fields such as tokens, chat IDs, and passwords are redacted before they reach disk.
 
+The **«Сбор OLX»** tab can run **«Проверить автоматику без OLX»** at any time. This
+executes 102 complete protocol and ingestion cycles in a disposable database, including 100
+unchanged observations and one price change, then checks deduplication, price history,
+SQLite integrity, and foreign keys. It makes no network request and never touches the user's
+database. Passing this check proves the desktop automation path; live-page acceptance remains
+a separate OLX-policy gate.
+
+After written approval arrives, the same screen provides **«Включить автоматизацию»**.
+The user records the OLX ticket/reference, approved maximum detail pages per run, minimum
+delay between navigations, and source-evidence retention period. One confirmed save enables
+the OLX collector, Chrome companion, analysis worker, and retention enforcement together
+after restart. **«Выключить автоматизацию»** immediately pauses new work and persists the
+disabled collection state; an already approved retention rule remains active for data that
+was previously collected.
+
 Diagnostics run in a bounded background thread with visible stage progress and cooperative cancellation. Each run owns and closes its SQLite connection; the UI thread never lends its connection to a worker. Application exit requests cancellation and waits for the bounded worker pool before closing durable state.
 
 On Windows, only one process may own the configured local database at a time. When the system tray is available, closing the main window hides it there; **Выйти** in the tray menu performs a graceful application shutdown and closes SQLite. All tray and single-instance behavior is controlled by `[desktop]` in configuration. If a tray is unavailable, closing the window exits normally instead of leaving an invisible process.
 
-Pending `windows` notifications are delivered through the existing Qt system tray only for listings that remain Seller-Intelligence eligible. Successful handoff to Qt is recorded as `sent`; this does not claim that the user read the notification. If the tray is unavailable, the intent remains `pending` for retry. Sender exceptions are persisted as `failed` evidence instead of deleting the intent. Telegram follows the same eligibility and idempotency rules in a low-overhead background runtime. Temporary Bot API failures stay pending; terminal credential or destination failures remain recorded until a verified reconnect safely retries Telegram intents. Live acceptance still requires the user's bot.
+Pending `windows` notifications are delivered through the existing Qt system tray only for listings that remain Seller-Intelligence eligible. Successful handoff to Qt is recorded as `sent`; this does not claim that the user read the notification. If the tray is unavailable, the intent remains `pending` for retry. Sender exceptions are persisted as `failed` evidence instead of deleting the intent. Telegram follows the same eligibility and idempotency rules in a low-overhead background runtime. Temporary Bot API failures stay pending; terminal credential or destination failures remain recorded until a verified reconnect safely retries Telegram intents. Setup and test-message delivery passed with the user's bot on the target Windows computer on 2026-09-09.
 
 ## Configuration and secrets
 
@@ -196,7 +225,8 @@ runs the packaged application with isolated `%LOCALAPPDATA%`. It verifies legacy
 database integrity, real OCR inference, and confirms that the source database was not modified before creating
 `artifacts\ai-laptop-hunter-windows-x64.zip` plus its SHA-256 file. This remains an
 unsigned development artifact. GitHub Actions builds the same artifact on Windows and
-retains it for 14 days; trusted code signing remains a release gate.
+retains it for 14 days. The personal-use release intentionally remains unsigned; a trusted
+certificate is required only before a future public release.
 
 For personal non-commercial distribution, install Inno Setup 6 and build the per-user installer after the Windows distribution:
 
@@ -206,7 +236,7 @@ For personal non-commercial distribution, install Inno Setup 6 and build the per
 
 The installer writes program binaries under `%LOCALAPPDATA%\Programs\AI Laptop Hunter` without requesting administrator privileges. Upgrade replaces only installed binaries. Uninstall removes only that program directory and shortcuts; `%LOCALAPPDATA%\AI Laptop Hunter` data, backups, logs, and local configuration are deliberately retained. The development installer remains unsigned until a trusted code-signing certificate is configured.
 
-The build creates `artifacts\ai-laptop-hunter-setup-0.1.0-windows-x64.exe` and a matching SHA-256 file. It includes OCR, its two trained model sets, and the stable-ID Chrome extension, and runs an isolated lifecycle check covering installation, packaged startup, database migration, uninstall, and user-data retention.
+The build creates `artifacts\ai-laptop-hunter-setup-0.1.0-windows-x64.exe` and a matching SHA-256 file. It includes OCR, its two trained model sets, and the stable-ID Chrome extension, and runs an isolated lifecycle check covering installation, packaged startup, database migration, an in-place upgrade and second startup, stale-binary cleanup, uninstall, and user-data retention throughout the upgrade and uninstall.
 
 Installation, pairing, repair, emergency-disable, backup, and uninstall procedures are in
 [the operations guide](docs/OPERATIONS.md). Release-scale SQLite acceptance can be repeated

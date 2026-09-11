@@ -17,9 +17,10 @@ collector disabled until its acceptance gates pass:
 4. **MVP completion:** calibrate comparable keys and rating policy from labelled data. Local
    PaddleOCR validation, initial knowledge-base curation, and responsive UI states are
    complete.
-5. **Release hardening (partially complete):** large-data/interruption acceptance and a
-   coherent desktop-plus-extension package are complete. Settle Telegram and signing
-   decisions, add protocol upgrade coverage, and finish approved live acceptance.
+5. **Release hardening (partially complete):** large-data/interruption acceptance, a
+   coherent desktop-plus-extension package, Telegram delivery acceptance, the personal-use
+   signing decision, and protocol upgrade coverage are complete. Finish approved live OLX
+   acceptance.
 
 External permission, retention, rate-limit, and labelled-dataset decisions remain explicit
 gates. Engineering may proceed behind disabled feature flags, but autonomous OLX collection
@@ -31,11 +32,16 @@ must not be enabled until those gates and the relevant stage acceptance tests pa
 - [x] Verify official API scope: it cannot read other sellers' listings; unsuitable for market monitoring.
 - [x] Select a dedicated Google Chrome Manifest V3 extension as the autonomous browser-collection architecture.
 - [x] Request written OLX approval for a rate-limited public-listing monitoring integration or access to a partner API. The published email bounced; the official OLX Kazakhstan Help Center accepted the request on 2026-09-08.
-- [ ] Record OLX-approved access method, rate limit, scope, and retention rules before implementing any collection adapter.
+- [ ] Record OLX-approved access method, rate limit, scope, and retention rules in the
+  in-application approval screen before enabling live collection.
+- [x] Add an in-application approval record and one-button enable/disable workflow so live
+  automation can be activated without editing files after OLX responds.
 - [x] Collect anonymized current search/detail listing fixtures and version their contract tests.
 - [ ] Extend the fixture set with approved removal/change cases when those states are observed.
 - [ ] Obtain OLX confirmation for the proposed source-evidence retention/deletion policy.
 - [x] Define the data-minimizing proposed retention/deletion policy for OLX review.
+- [x] Implement and test the configurable, audited source-evidence redaction job behind a
+  disabled approval gate.
 - [x] Confirm KZT-only pricing, user-filterable Kazakhstan geography, and UTC/local-display time policy.
 - [x] Define the acceptance dataset and target precision/recall for hot/potential notifications.
 - [x] Confirm Windows Credential Manager Telegram recovery UX and PySide6 tray notifications.
@@ -66,6 +72,8 @@ must not be enabled until those gates and the relevant stage acceptance tests pa
 - [x] Implement Stage C controlled navigation, ingestion, deduplication, and failure handling.
 - [x] Accept Stage C with repeated visible bounded runs in a dedicated Chrome profile.
 - [x] Implement Stage D autonomous scheduling, reconnect recovery, and collection health UI.
+- [x] Add a cancellable in-application offline acceptance run covering 100 unchanged cycles,
+  deduplication, a real price-history transition, and isolated database integrity.
 - [ ] Accept Stage D after the verified restart recovery with a longer approved bounded soak.
 - [x] Capture, sanitize, review, and commit current search/detail fixtures before enabling collection.
 - [x] Add circuit breakers for CAPTCHA, access denial, login walls, and broad selector drift.
@@ -109,10 +117,12 @@ must not be enabled until those gates and the relevant stage acceptance tests pa
 - [x] Implement the tested Telegram credential-vault, current Bot API, private-chat discovery,
   bounded background delivery, and retry-classification foundation.
 - [x] Connect the Telegram setup wizard and delivery runtime to the desktop application.
-- [ ] Validate Telegram setup and one durable queued notification with the user's bot.
+- [x] Validate Telegram setup and test delivery with the user's bot on the target Windows computer.
 - [x] Implement configurable single-instance and graceful system-tray lifecycle.
 - [x] Add a bounded cancellable Qt worker with progress and move diagnostics off the UI thread.
 - [x] Complete responsive PySide6 UI polish and connect approved collection progress states.
+- [x] Add a first-run checklist with direct Chrome, extension, Telegram, backup, and pairing actions.
+- [x] Add an append-only rating-labelling workflow with reasons and calibration progress.
 - [x] Add validated local search settings for interval, notification score, price-drop threshold, and cities.
 
 ## Scheduling
@@ -140,7 +150,8 @@ must not be enabled until those gates and the relevant stage acceptance tests pa
 - [x] Package the rebuilt Chrome extension and desktop companion in one verified Windows artifact.
 - [x] Document installation, pairing, repair, emergency disable, retention, and uninstall.
 - [x] Add upgrade compatibility tests for protocol and parser-contract versions.
-- [ ] Sign executable and installer after choosing a release channel and obtaining a trusted certificate.
-- [ ] Complete live Telegram setup and delivery acceptance after the user supplies a bot token.
+- [x] Keep the personal-use executable and installer unsigned by product decision; require a
+  trusted certificate only before a future public release.
+- [x] Complete live Telegram setup and test-message delivery acceptance with the user's bot.
 - [x] Load-test 100,000 listings and recovery from process interruption.
 - [ ] Run acceptance tests on real approved fixtures and tune only against labelled outcomes.

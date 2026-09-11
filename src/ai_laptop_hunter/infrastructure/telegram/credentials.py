@@ -63,9 +63,7 @@ class TelegramCredentialStore:
                 raise ValueError("credential values must be strings")
             return TelegramCredentials(SecretStr(token), chat_id)
         except (json.JSONDecodeError, TypeError, ValueError) as error:
-            raise ConfigurationError(
-                "Данные Telegram в хранилище Windows повреждены"
-            ) from error
+            raise ConfigurationError("Данные Telegram в хранилище Windows повреждены") from error
 
     def save(self, credentials: TelegramCredentials) -> None:
         payload = json.dumps(
@@ -90,13 +88,9 @@ class TelegramCredentialStore:
         try:
             backend = import_module("keyring")
         except ImportError as error:
-            raise ConfigurationError(
-                "Компоненты поддержки Telegram не установлены"
-            ) from error
+            raise ConfigurationError("Компоненты поддержки Telegram не установлены") from error
         selected = backend.get_keyring()
         selected_type = type(selected)
         if selected_type.__module__ != "keyring.backends.Windows":
-            raise ConfigurationError(
-                "Для Telegram требуется Диспетчер учётных данных Windows"
-            )
+            raise ConfigurationError("Для Telegram требуется Диспетчер учётных данных Windows")
         return cast(CredentialVault, backend)

@@ -2,6 +2,26 @@
 
 ## Unreleased
 
+- Added an approval-gated **Включить автоматизацию** control that records the OLX response
+  reference and approved navigation/retention limits, atomically enables the collector,
+  analysis and retention configuration, and supports immediate pause plus persistent disable.
+- Added a cancellable **Проверить автоматику без OLX** action that exercises 102 isolated
+  protocol/ingestion cycles, deduplication, price history, and SQLite integrity without
+  network access or changes to the user's database.
+- Added a first-run checklist with direct Chrome, extension, Telegram, backup, and pairing
+  actions backed by actual local readiness checks.
+- Added append-only four-class listing feedback with structured reasons and visible progress
+  toward the 300-example rating-calibration gate.
+- Added previewable, audited source-evidence redaction with an approval-gated retention period,
+  startup enforcement when enabled, and source rehydration when a listing is observed again.
+- Replaced the platform-default desktop styling with a consistent hybrid interface: dark
+  left navigation, light analytics workspace, responsive overview cards, modern controls,
+  and a bundled Cyrillic-capable Inter font under the Open Font License.
+- Added a dedicated laptop-search application icon to the window, packaged executable,
+  installer, and shortcuts; new interactive installs select the desktop shortcut by default.
+- Fixed clean Windows and CI packaging of the pinned OCR models: model preparation now
+  locates and checksum-verifies the payload inside Paddle's official `_infer` archive
+  directory, with regression coverage for both the official layout and corrupted content.
 - Replaced scheduled backups with an explicit two-button workflow: create-and-verify now
   displays the exact path and writes a nearby new-computer `README.txt`; restore accepts a
   file from any folder, verifies it, and automatically protects the current database first.
@@ -26,8 +46,9 @@
 - Included the Telegram HTTP and Windows credential-vault dependencies in development bootstrap,
   Windows CI, and the packaged desktop application.
 - Compiled the production Inno Setup 6.7.3 installer and passed an isolated lifecycle test covering
-  install, packaged startup, legacy database import, Telegram vault access, uninstall, and user-data
-  retention; kept the smoke-test runtime path below the legacy Windows path-length boundary.
+  install, packaged startup, legacy database import, Telegram vault access, in-place upgrade,
+  second startup, stale-runtime cleanup, uninstall, and user-data retention across both upgrade
+  and uninstall; kept the smoke-test runtime path below the legacy Windows path-length boundary.
 - Selected a dedicated Google Chrome Manifest V3 extension as the autonomous OLX collector.
 - Added the CTO-level extension specification covering system boundaries, authenticated
   loopback transport, collection state machine, privacy, failure handling, delivery stages,

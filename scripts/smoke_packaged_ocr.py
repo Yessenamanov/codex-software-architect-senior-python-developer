@@ -29,13 +29,7 @@ def main(arguments: list[str] | None = None) -> int:
         timeout=120,
     )
     if completed.returncode != 0:
-        log = (
-            work_root
-            / "local-app-data"
-            / "AI Laptop Hunter"
-            / "logs"
-            / "application.log"
-        )
+        log = work_root / "local-app-data" / "AI Laptop Hunter" / "logs" / "application.log"
         detail = log.read_text(encoding="utf-8") if log.is_file() else "no application log"
         raise RuntimeError(
             f"Packaged OCR smoke test failed with code {completed.returncode}:\n{detail}"
