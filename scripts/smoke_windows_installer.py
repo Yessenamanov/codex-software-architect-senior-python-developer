@@ -30,6 +30,7 @@ def main(arguments: list[str] | None = None) -> int:
     install_directory = work_root / "installed"
     install_log = work_root / "install.log"
     upgrade_log = work_root / "upgrade.log"
+    uninstall_log = work_root / "uninstall.log"
     work_root.mkdir(parents=True)
 
     _install(installer, install_directory, install_log)
@@ -71,11 +72,13 @@ def main(arguments: list[str] | None = None) -> int:
     extension_manifest = install_directory / "chrome-extension" / "manifest.json"
     if not extension_manifest.is_file():
         raise RuntimeError("Installer did not include the Chrome extension")
-    _run_hidden(
+    _run_with_inno_log(
         uninstaller,
+        uninstall_log,
         "/VERYSILENT",
         "/SUPPRESSMSGBOXES",
         "/NORESTART",
+        f"/LOG={uninstall_log}",
     )
 
     if (install_directory / "AI Laptop Hunter.exe").exists():
@@ -91,8 +94,9 @@ def main(arguments: list[str] | None = None) -> int:
 
 
 def _install(installer: Path, install_directory: Path, log_path: Path) -> None:
-    _run_hidden(
+    _run_with_inno_log(
         installer,
+        log_path,
         "/VERYSILENT",
         "/SUPPRESSMSGBOXES",
         "/NORESTART",
@@ -102,6 +106,19 @@ def _install(installer: Path, install_directory: Path, log_path: Path) -> None:
         f"/DIR={install_directory}",
         f"/LOG={log_path}",
     )
+
+
+def _run_with_inno_log(executable: Path, log_path: Path, *arguments: str) -> None:
+    try:
+        _run_hidden(executable, *arguments)
+    except RuntimeError:
+        if log_path.is_file():
+            print(f"--- {log_path.name} ---", file=sys.stderr)
+            print(log_path.read_text(encoding="utf-8-sig", errors="replace"), file=sys.stderr)
+            print(f"--- end {log_path.name} ---", file=sys.stderr)
+        else:
+            print(f"Inno Setup did not create the expected log: {log_path}", file=sys.stderr)
+        raise
 
 
 def _write_upgrade_marker(database: Path) -> None:
