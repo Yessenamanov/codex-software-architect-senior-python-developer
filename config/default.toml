@@ -24,6 +24,8 @@ interval_minutes = 15
 minimum_notification_score = 90
 minimum_price_drop_percent = 10.0
 cities = []
+minimum_price = 0
+maximum_price = 0
 
 [olx]
 # Disabled by default: enable only after recording the approved operating limits.

@@ -17,12 +17,16 @@ def test_search_settings_are_validated_and_preserve_other_overrides(tmp_path: Pa
     local.write_text("[desktop]\nshow_minimize_notification = false\n", encoding="utf-8")
     service = LocalSettingsService(Path("config/default.toml"), local, tmp_path)
 
-    saved = service.save_search(SearchPreferences(30, 85, 12.5, (" Астана ", "Алматы", "Астана")))
+    saved = service.save_search(
+        SearchPreferences(30, 85, 12.5, (" Астана ", "Алматы", "Астана"), 50_000, 350_000)
+    )
 
     assert saved.interval_minutes == 30
     assert saved.minimum_notification_score == 85
     assert saved.minimum_price_drop_percent == 12.5
     assert saved.cities == ("Астана", "Алматы")
+    assert saved.minimum_price == 50_000
+    assert saved.maximum_price == 350_000
     assert "show_minimize_notification = false" in local.read_text(encoding="utf-8")
     assert service.current_search() == saved
 
@@ -37,6 +41,22 @@ def test_invalid_search_settings_do_not_replace_existing_file(tmp_path: Path) ->
         service.save_search(SearchPreferences(10, 90, 10, ()))
 
     assert local.read_bytes() == original
+
+
+def test_search_price_range_can_be_empty_or_one_sided_and_rejects_invalid_range(
+    tmp_path: Path,
+) -> None:
+    service = LocalSettingsService(
+        Path("config/default.toml"), tmp_path / "local.toml", tmp_path
+    )
+    minimum_only = service.save_search(SearchPreferences(15, 90, 10, (), 80_000, None))
+    assert minimum_only.minimum_price == 80_000
+    saved = service.save_search(SearchPreferences(15, 90, 10, (), None, 200_000))
+    assert saved.minimum_price is None
+    assert saved.maximum_price == 200_000
+    assert service.save_search(SearchPreferences(15, 90, 10, ())).maximum_price is None
+    with pytest.raises(ConfigurationError, match="Цена от"):
+        service.save_search(SearchPreferences(15, 90, 10, (), 300_000, 200_000))
 
 
 def test_automation_can_be_enabled_and_disabled_with_a_durable_approval_record(

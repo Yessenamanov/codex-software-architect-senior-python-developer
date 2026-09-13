@@ -27,7 +27,7 @@ The UI never talks to SQLite, Playwright, PaddleOCR, or Telegram directly. Use c
 
 `discovered → fetched → extracted → analyzed → scored → notification_decided → completed`
 
-Each stage records a durable outcome. Failed individual advertisements remain retriable and do not abort a search run. A cancellation request stops intake, lets in-flight units finish at a transaction boundary, then releases resources.
+Each stage records a durable outcome. Failed individual advertisements remain retriable and do not abort a search run. Pause stops new browser and analysis work after the current safe unit; Resume starts a fresh deduplicated browser pass and continues the durable analysis queue. Cancel and Exit interrupt photo/OCR work between images, return the claimed job to the durable queue without consuming a retry, then release resources. PaddleOCR runs with a bounded CPU-thread budget so native inference does not starve the Qt event loop.
 
 SQLite backups use the online backup API and are accepted for restore only after integrity and migration-version checks. Restore is explicitly confirmed in the UI, first snapshots the current database, then restores through the already-open SQLite connection and reapplies any missing packaged migrations. A failed restore attempts automatic rollback from the protected safety copy.
 
@@ -51,6 +51,13 @@ Release identity has one source in `ai_laptop_hunter.__about__`. Python packagin
 The personal installer uses Inno Setup in non-administrative mode and installs binaries under `%LOCALAPPDATA%\Programs`. Its stable AppId supports in-place upgrades. Installer deletion directives are scoped exclusively to `{app}`; application data is in a separate directory and no uninstall-data deletion section exists. The build reads the application version from the same Python source, validates PE identity/size, produces a separate SHA-256 digest, and runs an isolated install/startup/migration/in-place-upgrade/second-startup/uninstall lifecycle test. The test proves stale runtime cleanup and application-data retention across both upgrade and uninstall. Authenticode signing remains unavailable until a trusted certificate is supplied.
 
 Long presentation operations use a bounded Qt thread pool with explicit progress, success, failure, cancellation, and completion signals. Cancellation is cooperative and checked at safe stage boundaries. Worker operations own their SQLite connections; connections created on the UI thread are never reused across threads. The desktop exit path cancels queued work and waits for active work before database shutdown.
+
+Configured city filtering is applied to normalized search-card locations before a detail page
+is requested. Out-of-area summaries therefore do not enter persistence, photo download, OCR,
+analysis, scoring, or notification processing. Existing historical records are retained.
+The runtime also pushes the laptop category, one city per search, optional price bounds, and
+newest-first ordering into OLX's public search URL. A local price check remains beside the city
+check because a public search may still return an unexpected card.
 
 ## Database design
 

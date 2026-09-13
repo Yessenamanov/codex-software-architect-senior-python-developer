@@ -50,6 +50,20 @@ database. Keep the collector disabled when a CAPTCHA, access-denied page, login 
 selector-contract error is shown; resolve the condition in the visible dedicated profile
 before resuming.
 
+## Live stability acceptance
+
+1. Start the application while idle and note its CPU use in Task Manager.
+2. Start collection and switch repeatedly between Overview, Hot, Potential, Listings, Price
+   history, Deals, Settings, and OLX collection; navigation must remain responsive.
+3. Press Pause, record the count, and wait up to two minutes. At most the current safe image
+   operation may finish; the count must then stay fixed and CPU use must fall substantially.
+4. Press Resume and confirm processing continues without duplicate listings.
+5. Test Cancel both while running and while paused; the collector must return to idle and stop
+   CPU-heavy work.
+6. Test tray Exit once during a run and once after Pause. AI Laptop Hunter must disappear from
+   Task Manager and leave no owned helper process. Start it again and run Diagnostics to confirm
+   SQLite integrity and recovery of any safely released analysis job.
+
 ## Backup and repair
 
 Press **Создать копию сейчас** before upgrades or repair. The application verifies the copy,

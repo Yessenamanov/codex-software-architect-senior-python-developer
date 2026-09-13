@@ -6,7 +6,15 @@ from pathlib import Path
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtGui import QIcon
-from PySide6.QtWidgets import QApplication, QLabel, QListWidget, QPushButton, QTabWidget
+from PySide6.QtWidgets import (
+    QApplication,
+    QLabel,
+    QListWidget,
+    QPushButton,
+    QScrollArea,
+    QTabWidget,
+    QWidget,
+)
 
 from ai_laptop_hunter.application.backup_service import BackupService
 from ai_laptop_hunter.application.chrome_extension_setup import ChromeExtensionSetup
@@ -91,6 +99,11 @@ def test_dashboard_constructs_all_tabs_offscreen(tmp_path: Path) -> None:
         assert tabs.tabText(6) == "История цен"
         assert tabs.tabText(10) == "Настройки"
         assert tabs.tabText(11) == "Сбор OLX"
+        collector_page = tabs.widget(11)
+        assert collector_page is not None
+        assert collector_page.findChild(QScrollArea, "collectorScroll") is not None
+        assert collector_page.findChild(QWidget, "collectorContent") is not None
+        assert "QWidget#collectorContent" in application.styleSheet()
         assert tabs.tabText(13) == "Конфиденциальность"
         assert window.windowTitle() == "AI Laptop Hunter 0.1.0"
         navigation = window.findChild(QListWidget, "navigation")

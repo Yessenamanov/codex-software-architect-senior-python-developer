@@ -7,6 +7,20 @@ from ai_laptop_hunter.application.collector_runtime import ChromeCollectorRuntim
 from ai_laptop_hunter.config.loader import load_settings
 
 
+class _DownstreamWork:
+    def __init__(self) -> None:
+        self.events: list[str] = []
+
+    def pause(self) -> None:
+        self.events.append("pause")
+
+    def resume(self) -> None:
+        self.events.append("resume")
+
+    def cancel(self) -> None:
+        self.events.append("cancel")
+
+
 def test_runtime_starts_waits_and_persists_pause_state(tmp_path: Path) -> None:
     base = load_settings(Path("config/default.toml"), data_root=tmp_path)
     settings = replace(
@@ -45,6 +59,65 @@ def test_runtime_remains_inert_when_collection_gate_is_disabled(tmp_path: Path) 
     assert runtime.snapshot().completed == 0
     assert runtime.snapshot().total == 0
     runtime.stop()
+
+
+def test_pause_resume_and_cancel_control_downstream_work(tmp_path: Path) -> None:
+    base = load_settings(Path("config/default.toml"), data_root=tmp_path)
+    settings = replace(
+        base,
+        olx=replace(base.olx, enabled=True),
+        chrome_collector=replace(base.chrome_collector, enabled=True),
+    )
+    work = _DownstreamWork()
+    runtime = ChromeCollectorRuntime(settings, tmp_path, downstream_work=work)
+    runtime._replace_snapshot(state="running", connected=True)
+
+    runtime.pause()
+    assert runtime.snapshot().paused is True
+    runtime.resume()
+    assert runtime.snapshot().paused is False
+    assert runtime._run_requested.is_set()
+    runtime._replace_snapshot(state="running")
+    runtime.cancel_run()
+
+    assert runtime.snapshot().state == "cancelled"
+    assert work.events == ["pause", "resume", "cancel"]
+
+
+def test_searches_push_category_city_price_and_newest_sort_to_olx(tmp_path: Path) -> None:
+    base = load_settings(Path("config/default.toml"), data_root=tmp_path)
+    settings = replace(
+        base,
+        search=replace(
+            base.search,
+            cities=("Экибастуз", "Астана"),
+            minimum_price=50_000,
+            maximum_price=300_000,
+        ),
+    )
+
+    searches = ChromeCollectorRuntime(settings, tmp_path)._searches()
+
+    assert [search.search_id for search in searches] == [
+        "notebooks-ekibastuz",
+        "notebooks-astana",
+    ]
+    assert all("/noutbuki/" in search.url for search in searches)
+    assert searches[0].url.startswith(
+        "https://www.olx.kz/elektronika/noutbuki-i-aksesuary/noutbuki/ekibastuz/"
+    )
+    assert "search%5Border%5D=created_at%3Adesc" in searches[0].url
+    assert "search%5Bfilter_float_price%3Afrom%5D=50000" in searches[0].url
+    assert "search%5Bfilter_float_price%3Ato%5D=300000" in searches[0].url
+
+
+def test_nationwide_search_supports_empty_and_one_sided_price_range(tmp_path: Path) -> None:
+    base = load_settings(Path("config/default.toml"), data_root=tmp_path)
+    minimum_only = replace(base, search=replace(base.search, minimum_price=75_000))
+    url = ChromeCollectorRuntime(minimum_only, tmp_path)._searches()[0].url
+    assert "/noutbuki/?" in url
+    assert "filter_float_price%3Afrom%5D=75000" in url
+    assert "filter_float_price%3Ato" not in url
 
 
 def test_invalid_runtime_state_is_reported_without_blocking_application_start(

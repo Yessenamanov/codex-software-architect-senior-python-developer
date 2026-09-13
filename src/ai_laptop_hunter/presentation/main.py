@@ -105,6 +105,7 @@ def main() -> int:
             settings,
             runtime.application_data,
             lambda _result: analysis_runtime.request_run(),
+            analysis_runtime,
         )
         deal_repository = SQLiteDealRepository(connection)
         listing_repository = SQLiteListingRepository(connection)

@@ -72,6 +72,8 @@ def load_settings(
                 minimum_notification_score=_score(search, "minimum_notification_score"),
                 minimum_price_drop_percent=_percentage(search, "minimum_price_drop_percent"),
                 cities=tuple(_string_list(search, "cities")),
+                minimum_price=_optional_non_negative_integer(search, "minimum_price"),
+                maximum_price=_optional_non_negative_integer(search, "maximum_price"),
             ),
             olx=OlxSettings(
                 enabled=_boolean(olx, "enabled"),
@@ -204,6 +206,12 @@ def load_settings(
             raise ConfigurationError("Recorded OLX approval date must include a timezone")
     if settings.analysis_worker.max_images > 50:
         raise ConfigurationError("analysis_worker.max_images must not exceed 50")
+    if (
+        settings.search.minimum_price is not None
+        and settings.search.maximum_price is not None
+        and settings.search.minimum_price > settings.search.maximum_price
+    ):
+        raise ConfigurationError("search.minimum_price must not exceed search.maximum_price")
     if settings.analysis_worker.max_total_bytes < settings.analysis_worker.max_bytes_per_image:
         raise ConfigurationError("analysis_worker.max_total_bytes must cover at least one image")
     return settings
@@ -258,6 +266,13 @@ def _positive_integer(section: dict[str, Any], key: str) -> int:
     if not isinstance(value, int) or isinstance(value, bool) or value <= 0:
         raise ValueError(key)
     return value
+
+
+def _optional_non_negative_integer(section: dict[str, Any], key: str) -> int | None:
+    value = section[key]
+    if not isinstance(value, int) or isinstance(value, bool) or value < 0:
+        raise ValueError(key)
+    return value or None
 
 
 def _bounded_integer(section: dict[str, Any], key: str, *, minimum: int, maximum: int) -> int:

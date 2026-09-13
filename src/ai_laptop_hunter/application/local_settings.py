@@ -21,6 +21,8 @@ class SearchPreferences:
     minimum_notification_score: int
     minimum_price_drop_percent: float
     cities: tuple[str, ...]
+    minimum_price: int | None = None
+    maximum_price: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -174,11 +176,25 @@ def _validate(preferences: SearchPreferences) -> SearchPreferences:
     if not 0 <= preferences.minimum_price_drop_percent <= 100:
         raise ConfigurationError("Price-drop threshold must be within 0..100")
     cities = tuple(dict.fromkeys(city.strip() for city in preferences.cities if city.strip()))
+    if len(cities) > 32:
+        raise ConfigurationError("Можно выбрать не более 32 городов")
+    if preferences.minimum_price is not None and preferences.minimum_price < 0:
+        raise ConfigurationError("Минимальная цена не может быть отрицательной")
+    if preferences.maximum_price is not None and preferences.maximum_price < 0:
+        raise ConfigurationError("Максимальная цена не может быть отрицательной")
+    if (
+        preferences.minimum_price is not None
+        and preferences.maximum_price is not None
+        and preferences.minimum_price > preferences.maximum_price
+    ):
+        raise ConfigurationError("Цена от не может быть больше цены до")
     return SearchPreferences(
         interval_minutes=preferences.interval_minutes,
         minimum_notification_score=preferences.minimum_notification_score,
         minimum_price_drop_percent=preferences.minimum_price_drop_percent,
         cities=cities,
+        minimum_price=preferences.minimum_price,
+        maximum_price=preferences.maximum_price,
     )
 
 
@@ -209,6 +225,8 @@ def _search_toml(preferences: SearchPreferences) -> str:
         f"minimum_notification_score = {preferences.minimum_notification_score}\n"
         f"minimum_price_drop_percent = {preferences.minimum_price_drop_percent:.1f}\n"
         f"cities = [{cities}]\n"
+        f"minimum_price = {preferences.minimum_price or 0}\n"
+        f"maximum_price = {preferences.maximum_price or 0}\n"
     )
 
 

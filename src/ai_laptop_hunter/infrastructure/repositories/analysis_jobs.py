@@ -103,6 +103,26 @@ class SQLiteAnalysisJobRepository:
         except sqlite3.Error as error:
             raise PersistenceError("Unable to complete the analysis job") from error
 
+    def release(self, job_id: int, released_at: datetime) -> None:
+        """Return cooperatively cancelled work to the durable queue without using an attempt."""
+        timestamp = _storage_timestamp(released_at)
+        try:
+            with self._connection:
+                cursor = self._connection.execute(
+                    """
+                    UPDATE analysis_jobs
+                    SET status = 'pending', available_at = ?, started_at = NULL,
+                        attempt_count = MAX(0, attempt_count - 1),
+                        last_error = 'Analysis paused or cancelled'
+                    WHERE id = ? AND status = 'running'
+                    """,
+                    (timestamp, job_id),
+                )
+                if cursor.rowcount != 1:
+                    raise PersistenceError("Analysis job is not running")
+        except sqlite3.Error as error:
+            raise PersistenceError("Unable to release the analysis job") from error
+
     def fail(
         self,
         job_id: int,

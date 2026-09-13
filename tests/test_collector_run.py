@@ -91,6 +91,63 @@ def test_detail_budget_and_cancellation_are_enforced(tmp_path: Path) -> None:
     connection.close()
 
 
+def test_disallowed_city_is_rejected_before_detail_and_analysis(tmp_path: Path) -> None:
+    connection = initialize_database(tmp_path / "application.sqlite3")
+    repository = SQLiteListingRepository(connection)
+    coordinator = CollectorRunCoordinator(
+        repository,
+        IngestOlxListing(repository),
+        allowed_cities=("Астана", "Экибастуз"),
+    )
+    _start(coordinator, "city-run")
+    original = _summary("city-run", "100 000 тг.")
+    message = ListingSummaryMessage(
+        type=original.type,
+        protocol_version=original.protocol_version,
+        request_id=original.request_id,
+        run_id=original.run_id,
+        search_id=original.search_id,
+        parser_contract_version=original.parser_contract_version,
+        observed_at=original.observed_at,
+        listing=ListingSummaryPayload(
+            listing_id=original.listing.listing_id,
+            listing_url=original.listing.listing_url,
+            title=original.listing.title,
+            price_text=original.listing.price_text,
+            location_date_text="  Алматы, Бостандыкский район - Сегодня  ",
+            preview_image_url=original.listing.preview_image_url,
+        ),
+    )
+
+    disposition = coordinator.handle(message)
+
+    assert isinstance(disposition, ListingDispositionMessage)
+    assert disposition.needs_detail is False
+    assert connection.execute("SELECT COUNT(*) FROM advertisements").fetchone()[0] == 0
+    assert connection.execute("SELECT COUNT(*) FROM analysis_jobs").fetchone()[0] == 0
+    connection.close()
+
+
+def test_out_of_range_price_is_rejected_before_detail_and_analysis(tmp_path: Path) -> None:
+    connection = initialize_database(tmp_path / "application.sqlite3")
+    repository = SQLiteListingRepository(connection)
+    coordinator = CollectorRunCoordinator(
+        repository,
+        IngestOlxListing(repository),
+        minimum_price=100_000,
+        maximum_price=200_000,
+    )
+    _start(coordinator, "price-run")
+
+    disposition = coordinator.handle(_summary("price-run", "250 000 тг."))
+
+    assert isinstance(disposition, ListingDispositionMessage)
+    assert disposition.needs_detail is False
+    assert connection.execute("SELECT COUNT(*) FROM advertisements").fetchone()[0] == 0
+    assert connection.execute("SELECT COUNT(*) FROM analysis_jobs").fetchone()[0] == 0
+    connection.close()
+
+
 def test_unrequested_or_mismatched_detail_is_rejected_without_database_writes(
     tmp_path: Path,
 ) -> None:

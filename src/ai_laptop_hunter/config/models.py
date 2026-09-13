@@ -33,6 +33,8 @@ class SearchSettings:
     minimum_notification_score: int
     minimum_price_drop_percent: float
     cities: tuple[str, ...]
+    minimum_price: int | None
+    maximum_price: int | None
 
 
 @dataclass(frozen=True, slots=True)

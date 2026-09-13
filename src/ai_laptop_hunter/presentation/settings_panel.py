@@ -60,10 +60,18 @@ class SettingsPanel(QWidget):
         self._price_drop.setSuffix(" %")
         self._cities = QLineEdit()
         self._cities.setPlaceholderText("Например: Астана, Алматы")
+        self._minimum_price = QSpinBox()
+        self._maximum_price = QSpinBox()
+        for control in (self._minimum_price, self._maximum_price):
+            control.setRange(0, 2_000_000_000)
+            control.setSpecialValueText("Не задано")
+            control.setSuffix(" ₸")
         form.addRow("Интервал проверки", self._interval)
         form.addRow("Минимальный рейтинг уведомления", self._score)
         form.addRow("Минимальное снижение цены", self._price_drop)
         form.addRow("Города через запятую", self._cities)
+        form.addRow("Цена от", self._minimum_price)
+        form.addRow("Цена до", self._maximum_price)
         layout.addLayout(form)
         save = QPushButton("Сохранить настройки")
         save.clicked.connect(self._save)
@@ -102,6 +110,8 @@ class SettingsPanel(QWidget):
         self._score.setValue(settings.minimum_notification_score)
         self._price_drop.setValue(settings.minimum_price_drop_percent)
         self._cities.setText(", ".join(settings.cities))
+        self._minimum_price.setValue(settings.minimum_price or 0)
+        self._maximum_price.setValue(settings.maximum_price or 0)
         if self._telegram_setup is None:
             self._telegram_status.setText("Telegram недоступен в этой сборке.")
         else:
@@ -120,6 +130,8 @@ class SettingsPanel(QWidget):
             minimum_notification_score=self._score.value(),
             minimum_price_drop_percent=self._price_drop.value(),
             cities=tuple(self._cities.text().split(",")),
+            minimum_price=self._minimum_price.value() or None,
+            maximum_price=self._maximum_price.value() or None,
         )
         try:
             self._service.save_search(preferences)

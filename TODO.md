@@ -120,6 +120,11 @@ must not be enabled until those gates and the relevant stage acceptance tests pa
 - [x] Validate Telegram setup and test delivery with the user's bot on the target Windows computer.
 - [x] Implement configurable single-instance and graceful system-tray lifecycle.
 - [x] Add a bounded cancellable Qt worker with progress and move diagnostics off the UI thread.
+- [x] Couple live collection Pause/Resume/Cancel/Exit to the durable OCR worker and bound
+  PaddleOCR CPU parallelism after the first real Windows run.
+- [x] Apply configured cities before detail-page, photo, OCR, and analysis work.
+- [ ] Complete the documented Windows live stability acceptance for responsive navigation,
+  Pause/Resume, Cancel, tray Exit, and post-exit process/resource cleanup.
 - [x] Complete responsive PySide6 UI polish and connect approved collection progress states.
 - [x] Add a first-run checklist with direct Chrome, extension, Telegram, backup, and pairing actions.
 - [x] Add an append-only rating-labelling workflow with reasons and calibration progress.
@@ -160,6 +165,6 @@ must not be enabled until those gates and the relevant stage acceptance tests pa
   trusted certificate only before a future public release.
 - [x] Complete live Telegram setup and test-message delivery acceptance with the user's bot.
 - [x] Load-test 100,000 listings and recovery from process interruption.
-- [ ] Fix the dark `QScrollArea` content background on the light-theme **Сбор OLX** screen and
-  rerun responsive visual verification before the next executable/installer build.
+- [x] Fix the dark `QScrollArea` content background on the light-theme **Сбор OLX** screen and
+  cover the themed collector container in the UI smoke test.
 - [ ] Run acceptance tests on real approved fixtures and tune only against labelled outcomes.

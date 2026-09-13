@@ -75,6 +75,11 @@ QFrame#contentArea {
     border: none;
 }
 
+QScrollArea#collectorScroll, QWidget#collectorContent,
+QScrollArea#collectorScroll > QWidget > QWidget {
+    background: #f3f6fa;
+}
+
 QLabel#pageTitle {
     color: #10213e;
     font-size: 22pt;

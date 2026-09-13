@@ -1,8 +1,13 @@
 import sqlite3
 import time
+from collections.abc import Callable
+from concurrent.futures import CancelledError
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from threading import Event
+
+import pytest
 
 from ai_laptop_hunter.application.analysis_worker import (
     AnalysisJobProcessor,
@@ -47,6 +52,27 @@ class _SuccessfulPipeline:
         return int(cursor.lastrowid), object()
 
 
+class _CancelledPipeline:
+    def execute(
+        self, listing: ListingDetails, snapshot_id: int, completed_at: datetime
+    ) -> tuple[int, object]:
+        raise CancelledError
+
+
+class _CooperativePipeline:
+    def __init__(self, cancellation_requested: Callable[[], bool]) -> None:
+        self.started = Event()
+        self._cancellation_requested = cancellation_requested
+
+    def execute(
+        self, listing: ListingDetails, snapshot_id: int, completed_at: datetime
+    ) -> tuple[int, object]:
+        self.started.set()
+        while not self._cancellation_requested():
+            time.sleep(0.01)
+        raise CancelledError
+
+
 class _TestAnalysisRuntime(AnalysisWorkerRuntime):
     def __init__(self, settings: ApplicationSettings, root: Path) -> None:
         super().__init__(settings, root, root / "unused-knowledge.json")
@@ -59,6 +85,26 @@ class _TestAnalysisRuntime(AnalysisWorkerRuntime):
         return AnalysisJobProcessor(
             jobs,
             _SuccessfulPipeline(connection),
+            max_attempts=3,
+            retry_delay=timedelta(minutes=5),
+        )
+
+
+class _CancellableAnalysisRuntime(AnalysisWorkerRuntime):
+    pipeline: _CooperativePipeline
+
+    def __init__(self, settings: ApplicationSettings, root: Path) -> None:
+        super().__init__(settings, root, root / "unused-knowledge.json")
+        self.pipeline = _CooperativePipeline(self._cancellation_requested)
+
+    def _create_processor(
+        self,
+        connection: sqlite3.Connection,
+        jobs: SQLiteAnalysisJobRepository,
+    ) -> AnalysisJobProcessor:
+        return AnalysisJobProcessor(
+            jobs,
+            self.pipeline,
             max_attempts=3,
             retry_delay=timedelta(minutes=5),
         )
@@ -131,6 +177,25 @@ def test_failed_jobs_retry_then_recover_after_process_interruption(tmp_path: Pat
     connection.close()
 
 
+def test_cancelled_job_returns_to_queue_without_consuming_attempt(tmp_path: Path) -> None:
+    connection = initialize_database(tmp_path / "application.sqlite3")
+    _ingest(SQLiteListingRepository(connection))
+    processor = AnalysisJobProcessor(
+        SQLiteAnalysisJobRepository(connection),
+        _CancelledPipeline(),
+        max_attempts=3,
+        retry_delay=timedelta(minutes=5),
+    )
+
+    with pytest.raises(CancelledError):
+        processor.run_next(NOW)
+
+    assert connection.execute(
+        "SELECT status, attempt_count, started_at FROM analysis_jobs"
+    ).fetchone() == ("pending", 0, None)
+    connection.close()
+
+
 def test_seller_ineligible_snapshot_is_recorded_without_becoming_claimable(
     tmp_path: Path,
 ) -> None:
@@ -192,6 +257,60 @@ def test_runtime_processes_durable_backlog_and_stops_cleanly(tmp_path: Path) -> 
         runtime.stop(timeout=1)
 
     assert runtime.snapshot().state == "idle"
+
+
+def test_runtime_pause_keeps_backlog_quiet_until_resume(tmp_path: Path) -> None:
+    base = load_settings(Path("config/default.toml"), data_root=tmp_path)
+    settings = replace(
+        base,
+        olx=replace(base.olx, enabled=True),
+        analysis_worker=replace(base.analysis_worker, enabled=True),
+    )
+    connection = initialize_database(settings.storage.database_path)
+    _ingest(SQLiteListingRepository(connection))
+    connection.execute("UPDATE analysis_jobs SET available_at = '2026-09-08T00:00:00+00:00'")
+    connection.commit()
+    connection.close()
+    runtime = _TestAnalysisRuntime(settings, tmp_path)
+    runtime.pause()
+    runtime.start()
+    try:
+        time.sleep(0.1)
+        assert runtime.snapshot().state == "paused"
+        assert runtime.snapshot().processed_count == 0
+        runtime.resume()
+        deadline = time.monotonic() + 2
+        while time.monotonic() < deadline and runtime.snapshot().processed_count == 0:
+            time.sleep(0.02)
+        assert runtime.snapshot().processed_count == 1
+    finally:
+        runtime.stop(timeout=1)
+
+
+def test_runtime_stop_interrupts_work_and_releases_durable_job(tmp_path: Path) -> None:
+    base = load_settings(Path("config/default.toml"), data_root=tmp_path)
+    settings = replace(
+        base,
+        olx=replace(base.olx, enabled=True),
+        analysis_worker=replace(base.analysis_worker, enabled=True),
+    )
+    connection = initialize_database(settings.storage.database_path)
+    _ingest(SQLiteListingRepository(connection))
+    connection.execute("UPDATE analysis_jobs SET available_at = '2026-09-08T00:00:00+00:00'")
+    connection.commit()
+    connection.close()
+    runtime = _CancellableAnalysisRuntime(settings, tmp_path)
+
+    runtime.start()
+    assert runtime.pipeline.started.wait(1)
+    runtime.stop(timeout=1)
+
+    assert runtime._thread is None
+    verification = initialize_database(settings.storage.database_path)
+    assert verification.execute(
+        "SELECT status, attempt_count, started_at FROM analysis_jobs"
+    ).fetchone() == ("pending", 0, None)
+    verification.close()
 
 
 def _ingest(repository: SQLiteListingRepository) -> ObservationResult:

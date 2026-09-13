@@ -1,4 +1,5 @@
 import sys
+from concurrent.futures import CancelledError
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -71,6 +72,26 @@ def test_adapter_accepts_current_nested_paddleocr_result(tmp_path: Path) -> None
     assert document.lines[0].confidence == 0.91
 
 
+def test_adapter_stops_between_images_when_runtime_is_cancelled(tmp_path: Path) -> None:
+    first = tmp_path / "first.jpg"
+    second = tmp_path / "second.jpg"
+    first.touch()
+    second.touch()
+    predicted: list[str] = []
+
+    class _CancellingEngine:
+        def predict(self, image_path: str) -> list[_FakeResult]:
+            predicted.append(image_path)
+            return [_FakeResult()]
+
+    adapter = PaddleOcrAdapter(_CancellingEngine(), lambda: bool(predicted))
+
+    with pytest.raises(CancelledError):
+        adapter.recognize((first, second))
+
+    assert predicted == [str(first)]
+
+
 @pytest.mark.parametrize("score", [True, float("nan"), -0.1, 1.1])
 def test_adapter_rejects_invalid_confidence(tmp_path: Path, score: object) -> None:
     image_path = tmp_path / "photo.jpg"
@@ -104,6 +125,7 @@ def test_factory_uses_stable_windows_cpu_engine(monkeypatch: Any) -> None:
     assert captured["engine"] == "paddle"
     assert captured["enable_mkldnn"] is False
     assert captured["device"] == "cpu"
+    assert captured["cpu_threads"] == 2
 
 
 def test_factory_uses_bundled_detection_and_recognition_models(

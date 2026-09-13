@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Fixed the first live-run stability blockers: Pause/Cancel/Exit now control the durable
+  photo-analysis worker, cooperative cancellation releases interrupted jobs safely, and
+  PaddleOCR uses a bounded two-thread CPU budget so the Windows UI remains responsive.
+- Enforced configured cities before requesting detail pages, preventing out-of-area listings
+  from entering image download, OCR, analysis, scoring, or notification work.
+- Push the laptop category, each selected city, optional price bounds, and newest-first order
+  into public OLX search URLs; retain defensive city and price checks before detail pages.
+- Fixed the light-theme background of the OLX collection scroll area without changing layout.
 - Added an approval-gated **Включить автоматизацию** control that records the OLX response
   reference and approved navigation/retention limits, atomically enables the collector,
   analysis and retention configuration, and supports immediate pause plus persistent disable.

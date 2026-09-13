@@ -54,10 +54,17 @@ class CollectorRunCoordinator:
         repository: SQLiteListingRepository,
         ingestion: IngestOlxListing,
         observation_recorded: Callable[[ObservationResult], None] | None = None,
+        *,
+        allowed_cities: tuple[str, ...] = (),
+        minimum_price: int | None = None,
+        maximum_price: int | None = None,
     ) -> None:
         self._repository = repository
         self._ingestion = ingestion
         self._observation_recorded = observation_recorded
+        self._allowed_cities = frozenset(_normalize_city(city) for city in allowed_cities)
+        self._minimum_price = minimum_price
+        self._maximum_price = maximum_price
         self._run_id: str | None = None
         self._state: RunState = "idle"
         self._phase: str | None = None
@@ -184,7 +191,11 @@ class CollectorRunCoordinator:
             raise SourceContractError("Collector sent conflicting summaries for one listing")
         if existing_summary is None:
             self._summaries[summary.source_id] = summary
-        needs_detail = self._summary_changed(summary)
+        needs_detail = (
+            self._city_allowed(summary.location_date_text)
+            and self._price_allowed(summary.price_text)
+            and self._summary_changed(summary)
+        )
         if summary.source_id in self._detail_requested:
             needs_detail = False
         elif needs_detail and len(self._detail_requested) < self._max_detail_pages:
@@ -237,6 +248,20 @@ class CollectorRunCoordinator:
             price_changed=result.price_changed,
         )
 
+    def _city_allowed(self, location_text: str | None) -> bool:
+        if not self._allowed_cities:
+            return True
+        return _normalize_city(location_text) in self._allowed_cities
+
+    def _price_allowed(self, price_text: str | None) -> bool:
+        parsed = parse_olx_kzt_price(price_text)
+        if parsed is None:
+            return True
+        return not (
+            (self._minimum_price is not None and parsed.minor_amount < self._minimum_price)
+            or (self._maximum_price is not None and parsed.minor_amount > self._maximum_price)
+        )
+
     def _summary_changed(self, summary: ListingSummary) -> bool:
         stored = self._repository.find_collection_fingerprint(summary.source_id)
         if stored is None:
@@ -262,3 +287,10 @@ class CollectorRunCoordinator:
 
 def _request_id() -> str:
     return uuid4().hex
+
+
+def _normalize_city(location_text: str | None) -> str:
+    if not location_text:
+        return ""
+    city = location_text.split(" - ", 1)[0].split(",", 1)[0]
+    return " ".join(city.casefold().split())

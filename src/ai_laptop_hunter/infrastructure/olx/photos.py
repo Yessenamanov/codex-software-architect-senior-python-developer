@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import logging
 import shutil
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
+from concurrent.futures import CancelledError
 from contextlib import contextmanager
 from dataclasses import dataclass
 from email.message import Message
@@ -138,10 +139,12 @@ class OlxPhotoDownloader:
         cache_directory: Path,
         limits: PhotoDownloadLimits,
         fetcher: PhotoFetcher | None = None,
+        cancellation_requested: Callable[[], bool] | None = None,
     ) -> None:
         self._cache_directory = cache_directory
         self._limits = limits
         self._fetcher = fetcher or UrllibPhotoFetcher()
+        self._cancellation_requested = cancellation_requested or (lambda: False)
 
     @contextmanager
     def download(self, urls: tuple[str, ...]) -> Iterator[tuple[Path, ...]]:
@@ -157,6 +160,8 @@ class OlxPhotoDownloader:
             paths: list[Path] = []
             total_bytes = 0
             for image_index, url in enumerate(urls, start=1):
+                if self._cancellation_requested():
+                    raise CancelledError
                 try:
                     approved_url = validated_olx_photo_url(url)
                 except ValueError as error:
@@ -168,6 +173,8 @@ class OlxPhotoDownloader:
                     max_bytes=self._limits.max_bytes_per_image,
                     timeout_seconds=self._limits.timeout_seconds,
                 )
+                if self._cancellation_requested():
+                    raise CancelledError
                 extension = _validated_image_extension(content, media_type)
                 total_bytes += len(content)
                 if total_bytes > self._limits.max_total_bytes:

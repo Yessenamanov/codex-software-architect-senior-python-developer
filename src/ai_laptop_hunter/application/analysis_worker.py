@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import os
 import sqlite3
+from concurrent.futures import CancelledError
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -81,6 +82,9 @@ class AnalysisJobProcessor:
             )
             self._jobs.complete(job.id, analysis_run_id, datetime.now(UTC))
             return job.listing.source_id, None
+        except CancelledError:
+            self._jobs.release(job.id, datetime.now(UTC))
+            raise
         except Exception as error:  # One listing must never stop the worker.
             status = self._jobs.fail(
                 job.id,
@@ -137,6 +141,8 @@ class AnalysisWorkerRuntime:
         self._snapshot_lock = Lock()
         self._wake_requested = Event()
         self._stop_requested = Event()
+        self._pause_requested = Event()
+        self._cancel_requested = Event()
         self._thread: Thread | None = None
 
     def start(self) -> None:
@@ -154,8 +160,25 @@ class AnalysisWorkerRuntime:
         if self.snapshot().enabled:
             self._wake_requested.set()
 
+    def pause(self) -> None:
+        """Stop claiming new jobs after the current atomic photo analysis finishes."""
+        self._pause_requested.set()
+        self._wake_requested.set()
+
+    def resume(self) -> None:
+        self._cancel_requested.clear()
+        self._pause_requested.clear()
+        self._wake_requested.set()
+
+    def cancel(self) -> None:
+        """Pause the queue and interrupt current work at its next safe checkpoint."""
+        self._pause_requested.set()
+        self._cancel_requested.set()
+        self._wake_requested.set()
+
     def stop(self, timeout: float = 30) -> None:
         self._stop_requested.set()
+        self._cancel_requested.set()
         self._wake_requested.set()
         thread = self._thread
         if thread is not None:
@@ -179,7 +202,15 @@ class AnalysisWorkerRuntime:
             self._replace_snapshot(state="idle", last_error=None)
             while not self._stop_requested.is_set():
                 self._wake_requested.clear()
-                outcome = processor.run_next(datetime.now(UTC))
+                if self._pause_requested.is_set():
+                    self._replace_snapshot(state="paused", current_listing_id=None)
+                    self._wake_requested.wait()
+                    continue
+                try:
+                    outcome = processor.run_next(datetime.now(UTC))
+                except CancelledError:
+                    self._replace_snapshot(state="paused", current_listing_id=None)
+                    continue
                 if outcome is not None:
                     listing_id, error = outcome
                     current = self.snapshot()
@@ -227,11 +258,13 @@ class AnalysisWorkerRuntime:
                     max_total_bytes=worker.max_total_bytes,
                     timeout_seconds=worker.download_timeout_seconds,
                 ),
+                cancellation_requested=self._cancellation_requested,
             ),
             create_local_paddle_ocr(
                 language=worker.ocr_language,
                 device=worker.ocr_device,
                 model_root=self._ocr_models_path,
+                cancellation_requested=self._cancellation_requested,
             ),
             AnalyzeListingSnapshot(
                 ListingAnalysisService(
@@ -246,6 +279,9 @@ class AnalysisWorkerRuntime:
             max_attempts=worker.max_attempts,
             retry_delay=timedelta(seconds=worker.retry_delay_seconds),
         )
+
+    def _cancellation_requested(self) -> bool:
+        return self._stop_requested.is_set() or self._cancel_requested.is_set()
 
     def _replace_snapshot(
         self,

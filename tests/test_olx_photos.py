@@ -1,3 +1,4 @@
+from concurrent.futures import CancelledError
 from pathlib import Path
 from types import TracebackType
 from typing import Any
@@ -46,6 +47,22 @@ def test_download_preserves_order_and_removes_temporary_batch(tmp_path: Path) ->
         assert fetcher.calls == [PHOTO_ONE, PHOTO_TWO]
 
     assert not batch_directory.exists()
+
+
+def test_download_cancellation_stops_before_next_photo_and_cleans_batch(tmp_path: Path) -> None:
+    fetcher = _FakeFetcher()
+    downloader = OlxPhotoDownloader(
+        tmp_path / "cache",
+        LIMITS,
+        fetcher,
+        cancellation_requested=lambda: bool(fetcher.calls),
+    )
+
+    with pytest.raises(CancelledError), downloader.download((PHOTO_ONE, PHOTO_TWO)):
+        pass
+
+    assert fetcher.calls == [PHOTO_ONE]
+    assert list((tmp_path / "cache").iterdir()) == []
 
 
 def test_download_rejects_foreign_origin_before_fetch(tmp_path: Path) -> None:

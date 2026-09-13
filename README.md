@@ -134,7 +134,8 @@ eligible listing and shows progress toward the 300-example calibration gate. The
 locked until OLX confirms the retention period in writing.
 
 The **«Настройки»** tab edits the local search interval, minimum notification rating,
-minimum price-drop percentage, and comma-separated city list. Values are validated before
+minimum price-drop percentage, comma-separated city list, and optional **Цена от / Цена до**.
+Values are validated before
 the local override is replaced, unrelated overrides are preserved, and the application tells
 the user when a restart is required. The same tab connects a personal Telegram bot: the user
 messages the bot once, pastes the BotFather token, and the application discovers the private
@@ -174,7 +175,13 @@ after restart. **«Выключить автоматизацию»** immediately
 disabled collection state; an already approved retention rule remains active for data that
 was previously collected.
 
-Diagnostics run in a bounded background thread with visible stage progress and cooperative cancellation. Each run owns and closes its SQLite connection; the UI thread never lends its connection to a worker. Application exit requests cancellation and waits for the bounded worker pool before closing durable state.
+Diagnostics run in a bounded background thread with visible stage progress and cooperative cancellation. Each run owns and closes its SQLite connection; the UI thread never lends its connection to a worker. Live collection and photo/OCR analysis also run outside the UI thread. Pause stops new browser and analysis work after the current safe unit; Resume continues through a fresh deduplicated browser pass; Cancel and Exit stop intake and interrupt image work at the next image boundary. Interrupted durable jobs return to the queue without consuming a retry. PaddleOCR is limited to two CPU threads to preserve UI responsiveness on ordinary laptops. Application exit requests cancellation and waits for workers before closing durable state.
+
+When cities are configured, the collector opens one public laptop-category search per city.
+Optional price bounds and OLX's **Самые новые** order are included in those public URLs.
+Search-card city and price are checked again before detail pages. Rejected listings are not
+persisted or sent through photo download, OCR, analysis, rating, or notifications. Existing
+historical records remain.
 
 On Windows, only one process may own the configured local database at a time. When the system tray is available, closing the main window hides it there; **Выйти** in the tray menu performs a graceful application shutdown and closes SQLite. All tray and single-instance behavior is controlled by `[desktop]` in configuration. If a tray is unavailable, closing the window exits normally instead of leaving an invisible process.
 

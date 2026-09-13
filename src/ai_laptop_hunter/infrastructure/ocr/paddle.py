@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
+from concurrent.futures import CancelledError
 from importlib import import_module
 from pathlib import Path
 from typing import Any
@@ -14,14 +15,23 @@ from ai_laptop_hunter.domain.ocr import OcrDocument, OcrLine
 class PaddleOcrAdapter:
     """Run one caller-provided local PaddleOCR engine over downloaded image files."""
 
-    def __init__(self, engine: Any) -> None:
+    def __init__(
+        self,
+        engine: Any,
+        cancellation_requested: Callable[[], bool] | None = None,
+    ) -> None:
         self._engine = engine
+        self._cancellation_requested = cancellation_requested or (lambda: False)
 
     def recognize(self, image_paths: tuple[Path, ...]) -> OcrDocument:
         """Recognize all supplied images and retain only non-empty, validated lines."""
         lines: list[OcrLine] = []
         for image_index, image_path in enumerate(image_paths, start=1):
+            if self._cancellation_requested():
+                raise CancelledError
             lines.extend(self._recognize_one(image_path, image_index))
+        if self._cancellation_requested():
+            raise CancelledError
         return OcrDocument(lines=tuple(lines), image_count=len(image_paths))
 
     def _recognize_one(self, image_path: Path, image_index: int) -> list[OcrLine]:
@@ -43,6 +53,7 @@ def create_local_paddle_ocr(
     language: str | None,
     device: str | None,
     model_root: Path | None = None,
+    cancellation_requested: Callable[[], bool] | None = None,
 ) -> PaddleOcrAdapter:
     """Create a local PaddleOCR 3.x engine; importing the optional package happens here."""
     try:
@@ -72,11 +83,14 @@ def create_local_paddle_ocr(
         # Windows CPU (ConvertPirAttribute2RuntimeAttribute). Prefer the stable
         # non-oneDNN path until the upstream runtime fixes that incompatibility.
         enable_mkldnn=False,
+        # PaddleOCR defaults to ten CPU threads, which can starve the Qt event loop
+        # on ordinary laptops during a live collection run.
+        cpu_threads=2,
         engine="paddle",
         **language_arguments,
         **model_arguments,
     )
-    return PaddleOcrAdapter(engine)
+    return PaddleOcrAdapter(engine, cancellation_requested)
 
 
 def _lines_from_result(result: object, *, image_index: int) -> Iterable[OcrLine]:
