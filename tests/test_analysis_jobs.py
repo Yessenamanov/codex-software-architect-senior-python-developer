@@ -287,6 +287,40 @@ def test_runtime_pause_keeps_backlog_quiet_until_resume(tmp_path: Path) -> None:
         runtime.stop(timeout=1)
 
 
+def test_runtime_pause_interrupts_active_work_and_releases_job(tmp_path: Path) -> None:
+    base = load_settings(Path("config/default.toml"), data_root=tmp_path)
+    settings = replace(
+        base,
+        olx=replace(base.olx, enabled=True),
+        analysis_worker=replace(base.analysis_worker, enabled=True),
+    )
+    connection = initialize_database(settings.storage.database_path)
+    _ingest(SQLiteListingRepository(connection))
+    connection.execute("UPDATE analysis_jobs SET available_at = '2026-09-08T00:00:00+00:00'")
+    connection.commit()
+    connection.close()
+    runtime = _CancellableAnalysisRuntime(settings, tmp_path)
+
+    runtime.start()
+    assert runtime.pipeline.started.wait(1)
+    runtime.pause()
+    deadline = time.monotonic() + 2
+    while time.monotonic() < deadline and runtime.snapshot().state != "paused":
+        time.sleep(0.02)
+
+    assert runtime.snapshot().state == "paused"
+    verification = initialize_database(settings.storage.database_path)
+    assert verification.execute(
+        "SELECT status, attempt_count, started_at FROM analysis_jobs"
+    ).fetchone() == ("pending", 0, None)
+    verification.close()
+    time.sleep(0.05)
+    assert runtime.snapshot().processed_count == 0
+
+    runtime.stop(timeout=1)
+    assert runtime._thread is None
+
+
 def test_runtime_stop_interrupts_work_and_releases_durable_job(tmp_path: Path) -> None:
     base = load_settings(Path("config/default.toml"), data_root=tmp_path)
     settings = replace(
