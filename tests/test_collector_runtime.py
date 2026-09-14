@@ -81,7 +81,27 @@ def test_pause_resume_and_cancel_control_downstream_work(tmp_path: Path) -> None
     runtime.cancel_run()
 
     assert runtime.snapshot().state == "cancelled"
+    assert not runtime._run_requested.is_set()
     assert work.events == ["pause", "resume", "cancel"]
+
+
+def test_cancel_while_paused_clears_queued_run(tmp_path: Path) -> None:
+    base = load_settings(Path("config/default.toml"), data_root=tmp_path)
+    settings = replace(
+        base,
+        olx=replace(base.olx, enabled=True),
+        chrome_collector=replace(base.chrome_collector, enabled=True),
+    )
+    runtime = ChromeCollectorRuntime(settings, tmp_path)
+    runtime.request_run()
+    assert runtime._run_requested.is_set()
+
+    runtime.pause()
+    runtime.cancel_run()
+
+    assert runtime.snapshot().state == "cancelled"
+    assert runtime.snapshot().paused is False
+    assert not runtime._run_requested.is_set()
 
 
 def test_request_during_active_run_coalesces_one_future_run(tmp_path: Path) -> None:
