@@ -161,8 +161,9 @@ class AnalysisWorkerRuntime:
             self._wake_requested.set()
 
     def pause(self) -> None:
-        """Stop claiming new jobs after the current atomic photo analysis finishes."""
+        """Pause the queue and interrupt current work at its next safe image boundary."""
         self._pause_requested.set()
+        self._cancel_requested.set()
         self._wake_requested.set()
 
     def resume(self) -> None:
