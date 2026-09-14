@@ -1,30 +1,22 @@
-"""Read-only price-change journal for previously observed listings."""
+"""Bounded price-change journal with repository paging and a virtualized Qt model."""
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt, QUrl
+from PySide6.QtCore import QUrl
 from PySide6.QtGui import QDesktopServices
-from PySide6.QtWidgets import (
-    QHBoxLayout,
-    QLabel,
-    QPushButton,
-    QTableWidget,
-    QTableWidgetItem,
-    QVBoxLayout,
-    QWidget,
-)
+from PySide6.QtWidgets import QAbstractItemView, QHBoxLayout, QLabel, QPushButton, QTableView, QVBoxLayout, QWidget
 
-from ai_laptop_hunter.infrastructure.repositories.listings import (
-    PriceHistoryItem,
-    SQLiteListingRepository,
-)
+from ai_laptop_hunter.infrastructure.repositories.listings import PriceHistoryItem, SQLiteListingRepository
+from ai_laptop_hunter.presentation.table_models import PagedTableModel
+
+_PAGE_SIZE = 100
 
 
 class PriceHistoryPanel(QWidget):
     def __init__(self, repository: SQLiteListingRepository) -> None:
         super().__init__()
         self._repository = repository
-        self._items: list[PriceHistoryItem] = []
+        self._page = 0
         layout = QVBoxLayout(self)
         controls = QHBoxLayout()
         self._status = QLabel()
@@ -37,45 +29,56 @@ class PriceHistoryPanel(QWidget):
         refresh.clicked.connect(self.refresh)
         controls.addWidget(refresh)
         layout.addLayout(controls)
-
-        self._table = QTableWidget(0, 6)
-        self._table.setHorizontalHeaderLabels(
-            ["Объявление", "Было", "Стало", "Изменение", "Направление", "Дата"]
-        )
-        self._table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
-        self._table.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
-        self._table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        self._model = PagedTableModel[PriceHistoryItem](("Объявление", "Было", "Стало", "Изменение", "Направление", "Дата"), _render_history)
+        self._table = QTableView()
+        self._table.setModel(self._model)
+        self._table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self._table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        self._table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self._table.horizontalHeader().setStretchLastSection(True)
         layout.addWidget(self._table)
+        paging = QHBoxLayout()
+        self._previous = QPushButton("Назад")
+        self._previous.clicked.connect(self._previous_page)
+        self._page_label = QLabel()
+        self._next = QPushButton("Вперёд")
+        self._next.clicked.connect(self._next_page)
+        paging.addWidget(self._previous)
+        paging.addWidget(self._page_label)
+        paging.addWidget(self._next)
+        paging.addStretch()
+        layout.addLayout(paging)
         self.refresh()
 
     def refresh(self) -> None:
-        self._items = self._repository.list_price_history()
-        self._table.setRowCount(len(self._items))
-        for row, item in enumerate(self._items):
-            values = (
-                item.title,
-                _money(item.previous_price_minor, item.currency_code),
-                _money(item.new_price_minor, item.currency_code),
-                f"{item.change_percent:+.1f}%",
-                "Снижение" if item.change_percent < 0 else "Повышение",
-                item.observed_at,
-            )
-            for column, value in enumerate(values):
-                cell = QTableWidgetItem(value)
-                cell.setData(Qt.ItemDataRole.UserRole, item.source_url)
-                self._table.setItem(row, column, cell)
-        self._status.setText(
-            "Изменений цены пока нет."
-            if not self._items
-            else f"Зафиксировано изменений: {len(self._items)}"
-        )
+        total = self._repository.count_price_history()
+        max_page = max(0, (total - 1) // _PAGE_SIZE)
+        self._page = min(self._page, max_page)
+        self._model.replace(self._repository.page_price_history(limit=_PAGE_SIZE, offset=self._page * _PAGE_SIZE))
+        self._previous.setEnabled(self._page > 0)
+        self._next.setEnabled(self._page < max_page)
+        self._page_label.setText(f"Страница {self._page + 1} из {max_page + 1}; всего: {total}")
+        self._status.setText("Изменений цены пока нет." if total == 0 else f"Зафиксировано изменений: {total}")
+
+    def _previous_page(self) -> None:
+        if self._page > 0:
+            self._page -= 1
+            self.refresh()
+
+    def _next_page(self) -> None:
+        self._page += 1
+        self.refresh()
 
     def _open_selected(self) -> None:
-        row = self._table.currentRow()
-        cell = self._table.item(row, 0) if row >= 0 else None
-        if cell is not None:
-            QDesktopServices.openUrl(QUrl(str(cell.data(Qt.ItemDataRole.UserRole))))
+        indexes = self._table.selectionModel().selectedRows()
+        if indexes:
+            item = self._model.item_at(indexes[0].row())
+            if item is not None:
+                QDesktopServices.openUrl(QUrl(item.source_url))
+
+
+def _render_history(item: PriceHistoryItem) -> tuple[str, ...]:
+    return (item.title, _money(item.previous_price_minor, item.currency_code), _money(item.new_price_minor, item.currency_code), f"{item.change_percent:+.1f}%", "Снижение" if item.change_percent < 0 else "Повышение", item.observed_at)
 
 
 def _money(value: int, currency: str) -> str:

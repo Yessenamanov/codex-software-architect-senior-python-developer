@@ -1,16 +1,20 @@
-"""Transactional SQLite persistence for current listings and their history."""
+"""Transactional SQLite persistence with bounded paging for listing views."""
 
 from __future__ import annotations
 
 import hashlib
 import json
 import sqlite3
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from typing import TypeVar
 
 from ai_laptop_hunter.domain.errors import PersistenceError
 from ai_laptop_hunter.domain.observations import ListingObservation, ObservationResult
+
+_MAX_PAGE_SIZE = 500
+T = TypeVar("T")
 
 
 @dataclass(frozen=True, slots=True)
@@ -51,13 +55,12 @@ class CollectionFingerprint:
 
 
 class SQLiteListingRepository:
-    """Maintains one current projection and append-only evidence per listing."""
+    """Maintain durable listing evidence and bounded deterministic read projections."""
 
     def __init__(self, connection: sqlite3.Connection) -> None:
         self._connection = connection
 
     def record_observation(self, observation: ListingObservation) -> ObservationResult:
-        """Atomically persist an observation, snapshot, and possible price change."""
         try:
             with self._connection:
                 result = self._record_observation(observation)
@@ -68,7 +71,6 @@ class SQLiteListingRepository:
     def record_observations(
         self, observations: Sequence[ListingObservation]
     ) -> tuple[ObservationResult, ...]:
-        """Persist a bounded batch atomically for imports and large recovery runs."""
         if not observations:
             return ()
         try:
@@ -100,7 +102,6 @@ class SQLiteListingRepository:
         )
 
     def find_collection_fingerprint(self, listing_id: str) -> CollectionFingerprint | None:
-        """Return search-card fields used to avoid unchanged detail-page visits."""
         row = self._connection.execute(
             """
             SELECT source_url, title, current_price_minor, location_text
@@ -117,47 +118,104 @@ class SQLiteListingRepository:
             location_text=None if row[3] is None else str(row[3]),
         )
 
-    def list_current(self, filter_name: str = "eligible") -> list[ListingListItem]:
-        """Return listing projections, separating eligible and filtered entries."""
-        where = {
-            "all": "",
-            "eligible": "WHERE eligibility_status IN ('eligible', 'unknown_seller')",
-            "filtered": "WHERE eligibility_status IN ('filtered_blacklist', 'filtered_commercial')",
-        }.get(filter_name)
-        if where is None:
-            raise ValueError(f"Unknown listing filter: {filter_name}")
-        rows = self._connection.execute(
-            f"""
-            SELECT listing_id, source_url, title, current_price_minor, currency_code, location_text,
-                   rating, eligibility_status, eligibility_reason, last_seen_at,
-                   manufacturer, model, cpu
-            FROM advertisements {where} ORDER BY last_seen_at DESC, listing_id DESC
-            """
-        ).fetchall()
-        return [_listing_item(row) for row in rows]
+    def count_current(self, filter_name: str = "eligible") -> int:
+        where = _listing_filter_where(filter_name)
+        row = self._connection.execute(
+            f"SELECT COUNT(*) FROM advertisements {where}"
+        ).fetchone()
+        return _count(row)
 
-    def list_opportunities(self, minimum_rating: int, maximum_rating: int) -> list[ListingListItem]:
-        """Return active, seller-eligible listings in one explicit rating band."""
-        if not 0 <= minimum_rating <= maximum_rating <= 100:
-            raise ValueError("Rating band must be within 0..100")
-        rows = self._connection.execute(
-            """
+    def page_current(
+        self,
+        filter_name: str = "eligible",
+        *,
+        limit: int = 100,
+        offset: int = 0,
+    ) -> list[ListingListItem]:
+        _validate_page(limit, offset)
+        where = _listing_filter_where(filter_name)
+        cursor = self._connection.execute(
+            f"""
+            SELECT listing_id, source_url, title, current_price_minor, currency_code,
+                   location_text, rating, eligibility_status, eligibility_reason, last_seen_at,
+                   manufacturer, model, cpu
+            FROM advertisements {where}
+            ORDER BY last_seen_at DESC, listing_id DESC
+            LIMIT ? OFFSET ?
+            """,
+            (limit, offset),
+        )
+        return [_listing_item(row) for row in cursor]
+
+    def list_current(self, filter_name: str = "eligible") -> list[ListingListItem]:
+        """Compatibility API; production UI uses page_current/count_current."""
+        return _collect_pages(
+            lambda *, limit, offset: self.page_current(
+                filter_name, limit=limit, offset=offset
+            )
+        )
+
+    def count_opportunities(
+        self, minimum_rating: int, maximum_rating: int, query: str = ""
+    ) -> int:
+        _validate_rating_band(minimum_rating, maximum_rating)
+        search_sql, search_args = _opportunity_search(query)
+        row = self._connection.execute(
+            f"""
+            SELECT COUNT(*) FROM advertisements
+            WHERE status = 'active'
+              AND eligibility_status IN ('eligible', 'unknown_seller')
+              AND rating BETWEEN ? AND ? {search_sql}
+            """,
+            (minimum_rating, maximum_rating, *search_args),
+        ).fetchone()
+        return _count(row)
+
+    def page_opportunities(
+        self,
+        minimum_rating: int,
+        maximum_rating: int,
+        query: str = "",
+        *,
+        limit: int = 100,
+        offset: int = 0,
+    ) -> list[ListingListItem]:
+        _validate_rating_band(minimum_rating, maximum_rating)
+        _validate_page(limit, offset)
+        search_sql, search_args = _opportunity_search(query)
+        cursor = self._connection.execute(
+            f"""
             SELECT listing_id, source_url, title, current_price_minor, currency_code,
                    location_text, rating, eligibility_status, eligibility_reason, last_seen_at,
                    manufacturer, model, cpu
             FROM advertisements
             WHERE status = 'active'
               AND eligibility_status IN ('eligible', 'unknown_seller')
-              AND rating BETWEEN ? AND ?
-            ORDER BY rating DESC, last_seen_at DESC, current_price_minor ASC
+              AND rating BETWEEN ? AND ? {search_sql}
+            ORDER BY rating DESC, last_seen_at DESC, current_price_minor ASC, listing_id DESC
+            LIMIT ? OFFSET ?
             """,
-            (minimum_rating, maximum_rating),
-        ).fetchall()
-        return [_listing_item(row) for row in rows]
+            (minimum_rating, maximum_rating, *search_args, limit, offset),
+        )
+        return [_listing_item(row) for row in cursor]
 
-    def list_price_history(self) -> list[PriceHistoryItem]:
-        """Return immutable price changes with enough context to open the listing."""
-        rows = self._connection.execute(
+    def list_opportunities(self, minimum_rating: int, maximum_rating: int) -> list[ListingListItem]:
+        """Compatibility API; production UI uses page_opportunities/count_opportunities."""
+        return _collect_pages(
+            lambda *, limit, offset: self.page_opportunities(
+                minimum_rating, maximum_rating, limit=limit, offset=offset
+            )
+        )
+
+    def count_price_history(self) -> int:
+        row = self._connection.execute("SELECT COUNT(*) FROM price_history").fetchone()
+        return _count(row)
+
+    def page_price_history(
+        self, *, limit: int = 100, offset: int = 0
+    ) -> list[PriceHistoryItem]:
+        _validate_page(limit, offset)
+        cursor = self._connection.execute(
             """
             SELECT h.listing_id, a.source_url, a.title, h.observed_at,
                    h.previous_price_minor, h.new_price_minor,
@@ -165,21 +223,15 @@ class SQLiteListingRepository:
             FROM price_history h
             JOIN advertisements a ON a.listing_id = h.listing_id
             ORDER BY h.observed_at DESC, h.id DESC
-            """
-        ).fetchall()
-        return [
-            PriceHistoryItem(
-                listing_id=str(row[0]),
-                source_url=str(row[1]),
-                title=str(row[2]),
-                observed_at=str(row[3]),
-                previous_price_minor=int(row[4]),
-                new_price_minor=int(row[5]),
-                currency_code=str(row[6]),
-                change_percent=float(row[7]),
-            )
-            for row in rows
-        ]
+            LIMIT ? OFFSET ?
+            """,
+            (limit, offset),
+        )
+        return [_price_history_item(row) for row in cursor]
+
+    def list_price_history(self) -> list[PriceHistoryItem]:
+        """Compatibility API; production UI uses page_price_history/count_price_history."""
+        return _collect_pages(self.page_price_history)
 
     def _listing_exists(self, listing_id: str) -> bool:
         row = self._connection.execute(
@@ -274,18 +326,14 @@ class SQLiteListingRepository:
                 raise PersistenceError("SQLite did not return the created snapshot identifier")
             return cursor.lastrowid, True
         row = self._connection.execute(
-            """
-            SELECT id FROM listing_snapshots
-            WHERE listing_id = ? AND content_hash = ?
-            """,
+            "SELECT id FROM listing_snapshots WHERE listing_id = ? AND content_hash = ?",
             (observation.listing_id, content_hash),
         ).fetchone()
         if row is None:
             raise PersistenceError("Snapshot insert did not produce a durable record")
         snapshot_id = int(row[0])
         redacted = self._connection.execute(
-            "SELECT source_redacted_at FROM listing_snapshots WHERE id = ?",
-            (snapshot_id,),
+            "SELECT source_redacted_at FROM listing_snapshots WHERE id = ?", (snapshot_id,)
         ).fetchone()
         if redacted is not None and redacted[0] is not None:
             self._connection.execute(
@@ -310,18 +358,12 @@ class SQLiteListingRepository:
     def _enqueue_analysis(self, snapshot_id: int, listing_id: str, queued_at: str) -> None:
         self._connection.execute(
             """
-            INSERT INTO analysis_jobs (
-                listing_id, snapshot_id, status, available_at, created_at
-            )
+            INSERT INTO analysis_jobs (listing_id, snapshot_id, status, available_at, created_at)
             SELECT listing_id, ?,
-                   CASE
-                       WHEN eligibility_status IN ('eligible', 'unknown_seller')
-                       THEN 'pending'
-                       ELSE 'ineligible'
-                   END,
+                   CASE WHEN eligibility_status IN ('eligible', 'unknown_seller')
+                        THEN 'pending' ELSE 'ineligible' END,
                    ?, ?
-            FROM advertisements
-            WHERE listing_id = ?
+            FROM advertisements WHERE listing_id = ?
             """,
             (snapshot_id, queued_at, queued_at, listing_id),
         )
@@ -331,10 +373,13 @@ class SQLiteListingRepository:
     ) -> bool:
         if (
             previous_price is None
+            or previous_price <= 0
             or observation.price_minor is None
             or previous_price == observation.price_minor
             or observation.currency_code is None
         ):
+            # A legacy zero baseline has no mathematically defined percentage change.
+            # The new price is still persisted in advertisements/snapshots above.
             return False
         change_percent = ((observation.price_minor - previous_price) / previous_price) * 100
         self._connection.execute(
@@ -354,6 +399,63 @@ class SQLiteListingRepository:
             ),
         )
         return True
+
+
+def _listing_filter_where(filter_name: str) -> str:
+    where = {
+        "all": "",
+        "eligible": "WHERE eligibility_status IN ('eligible', 'unknown_seller')",
+        "filtered": "WHERE eligibility_status IN ('filtered_blacklist', 'filtered_commercial')",
+    }.get(filter_name)
+    if where is None:
+        raise ValueError(f"Unknown listing filter: {filter_name}")
+    return where
+
+
+def _validate_page(limit: int, offset: int) -> None:
+    if isinstance(limit, bool) or not 1 <= limit <= _MAX_PAGE_SIZE:
+        raise ValueError(f"Page size must be within 1..{_MAX_PAGE_SIZE}")
+    if isinstance(offset, bool) or offset < 0:
+        raise ValueError("Page offset must be non-negative")
+
+
+def _validate_rating_band(minimum_rating: int, maximum_rating: int) -> None:
+    if not 0 <= minimum_rating <= maximum_rating <= 100:
+        raise ValueError("Rating band must be within 0..100")
+
+
+def _opportunity_search(query: str) -> tuple[str, tuple[str, ...]]:
+    normalized = query.strip()
+    if not normalized:
+        return "", ()
+    pattern = f"%{normalized}%"
+    return (
+        """
+        AND (
+            title LIKE ? OR COALESCE(manufacturer, '') LIKE ? OR COALESCE(model, '') LIKE ?
+            OR COALESCE(cpu, '') LIKE ? OR COALESCE(location_text, '') LIKE ?
+        )
+        """,
+        (pattern, pattern, pattern, pattern, pattern),
+    )
+
+
+def _count(row: tuple[object, ...] | None) -> int:
+    if row is None or not isinstance(row[0], int):
+        raise PersistenceError("SQLite did not return a valid count")
+    return row[0]
+
+
+def _collect_pages(fetch_page: Callable[..., list[T]]) -> list[T]:
+    # Compatibility helper stays bounded per SQLite query; UI never uses this path.
+    result: list[T] = []
+    offset = 0
+    while True:
+        page = fetch_page(limit=_MAX_PAGE_SIZE, offset=offset)
+        if not page:
+            return result
+        result.extend(page)
+        offset += len(page)
 
 
 def _storage_timestamp(value: datetime) -> str:
@@ -377,6 +479,19 @@ def _listing_item(row: tuple[object, ...]) -> ListingListItem:
         manufacturer=None if row[10] is None else str(row[10]),
         model=None if row[11] is None else str(row[11]),
         cpu=None if row[12] is None else str(row[12]),
+    )
+
+
+def _price_history_item(row: tuple[object, ...]) -> PriceHistoryItem:
+    return PriceHistoryItem(
+        listing_id=str(row[0]),
+        source_url=str(row[1]),
+        title=str(row[2]),
+        observed_at=str(row[3]),
+        previous_price_minor=int(row[4]),
+        new_price_minor=int(row[5]),
+        currency_code=str(row[6]),
+        change_percent=float(row[7]),
     )
 
 

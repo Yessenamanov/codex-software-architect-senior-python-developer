@@ -7,6 +7,7 @@ from ai_laptop_hunter.domain.errors import PersistenceError
 from ai_laptop_hunter.domain.observations import ListingObservation
 from ai_laptop_hunter.infrastructure.repositories.listings import SQLiteListingRepository
 from ai_laptop_hunter.infrastructure.sqlite import initialize_database
+from ai_laptop_hunter.presentation.table_models import PagedTableModel
 
 
 def test_repository_deduplicates_snapshots_and_records_price_history(tmp_path: Path) -> None:
@@ -83,6 +84,69 @@ def test_price_history_projection_includes_listing_context(tmp_path: Path) -> No
     assert history[0].previous_price_minor == 100_000
     assert history[0].new_price_minor == 85_000
     assert history[0].change_percent == -15.0
+    connection.close()
+
+
+def test_legacy_zero_price_does_not_divide_by_zero_or_fake_a_percent(tmp_path: Path) -> None:
+    connection = initialize_database(tmp_path / "application.sqlite3")
+    repository = SQLiteListingRepository(connection)
+    repository.record_observation(_observation(price_minor=0))
+
+    result = repository.record_observation(_observation(price_minor=85_000))
+
+    assert result.created_snapshot is True
+    assert result.price_changed is False
+    assert repository.count_price_history() == 0
+    stored = connection.execute(
+        "SELECT current_price_minor FROM advertisements WHERE listing_id = 'example-id'"
+    ).fetchone()
+    assert stored == (85_000,)
+    connection.close()
+
+
+def test_large_repository_pages_and_qt_model_are_bounded(tmp_path: Path) -> None:
+    connection = initialize_database(tmp_path / "application.sqlite3")
+    repository = SQLiteListingRepository(connection)
+    rows = [
+        (
+            f"bulk-{index:04d}",
+            f"https://www.olx.kz/d/obyavlenie/bulk-IDbulk{index:04d}.html",
+            f"Laptop {index:04d}",
+            100_000 + index,
+            "KZT",
+            "Алматы",
+            "2026-09-15T00:00:00+00:00",
+            f"2026-09-15T00:{index % 60:02d}:00+00:00",
+            "active",
+            "eligible",
+        )
+        for index in range(2_505)
+    ]
+    connection.executemany(
+        """
+        INSERT INTO advertisements (
+            listing_id, source_url, title, current_price_minor, currency_code, location_text,
+            first_seen_at, last_seen_at, status, eligibility_status
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        rows,
+    )
+    connection.commit()
+
+    first_page = repository.page_current("all", limit=100, offset=0)
+    final_page = repository.page_current("all", limit=100, offset=2_500)
+    model = PagedTableModel(("ID",), lambda item: (item.listing_id,))
+    model.replace(first_page)
+
+    assert repository.count_current("all") == 2_505
+    assert len(first_page) == 100
+    assert len(final_page) == 5
+    assert model.rowCount() == 100
+    assert set(item.listing_id for item in first_page).isdisjoint(
+        item.listing_id for item in final_page
+    )
+    with pytest.raises(ValueError, match="Page size"):
+        repository.page_current("all", limit=501, offset=0)
     connection.close()
 
 
