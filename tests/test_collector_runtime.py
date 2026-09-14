@@ -84,6 +84,23 @@ def test_pause_resume_and_cancel_control_downstream_work(tmp_path: Path) -> None
     assert work.events == ["pause", "resume", "cancel"]
 
 
+def test_request_during_active_run_coalesces_one_future_run(tmp_path: Path) -> None:
+    base = load_settings(Path("config/default.toml"), data_root=tmp_path)
+    settings = replace(
+        base,
+        olx=replace(base.olx, enabled=True),
+        chrome_collector=replace(base.chrome_collector, enabled=True),
+    )
+    work = _DownstreamWork()
+    runtime = ChromeCollectorRuntime(settings, tmp_path, downstream_work=work)
+    runtime._replace_snapshot(state="running", connected=True)
+
+    runtime.request_run()
+
+    assert runtime._run_requested.is_set()
+    assert work.events == []
+
+
 def test_searches_push_category_city_price_and_newest_sort_to_olx(tmp_path: Path) -> None:
     base = load_settings(Path("config/default.toml"), data_root=tmp_path)
     settings = replace(
