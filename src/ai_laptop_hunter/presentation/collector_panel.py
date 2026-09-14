@@ -198,7 +198,12 @@ class CollectorPanel(QWidget):
         last_success = _last_success(snapshot.last_success_at)
         self._last_success.setText(f"Последний успешный сбор: {last_success}")
         self._error.setText("" if snapshot.error is None else f"Причина: {snapshot.error}")
-        self._run.setEnabled(snapshot.enabled and snapshot.connected and not snapshot.paused)
+        self._run.setEnabled(
+            snapshot.enabled
+            and snapshot.connected
+            and not snapshot.paused
+            and snapshot.state != "running"
+        )
         self._cancel.setEnabled(snapshot.state == "running" or snapshot.paused)
         self._render_progress(snapshot.state, snapshot.phase, snapshot.completed, snapshot.total)
         self._pause.setEnabled(snapshot.enabled)
