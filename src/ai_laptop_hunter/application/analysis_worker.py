@@ -19,20 +19,19 @@ from ai_laptop_hunter.application.listing_photo_analysis import AnalyzeListingPh
 from ai_laptop_hunter.config.models import ApplicationSettings
 from ai_laptop_hunter.domain.listings import ListingDetails
 from ai_laptop_hunter.infrastructure.knowledge_base.json_file import load_knowledge_base
-from ai_laptop_hunter.infrastructure.ocr.paddle import create_local_paddle_ocr
+from ai_laptop_hunter.infrastructure.ocr.process import PaddleOcrProcessClient
 from ai_laptop_hunter.infrastructure.olx.photos import (
     OlxPhotoDownloader,
     PhotoDownloadLimits,
     cleanup_stale_photo_batches,
 )
 from ai_laptop_hunter.infrastructure.repositories.analysis import SQLiteAnalysisRepository
-from ai_laptop_hunter.infrastructure.repositories.analysis_jobs import (
-    SQLiteAnalysisJobRepository,
-)
+from ai_laptop_hunter.infrastructure.repositories.analysis_jobs import SQLiteAnalysisJobRepository
 from ai_laptop_hunter.infrastructure.sqlite import initialize_database
 
 LOGGER = logging.getLogger(__name__)
 _UNSET = object()
+_OCR_TIMEOUT_SECONDS = 300.0
 
 
 class AnalysisPipeline(Protocol):
@@ -106,7 +105,7 @@ class AnalysisJobProcessor:
 
 
 class AnalysisWorkerRuntime:
-    """Own one low-overhead worker and its thread-confined SQLite connection."""
+    """Own the durable queue while Paddle inference lives in one spawned child process."""
 
     def __init__(
         self,
@@ -161,7 +160,7 @@ class AnalysisWorkerRuntime:
             self._wake_requested.set()
 
     def pause(self) -> None:
-        """Pause the queue and interrupt current work at its next safe image boundary."""
+        """Stop new jobs and abort active OCR through controlled child termination."""
         self._pause_requested.set()
         self._cancel_requested.set()
         self._wake_requested.set()
@@ -172,7 +171,7 @@ class AnalysisWorkerRuntime:
         self._wake_requested.set()
 
     def cancel(self) -> None:
-        """Pause the queue and interrupt current work at its next safe checkpoint."""
+        """Stop new jobs and abort active OCR; cancelled durable work is released."""
         self._pause_requested.set()
         self._cancel_requested.set()
         self._wake_requested.set()
@@ -193,13 +192,14 @@ class AnalysisWorkerRuntime:
 
     def _thread_main(self) -> None:
         connection: sqlite3.Connection | None = None
+        ocr: PaddleOcrProcessClient | None = None
         try:
             connection = initialize_database(self._settings.storage.database_path)
             jobs = SQLiteAnalysisJobRepository(connection)
             recovered = jobs.recover_interrupted(datetime.now(UTC))
             if recovered:
                 LOGGER.warning("Recovered %s interrupted listing analysis job(s)", recovered)
-            processor = self._create_processor(connection, jobs)
+            processor, ocr = self._create_processor(connection, jobs)
             self._replace_snapshot(state="idle", last_error=None)
             while not self._stop_requested.is_set():
                 self._wake_requested.clear()
@@ -236,6 +236,8 @@ class AnalysisWorkerRuntime:
             LOGGER.exception("Listing analysis worker failed")
             self._replace_snapshot(state="failed", current_listing_id=None, last_error=str(error))
         finally:
+            if ocr is not None:
+                ocr.close()
             if connection is not None:
                 connection.close()
 
@@ -243,13 +245,20 @@ class AnalysisWorkerRuntime:
         self,
         connection: sqlite3.Connection,
         jobs: SQLiteAnalysisJobRepository,
-    ) -> AnalysisJobProcessor:
+    ) -> tuple[AnalysisJobProcessor, PaddleOcrProcessClient]:
         _prepare_private_ocr_runtime(self._application_data / "ocr-runtime")
         worker = self._settings.analysis_worker
         photo_cache = self._application_data / "cache" / "olx-photos"
         removed = cleanup_stale_photo_batches(photo_cache)
         if removed:
             LOGGER.info("Removed %s stale OLX photo batch(es)", removed)
+        ocr = PaddleOcrProcessClient(
+            language=worker.ocr_language,
+            device=worker.ocr_device,
+            model_root=self._ocr_models_path,
+            timeout_seconds=_OCR_TIMEOUT_SECONDS,
+            cancellation_requested=self._cancellation_requested,
+        )
         pipeline = AnalyzeListingPhotos(
             OlxPhotoDownloader(
                 photo_cache,
@@ -261,12 +270,7 @@ class AnalysisWorkerRuntime:
                 ),
                 cancellation_requested=self._cancellation_requested,
             ),
-            create_local_paddle_ocr(
-                language=worker.ocr_language,
-                device=worker.ocr_device,
-                model_root=self._ocr_models_path,
-                cancellation_requested=self._cancellation_requested,
-            ),
+            ocr,
             AnalyzeListingSnapshot(
                 ListingAnalysisService(
                     EvidenceFirstAnalyzer(), load_knowledge_base(self._knowledge_base_path)
@@ -274,11 +278,14 @@ class AnalysisWorkerRuntime:
                 SQLiteAnalysisRepository(connection),
             ),
         )
-        return AnalysisJobProcessor(
-            jobs,
-            pipeline,
-            max_attempts=worker.max_attempts,
-            retry_delay=timedelta(seconds=worker.retry_delay_seconds),
+        return (
+            AnalysisJobProcessor(
+                jobs,
+                pipeline,
+                max_attempts=worker.max_attempts,
+                retry_delay=timedelta(seconds=worker.retry_delay_seconds),
+            ),
+            ocr,
         )
 
     def _cancellation_requested(self) -> bool:

@@ -55,7 +55,7 @@ def create_local_paddle_ocr(
     model_root: Path | None = None,
     cancellation_requested: Callable[[], bool] | None = None,
 ) -> PaddleOcrAdapter:
-    """Create a local PaddleOCR 3.x engine; importing the optional package happens here."""
+    """Create one local PaddleOCR 3.x engine inside the dedicated OCR child process."""
     try:
         paddleocr = import_module("paddleocr")
     except ImportError as error:
@@ -79,13 +79,10 @@ def create_local_paddle_ocr(
         use_doc_orientation_classify=False,
         use_doc_unwarping=False,
         use_textline_orientation=False,
-        # PaddlePaddle 3.3 cannot execute current OCR models through oneDNN on
-        # Windows CPU (ConvertPirAttribute2RuntimeAttribute). Prefer the stable
-        # non-oneDNN path until the upstream runtime fixes that incompatibility.
         enable_mkldnn=False,
-        # PaddleOCR defaults to ten CPU threads, which can starve the Qt event loop
-        # on ordinary laptops during a live collection run.
-        cpu_threads=2,
+        # The subprocess is intentionally single-threaded at both Paddle and BLAS/OpenMP
+        # layers. Parallel OCR would compete with the Qt process on ordinary laptops.
+        cpu_threads=1,
         engine="paddle",
         **language_arguments,
         **model_arguments,
@@ -97,8 +94,6 @@ def _lines_from_result(result: object, *, image_index: int) -> Iterable[OcrLine]
     payload = getattr(result, "json", None)
     if not isinstance(payload, dict):
         raise ExternalServiceError("PaddleOCR result does not expose a JSON mapping")
-    # PaddleX-backed PaddleOCR releases wrap serialised result fields in `res`.
-    # Keep accepting the earlier flat mapping so existing injected engines remain valid.
     result_payload = payload.get("res", payload)
     if not isinstance(result_payload, dict):
         raise ExternalServiceError("PaddleOCR result has an invalid result mapping")

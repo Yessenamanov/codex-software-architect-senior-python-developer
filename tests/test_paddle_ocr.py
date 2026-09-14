@@ -31,9 +31,7 @@ class _NestedFakeEngine:
 def test_adapter_returns_only_non_empty_recognized_lines(tmp_path: Path) -> None:
     image_path = tmp_path / "photo.jpg"
     image_path.touch()
-
     document = PaddleOcrAdapter(_FakeEngine()).recognize((image_path,))
-
     assert document.text == "CPU: i5"
     assert document.lines[0].confidence == 0.98
     assert document.lines[0].image_index == 1
@@ -54,7 +52,6 @@ def test_adapter_retains_empty_results_and_source_photo_order(tmp_path: Path) ->
             return [_FakeResult()]
 
     document = PaddleOcrAdapter(_OrderedEngine()).recognize((first, second))
-
     assert document.image_count == 2
     assert tuple(image.image_index for image in document.images) == (1, 2)
     assert document.images[0].text == "CPU: i5"
@@ -65,9 +62,7 @@ def test_adapter_retains_empty_results_and_source_photo_order(tmp_path: Path) ->
 def test_adapter_accepts_current_nested_paddleocr_result(tmp_path: Path) -> None:
     image_path = tmp_path / "photo.jpg"
     image_path.touch()
-
     document = PaddleOcrAdapter(_NestedFakeEngine()).recognize((image_path,))
-
     assert document.text == "RAM: 16 GB"
     assert document.lines[0].confidence == 0.91
 
@@ -85,10 +80,8 @@ def test_adapter_stops_between_images_when_runtime_is_cancelled(tmp_path: Path) 
             return [_FakeResult()]
 
     adapter = PaddleOcrAdapter(_CancellingEngine(), lambda: bool(predicted))
-
     with pytest.raises(CancelledError):
         adapter.recognize((first, second))
-
     assert predicted == [str(first)]
 
 
@@ -118,14 +111,12 @@ def test_factory_uses_stable_windows_cpu_engine(monkeypatch: Any) -> None:
     module = ModuleType("paddleocr")
     module.PaddleOCR = _FakePaddleOcr  # type: ignore[attr-defined]
     monkeypatch.setitem(sys.modules, "paddleocr", module)
-
     adapter = create_local_paddle_ocr(language="en", device="cpu")
-
     assert isinstance(adapter, PaddleOcrAdapter)
     assert captured["engine"] == "paddle"
     assert captured["enable_mkldnn"] is False
     assert captured["device"] == "cpu"
-    assert captured["cpu_threads"] == 2
+    assert captured["cpu_threads"] == 1
 
 
 def test_factory_uses_bundled_detection_and_recognition_models(
@@ -142,9 +133,7 @@ def test_factory_uses_bundled_detection_and_recognition_models(
     monkeypatch.setitem(sys.modules, "paddleocr", module)
     for name in ("PP-OCRv6_medium_det", "PP-OCRv6_medium_rec"):
         (tmp_path / name).mkdir()
-
     create_local_paddle_ocr(language="en", device="cpu", model_root=tmp_path)
-
     assert captured["text_detection_model_dir"] == str(tmp_path / "PP-OCRv6_medium_det")
     assert captured["text_recognition_model_dir"] == str(tmp_path / "PP-OCRv6_medium_rec")
 
@@ -153,6 +142,5 @@ def test_factory_rejects_missing_bundled_model(monkeypatch: Any, tmp_path: Path)
     module = ModuleType("paddleocr")
     module.PaddleOCR = object  # type: ignore[attr-defined]
     monkeypatch.setitem(sys.modules, "paddleocr", module)
-
     with pytest.raises(ExternalServiceError, match="PP-OCRv6_medium"):
         create_local_paddle_ocr(language="en", device="cpu", model_root=tmp_path)
