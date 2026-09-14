@@ -21,7 +21,7 @@ VersionInfoDescription={#AppName} installer
 #ifdef DefaultInstallDir
 DefaultDirName={#DefaultInstallDir}
 #else
-DefaultDirName={localappdata}\Programs\{#AppName}
+DefaultDirName={%LOCALAPPDATA}\Programs\{#AppName}
 #endif
 DefaultGroupName={#AppName}
 DisableProgramGroupPage=yes

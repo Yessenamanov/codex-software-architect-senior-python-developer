@@ -6,7 +6,7 @@ def test_installer_is_per_user_and_never_deletes_application_data() -> None:
     normalized = script.casefold()
 
     assert "privilegesrequired=lowest" in normalized
-    assert r"defaultdirname={localappdata}\programs\{#appname}" in normalized
+    assert r"defaultdirname={%localappdata}\programs\{#appname}" in normalized
     assert r"setupiconfile=..\resources\icons\app_icon.ico" in normalized
     assert 'name: "desktopicon"' in normalized
     desktop_task = next(
