@@ -151,9 +151,9 @@ class ChromeCollectorRuntime:
 
     def request_run(self) -> None:
         snapshot = self.snapshot()
-        if not snapshot.enabled or snapshot.paused or snapshot.state == "running":
+        if not snapshot.enabled or snapshot.paused:
             return
-        if self._downstream_work is not None:
+        if snapshot.state != "running" and self._downstream_work is not None:
             self._downstream_work.resume()
         self._run_requested.set()
 
