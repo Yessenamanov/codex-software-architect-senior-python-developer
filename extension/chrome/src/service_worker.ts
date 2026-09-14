@@ -123,7 +123,9 @@ function connect(token: string): void {
       }
       handleCollectorMessage(message, controller, transport);
     } catch {
-      setStatus("error", "Hunter прислал несовместимый ответ");
+      if (socket === candidate) {
+        setStatus("error", "Hunter прислал несовместимый ответ");
+      }
       candidate.close(1002, "invalid server message");
     }
   });
@@ -150,7 +152,9 @@ function connect(token: string): void {
     }
   });
   candidate.addEventListener("error", () => {
-    setStatus("error", "Не удалось подключиться к локальному Hunter");
+    if (socket === candidate) {
+      setStatus("error", "Не удалось подключиться к локальному Hunter");
+    }
   });
 }
 
