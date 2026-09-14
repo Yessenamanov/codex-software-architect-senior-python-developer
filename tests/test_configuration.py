@@ -54,6 +54,18 @@ def test_local_configuration_overrides_only_selected_known_values(tmp_path: Path
     assert settings.search.minimum_notification_score == 90
 
 
+def test_zero_notification_score_is_valid(tmp_path: Path) -> None:
+    override = tmp_path / "local.toml"
+    override.write_text(
+        "[search]\nminimum_notification_score = 0\n",
+        encoding="utf-8",
+    )
+
+    settings = load_settings(Path("config/default.toml"), override)
+
+    assert settings.search.minimum_notification_score == 0
+
+
 def test_local_configuration_rejects_unknown_keys(tmp_path: Path) -> None:
     override = tmp_path / "local.toml"
     override.write_text("[desktop]\nunknown_option = true\n", encoding="utf-8")
