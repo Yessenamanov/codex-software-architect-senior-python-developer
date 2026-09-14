@@ -19,7 +19,7 @@ class Money:
 
 
 def parse_olx_kzt_price(price_text: str | None) -> Money | None:
-    """Parse an explicit OLX.kz tenge price or return unknown for non-numeric text."""
+    """Parse a positive explicit OLX.kz tenge price or return unknown otherwise."""
     if price_text is None or not price_text.strip():
         return None
     match = _KZT_PRICE_PATTERN.match(price_text.strip())
@@ -28,4 +28,6 @@ def parse_olx_kzt_price(price_text: str | None) -> Money | None:
     amount = int(re.sub(r"[\s\u00a0]", "", match.group("amount")))
     if amount < 0:
         raise SourceContractError("OLX price cannot be negative")
+    if amount == 0:
+        return None
     return Money(minor_amount=amount, currency_code="KZT")
