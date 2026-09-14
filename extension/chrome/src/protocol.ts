@@ -8,13 +8,24 @@ export type CollectorErrorCode =
   | "authentication_failed"
   | "protocol_incompatible"
   | "navigation_timeout"
+  | "navigation_error"
+  | "tab_closed"
+  | "content_script_unavailable"
+  | "extension_unavailable"
   | "access_denied"
   | "captcha_required"
   | "login_required"
+  | "listing_removed"
   | "selector_contract_changed"
   | "listing_identity_mismatch"
+  | "malformed_response"
   | "payload_rejected"
   | "run_cancelled";
+
+export type ExhaustionReason =
+  | "target_reached"
+  | "results_exhausted"
+  | "request_budget_exhausted";
 
 interface Message {
   protocol_version: typeof PROTOCOL_VERSION;
@@ -77,6 +88,7 @@ export interface ListingAcceptedMessage extends RunMessage {
   is_new_listing: boolean;
   created_snapshot: boolean;
   price_changed: boolean;
+  counts_toward_limit: boolean;
 }
 
 export type ServerMessage =
@@ -117,6 +129,9 @@ export interface RunCompletedMessage extends RunMessage {
   type: "run_completed";
   discovered_count: number;
   detail_count: number;
+  processed_count: number;
+  target_count: number;
+  exhaustion_reason: ExhaustionReason;
 }
 
 export interface RunFailedMessage extends RunMessage {
@@ -210,6 +225,7 @@ export function parseServerMessage(raw: string): ServerMessage {
         "is_new_listing",
         "created_snapshot",
         "price_changed",
+        "counts_toward_limit",
       );
       requireRunId(message);
       requireBoundedString(message, "reply_to", 128);
@@ -217,6 +233,7 @@ export function parseServerMessage(raw: string): ServerMessage {
       requireBoolean(message, "is_new_listing");
       requireBoolean(message, "created_snapshot");
       requireBoolean(message, "price_changed");
+      requireBoolean(message, "counts_toward_limit");
       return message as unknown as ListingAcceptedMessage;
     case "run_requested":
       return parseRunRequested(message);

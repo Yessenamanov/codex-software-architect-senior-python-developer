@@ -4,6 +4,7 @@ export type ExtractionErrorCode =
   | "access_denied"
   | "captcha_required"
   | "login_required"
+  | "listing_removed"
   | "selector_contract_changed"
   | "listing_identity_mismatch";
 
@@ -113,7 +114,10 @@ export function extractSearchPage(
   const cards = Array.from(page.querySelectorAll(SELECTORS.search.card));
   if (cards.length === 0) {
     const countText = text(page.querySelector(SELECTORS.search.listingCount));
-    if (countText !== null && /(?:^|\D)0(?:\D|$)/u.test(countText)) {
+    if (
+      (countText !== null && /(?:^|\D)0(?:\D|$)/u.test(countText)) ||
+      pageNumber(pageUrl) > 1
+    ) {
       return searchResult(pageUrl, observedAt, sourceSearchId, [], 0);
     }
     throw new ExtractionError(
@@ -251,6 +255,15 @@ function isListingPath(pathname: string): boolean {
   return pathname.startsWith("/d/obyavlenie/");
 }
 
+function pageNumber(url: URL): number {
+  const raw = url.searchParams.get("page");
+  if (raw === null) {
+    return 1;
+  }
+  const parsed = Number.parseInt(raw, 10);
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : 1;
+}
+
 function detectBlockingPage(page: PagePort, url: URL): void {
   const signal = `${page.title}\n${page.bodyText}`.toLocaleLowerCase("ru");
   if (/captcha|recaptcha|я не робот|проверка безопасности/u.test(signal)) {
@@ -261,6 +274,12 @@ function detectBlockingPage(page: PagePort, url: URL): void {
   }
   if (url.pathname.startsWith("/account/") || url.pathname.startsWith("/myaccount/")) {
     throw new ExtractionError("login_required", "OLX redirected collection to sign-in");
+  }
+  if (
+    isListingPath(url.pathname) &&
+    /объявление удалено|объявление не активно|объявление больше не доступно/u.test(signal)
+  ) {
+    throw new ExtractionError("listing_removed", "OLX listing is no longer available");
   }
 }
 

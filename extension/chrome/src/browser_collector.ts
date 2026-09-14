@@ -3,11 +3,17 @@ import type { SearchDefinition } from "./protocol.js";
 
 export type BrowserCollectionErrorCode =
   | "navigation_timeout"
+  | "navigation_error"
+  | "tab_closed"
+  | "content_script_unavailable"
+  | "extension_unavailable"
   | "access_denied"
   | "captcha_required"
   | "login_required"
+  | "listing_removed"
   | "selector_contract_changed"
-  | "listing_identity_mismatch";
+  | "listing_identity_mismatch"
+  | "malformed_response";
 
 export class BrowserCollectionError extends Error {
   constructor(
@@ -30,6 +36,10 @@ interface ExtractionResponse {
   extraction?: PageExtraction;
   code?: BrowserCollectionErrorCode;
   detail?: string;
+}
+
+interface ReadyResponse {
+  ready: boolean;
 }
 
 export class ChromeTabCollector implements BrowserCollector {
@@ -58,29 +68,42 @@ export class ChromeTabCollector implements BrowserCollector {
   ): Promise<PageExtraction> {
     if (this.activeTabId !== undefined) {
       throw new BrowserCollectionError(
-        "selector_contract_changed",
+        "navigation_error",
         "Collector attempted to overlap controlled tabs",
       );
     }
     let tabId: number | undefined;
     const deadline = Date.now() + timeoutMs;
     try {
-      const tab = await chrome.tabs.create({ url, active: true });
+      let tab: chrome.tabs.Tab;
+      try {
+        tab = await chrome.tabs.create({ url, active: true });
+      } catch (error) {
+        throw new BrowserCollectionError(
+          "extension_unavailable",
+          errorMessage(error, "Chrome could not create a controlled tab"),
+        );
+      }
       if (tab.id === undefined) {
-        throw new BrowserCollectionError("navigation_timeout", "Chrome did not create a tab");
+        throw new BrowserCollectionError("extension_unavailable", "Chrome did not create a tab");
       }
       tabId = tab.id;
       this.activeTabId = tabId;
       await waitForComplete(tabId, tab.status, remainingMilliseconds(deadline));
-      const response = asExtractionResponse(
-        await withTimeout(
+      await waitForContentScript(tabId, remainingMilliseconds(deadline));
+      let rawResponse: unknown;
+      try {
+        rawResponse = await withTimeout(
           chrome.tabs.sendMessage(tabId, {
             command: "extract_current_page",
             ...(sourceSearchId === undefined ? {} : { sourceSearchId }),
           }),
           remainingMilliseconds(deadline),
-        ),
-      );
+        );
+      } catch (error) {
+        throw classifyChromeError(error, "OLX content-script request failed");
+      }
+      const response = asExtractionResponse(rawResponse);
       if (!response.ok) {
         throw new BrowserCollectionError(
           response.code ?? "selector_contract_changed",
@@ -89,7 +112,7 @@ export class ChromeTabCollector implements BrowserCollector {
       }
       if (response.extraction === undefined) {
         throw new BrowserCollectionError(
-          "selector_contract_changed",
+          "malformed_response",
           "OLX extractor returned no page data",
         );
       }
@@ -98,10 +121,7 @@ export class ChromeTabCollector implements BrowserCollector {
       if (error instanceof BrowserCollectionError) {
         throw error;
       }
-      throw new BrowserCollectionError(
-        "navigation_timeout",
-        error instanceof Error ? error.message : "Chrome navigation failed",
-      );
+      throw classifyChromeError(error, "Chrome navigation failed");
     } finally {
       if (tabId !== undefined) {
         await chrome.tabs.remove(tabId).catch(() => undefined);
@@ -161,7 +181,7 @@ function waitForComplete(
     const onRemoved = (removedTabId: number): void => {
       if (removedTabId === tabId) {
         cleanup();
-        reject(new BrowserCollectionError("navigation_timeout", "Controlled tab was closed"));
+        reject(new BrowserCollectionError("tab_closed", "Controlled tab was closed"));
       }
     };
     const cleanup = (): void => {
@@ -174,12 +194,72 @@ function waitForComplete(
   });
 }
 
+async function waitForContentScript(tabId: number, timeoutMs: number): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  let lastError: unknown;
+  while (Date.now() < deadline) {
+    try {
+      const value = await withTimeout(
+        chrome.tabs.sendMessage(tabId, { command: "collector_ready" }),
+        Math.min(1_000, remainingMilliseconds(deadline)),
+      );
+      if (isReadyResponse(value)) {
+        return;
+      }
+      throw new BrowserCollectionError(
+        "malformed_response",
+        "Content script returned an invalid readiness response",
+      );
+    } catch (error) {
+      if (error instanceof BrowserCollectionError && error.code === "malformed_response") {
+        throw error;
+      }
+      lastError = error;
+      await sleep(Math.min(100, remainingMilliseconds(deadline))).catch(() => undefined);
+    }
+  }
+  throw new BrowserCollectionError(
+    "content_script_unavailable",
+    errorMessage(lastError, "OLX content script did not become ready"),
+  );
+}
+
+function classifyChromeError(error: unknown, fallback: string): BrowserCollectionError {
+  if (error instanceof BrowserCollectionError) {
+    return error;
+  }
+  const detail = errorMessage(error, fallback);
+  const lowered = detail.toLocaleLowerCase("en");
+  if (lowered.includes("no tab with id") || lowered.includes("tab was closed")) {
+    return new BrowserCollectionError("tab_closed", detail);
+  }
+  if (
+    lowered.includes("receiving end does not exist") ||
+    lowered.includes("could not establish connection")
+  ) {
+    return new BrowserCollectionError("content_script_unavailable", detail);
+  }
+  return new BrowserCollectionError("navigation_error", detail);
+}
+
 function asExtractionResponse(value: unknown): ExtractionResponse {
   if (typeof value !== "object" || value === null || typeof Reflect.get(value, "ok") !== "boolean") {
     throw new BrowserCollectionError(
-      "selector_contract_changed",
+      "malformed_response",
       "OLX extractor returned an invalid response",
     );
   }
   return value as ExtractionResponse;
+}
+
+function isReadyResponse(value: unknown): value is ReadyResponse {
+  return typeof value === "object" && value !== null && Reflect.get(value, "ready") === true;
+}
+
+function errorMessage(error: unknown, fallback: string): string {
+  return error instanceof Error && error.message.trim() ? error.message : fallback;
+}
+
+function sleep(milliseconds: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, milliseconds));
 }

@@ -26,13 +26,13 @@ from ai_laptop_hunter.infrastructure.collector.protocol import (
     RunFailedMessage,
     RunProgressMessage,
     RunRequestedMessage,
-    RunStartedMessage,
     SearchDefinition,
     ServerMessage,
 )
 from ai_laptop_hunter.infrastructure.repositories.listings import SQLiteListingRepository
 
 RunState = Literal["idle", "requested", "running", "completed", "failed", "cancelled"]
+ExhaustionReason = Literal["target_reached", "results_exhausted", "request_budget_exhausted"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -42,6 +42,7 @@ class CollectorRunSnapshot:
     phase: str | None
     completed: int
     total: int
+    exhaustion_reason: ExhaustionReason | None
     error_code: str | None
     error_detail: str | None
 
@@ -70,12 +71,14 @@ class CollectorRunCoordinator:
         self._phase: str | None = None
         self._completed = 0
         self._total = 0
+        self._exhaustion_reason: ExhaustionReason | None = None
         self._error_code: str | None = None
         self._error_detail: str | None = None
-        self._max_detail_pages = 0
+        self._target_count = 0
         self._summaries: dict[str, ListingSummary] = {}
         self._detail_requested: set[str] = set()
         self._detail_ingested: set[str] = set()
+        self._processed_ids: set[str] = set()
 
     def create_run_request(
         self,
@@ -87,6 +90,12 @@ class CollectorRunCoordinator:
         minimum_delay_ms: int,
         run_id: str | None = None,
     ) -> RunRequestedMessage:
+        """Create a run request.
+
+        ``max_detail_pages`` is retained in the wire/config contract for compatibility,
+        but its semantics are the requested number of valid unique listings. It is not
+        a cap on raw pages, links, requests, or candidate detail visits.
+        """
         if self._state in {"requested", "running"}:
             raise SourceContractError("A Chrome collection run is already active")
         if deadline.tzinfo is None:
@@ -105,13 +114,15 @@ class CollectorRunCoordinator:
         self._state = "requested"
         self._phase = None
         self._completed = 0
-        self._total = 0
+        self._total = message.max_detail_pages
+        self._exhaustion_reason = None
         self._error_code = None
         self._error_detail = None
-        self._max_detail_pages = message.max_detail_pages
+        self._target_count = message.max_detail_pages
         self._summaries.clear()
         self._detail_requested.clear()
         self._detail_ingested.clear()
+        self._processed_ids.clear()
         return message
 
     def create_cancel_request(self) -> CancelRunMessage:
@@ -135,8 +146,12 @@ class CollectorRunCoordinator:
             return self._handle_detail(message)
         if isinstance(message, RunProgressMessage):
             self._require_running(message.run_id)
+            if message.total != self._target_count:
+                raise SourceContractError("Collector progress target changed during the run")
             if message.completed > message.total:
                 raise SourceContractError("Collector progress exceeds its declared total")
+            if message.completed != len(self._processed_ids):
+                raise SourceContractError("Collector progress does not match accepted listings")
             self._phase = message.phase
             self._completed = message.completed
             self._total = message.total
@@ -151,6 +166,20 @@ class CollectorRunCoordinator:
                 raise SourceContractError(
                     "Collector completion detail count does not match ingestion"
                 )
+            if message.target_count != self._target_count:
+                raise SourceContractError("Collector completion target does not match the run")
+            if message.processed_count != len(self._processed_ids):
+                raise SourceContractError("Collector completion count does not match accepted work")
+            if (
+                message.exhaustion_reason == "target_reached"
+                and message.processed_count != self._target_count
+            ):
+                raise SourceContractError("Collector reported target reached before the target")
+            if message.processed_count > self._target_count:
+                raise SourceContractError("Collector processed more listings than requested")
+            self._completed = message.processed_count
+            self._total = self._target_count
+            self._exhaustion_reason = message.exhaustion_reason
             self._state = "completed"
             return None
         if isinstance(message, RunFailedMessage):
@@ -172,6 +201,7 @@ class CollectorRunCoordinator:
             phase=self._phase,
             completed=self._completed,
             total=self._total,
+            exhaustion_reason=self._exhaustion_reason,
             error_code=self._error_code,
             error_detail=self._error_detail,
         )
@@ -187,21 +217,20 @@ class CollectorRunCoordinator:
             image_url=message.listing.preview_image_url,
         )
         existing_summary = self._summaries.get(summary.source_id)
-        if existing_summary is not None and existing_summary != summary:
-            raise SourceContractError("Collector sent conflicting summaries for one listing")
-        if existing_summary is None:
+        if existing_summary is not None:
+            if existing_summary.source_url != summary.source_url:
+                raise SourceContractError("One listing ID was associated with multiple URLs")
+            needs_detail = False
+        else:
             self._summaries[summary.source_id] = summary
-        needs_detail = (
-            self._city_allowed(summary.location_date_text)
-            and self._price_allowed(summary.price_text)
-            and self._summary_changed(summary)
-        )
-        if summary.source_id in self._detail_requested:
-            needs_detail = False
-        elif needs_detail and len(self._detail_requested) < self._max_detail_pages:
-            self._detail_requested.add(summary.source_id)
-        elif needs_detail:
-            needs_detail = False
+            needs_detail = (
+                self._city_allowed(summary.location_date_text)
+                and self._price_allowed(summary.price_text)
+                and self._summary_changed(summary)
+                and summary.source_id not in self._processed_ids
+            )
+            if needs_detail:
+                self._detail_requested.add(summary.source_id)
         return ListingDispositionMessage(
             protocol_version=PROTOCOL_VERSION,
             request_id=_request_id(),
@@ -237,6 +266,9 @@ class CollectorRunCoordinator:
         if result.created_snapshot and self._observation_recorded is not None:
             self._observation_recorded(result)
         self._detail_ingested.add(listing.listing_id)
+        counts_toward_limit = result.created_snapshot and listing.listing_id not in self._processed_ids
+        if counts_toward_limit:
+            self._processed_ids.add(listing.listing_id)
         return ListingAcceptedMessage(
             protocol_version=PROTOCOL_VERSION,
             request_id=_request_id(),
@@ -246,6 +278,7 @@ class CollectorRunCoordinator:
             is_new_listing=result.is_new_listing,
             created_snapshot=result.created_snapshot,
             price_changed=result.price_changed,
+            counts_toward_limit=counts_toward_limit,
         )
 
     def _city_allowed(self, location_text: str | None) -> bool:
@@ -256,7 +289,7 @@ class CollectorRunCoordinator:
     def _price_allowed(self, price_text: str | None) -> bool:
         parsed = parse_olx_kzt_price(price_text)
         if parsed is None:
-            return True
+            return self._minimum_price is None and self._maximum_price is None
         return not (
             (self._minimum_price is not None and parsed.minor_amount < self._minimum_price)
             or (self._maximum_price is not None and parsed.minor_amount > self._maximum_price)
@@ -272,7 +305,7 @@ class CollectorRunCoordinator:
             stored.source_url != summary.source_url
             or stored.title != summary.title
             or stored.current_price_minor != price_minor
-            or stored.location_text != summary.location_date_text
+            or _normalize_city(stored.location_text) != _normalize_city(summary.location_date_text)
         )
 
     def _require_active_run(self, run_id: str) -> None:

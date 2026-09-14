@@ -29,13 +29,23 @@ CollectorErrorCode = Literal[
     "authentication_failed",
     "protocol_incompatible",
     "navigation_timeout",
+    "navigation_error",
+    "tab_closed",
+    "content_script_unavailable",
+    "extension_unavailable",
     "access_denied",
     "captcha_required",
     "login_required",
     "selector_contract_changed",
     "listing_identity_mismatch",
+    "malformed_response",
     "payload_rejected",
     "run_cancelled",
+]
+ExhaustionReason = Literal[
+    "target_reached",
+    "results_exhausted",
+    "request_budget_exhausted",
 ]
 
 
@@ -135,13 +145,16 @@ class RunProgressMessage(_RunMessage):
     type: Literal["run_progress"]
     phase: Literal["search", "detail", "ingestion"]
     completed: int = Field(ge=0)
-    total: int = Field(ge=0)
+    total: int = Field(ge=1, le=200)
 
 
 class RunCompletedMessage(_RunMessage):
     type: Literal["run_completed"]
     discovered_count: int = Field(ge=0)
     detail_count: int = Field(ge=0)
+    processed_count: int = Field(ge=0, le=200)
+    target_count: int = Field(ge=1, le=200)
+    exhaustion_reason: ExhaustionReason
 
 
 class RunFailedMessage(_RunMessage):
@@ -228,6 +241,7 @@ class ListingAcceptedMessage(_RunMessage):
     is_new_listing: bool
     created_snapshot: bool
     price_changed: bool
+    counts_toward_limit: bool
 
 
 ServerMessage = (

@@ -5,7 +5,15 @@ interface ExtractPageCommand {
   sourceSearchId?: string;
 }
 
+interface ReadyCommand {
+  command: "collector_ready";
+}
+
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+  if (isReadyCommand(message)) {
+    sendResponse({ ready: true });
+    return;
+  }
   if (!isExtractPageCommand(message)) {
     return;
   }
@@ -45,3 +53,10 @@ function isExtractPageCommand(value: unknown): value is ExtractPageCommand {
   return sourceSearchId === undefined || typeof sourceSearchId === "string";
 }
 
+function isReadyCommand(value: unknown): value is ReadyCommand {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    Reflect.get(value, "command") === "collector_ready"
+  );
+}
