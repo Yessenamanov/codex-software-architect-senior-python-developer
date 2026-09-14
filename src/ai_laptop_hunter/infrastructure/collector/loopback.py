@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import hmac
+from collections import deque
 from collections.abc import Awaitable, Callable
 from typing import Any, cast
 
@@ -23,6 +24,7 @@ from ai_laptop_hunter.infrastructure.collector.protocol import (
 )
 
 MessageHandler = Callable[[ClientMessage], Awaitable[ServerMessage | None]]
+_MAX_TRACKED_REQUEST_IDS = 4_096
 
 
 class ChromeCollectorLoopbackServer:
@@ -106,6 +108,7 @@ class ChromeCollectorLoopbackServer:
                 return
             self._connection = connection
             await self._send_to(connection, hello_ack(hello.request_id, __version__))
+            request_order = deque([hello.request_id])
             seen_request_ids = {hello.request_id}
             async for frame in connection:
                 if not isinstance(frame, str):
@@ -116,6 +119,9 @@ class ChromeCollectorLoopbackServer:
                     await connection.close(code=1008, reason="replayed request ID")
                     return
                 seen_request_ids.add(message.request_id)
+                request_order.append(message.request_id)
+                if len(request_order) > _MAX_TRACKED_REQUEST_IDS:
+                    seen_request_ids.discard(request_order.popleft())
                 if isinstance(message, PingMessage):
                     await self._send_to(connection, pong(message.request_id))
                 elif self._message_handler is not None:
