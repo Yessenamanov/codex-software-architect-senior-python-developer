@@ -304,8 +304,8 @@ def _path(section: dict[str, Any], key: str) -> str:
 
 
 def _score(section: dict[str, Any], key: str) -> int:
-    value = _positive_integer(section, key)
-    if value > 100:
+    value = section[key]
+    if not isinstance(value, int) or isinstance(value, bool) or not 0 <= value <= 100:
         raise ValueError(key)
     return value
 
