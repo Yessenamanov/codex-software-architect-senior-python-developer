@@ -161,6 +161,7 @@ class ChromeCollectorRuntime:
         snapshot = self.snapshot()
         if snapshot.state == "running" or snapshot.paused:
             self._resume_after_pause = False
+            self._run_requested.clear()
             self._state_store.save(False, snapshot.last_success_at)
             self._replace_snapshot(paused=False, state="cancelled")
             if self._downstream_work is not None:
