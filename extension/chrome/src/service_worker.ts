@@ -1,4 +1,5 @@
 import { ChromeTabCollector } from "./browser_collector.js";
+import { shouldReuseCollectorSocket } from "./connection_policy.js";
 import {
   buildHello,
   parseServerMessage,
@@ -17,6 +18,7 @@ const RECONNECT_ALARM = "collector-reconnect";
 type PublicStatus = "unpaired" | "connecting" | "connected" | "disconnected" | "error";
 
 let socket: WebSocket | undefined;
+let socketToken: string | undefined;
 let runController: CollectorRunController | undefined;
 let runTransport: WebSocketRunTransport | undefined;
 let keepaliveTimer: ReturnType<typeof setInterval> | undefined;
@@ -81,11 +83,22 @@ async function saveTokenAndConnect(token: string): Promise<void> {
 }
 
 function connect(token: string): void {
-  socket?.close();
+  if (shouldReuseCollectorSocket(socketToken, token, socket?.readyState)) {
+    return;
+  }
+
+  const previous = socket;
+  if (
+    previous !== undefined &&
+    (previous.readyState === WebSocket.CONNECTING || previous.readyState === WebSocket.OPEN)
+  ) {
+    previous.close(1000, "pairing changed");
+  }
   clearKeepalive();
   setStatus("connecting", "Подключение к AI Laptop Hunter…");
   const candidate = new WebSocket(SERVER_URL);
   socket = candidate;
+  socketToken = token;
   const transport = new WebSocketRunTransport((payload) => {
     if (candidate.readyState !== WebSocket.OPEN || socket !== candidate) {
       throw new Error("Hunter connection is closed");
@@ -136,6 +149,8 @@ function connect(token: string): void {
       void controller.cancel(activeRunId);
     }
     if (socket === candidate) {
+      socket = undefined;
+      socketToken = undefined;
       clearKeepalive();
       if (status !== "error") {
         setStatus("disconnected", "Hunter недоступен или отклонил подключение");
@@ -216,8 +231,5 @@ function isCommand(value: unknown, command: string): value is Record<string, str
 }
 
 function isPairCommand(value: unknown): value is { command: "pair"; token: string } {
-  return (
-    isCommand(value, "pair") &&
-    typeof Reflect.get(value, "token") === "string"
-  );
+  return isCommand(value, "pair") && typeof Reflect.get(value, "token") === "string";
 }
