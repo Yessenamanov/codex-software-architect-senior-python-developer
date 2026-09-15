@@ -17,9 +17,10 @@ from collections.abc import Callable
 from concurrent.futures import CancelledError
 from contextlib import suppress
 from dataclasses import dataclass
+from multiprocessing.process import BaseProcess
 from pathlib import Path
 from threading import Lock
-from typing import Any, Final, cast
+from typing import Any, Final
 from uuid import uuid4
 
 from ai_laptop_hunter.domain.errors import ExternalServiceError
@@ -67,7 +68,7 @@ class PaddleOcrProcessClient:
         self._context = multiprocessing.get_context("spawn")
         self._request_queue: Any | None = None
         self._response_queue: Any | None = None
-        self._process: multiprocessing.Process | None = None
+        self._process: BaseProcess | None = None
         self._lock = Lock()
         self._closed = False
 
@@ -159,7 +160,6 @@ class PaddleOcrProcessClient:
             if not isinstance(response, dict):
                 raise _WorkerRestartRequired("OCR worker returned a malformed response")
             if response.get("request_id") != request_id:
-                # A response from a superseded request must never satisfy this request.
                 continue
             if response.get("kind") == "result":
                 return _decode_document(response)
@@ -193,7 +193,7 @@ class PaddleOcrProcessClient:
             raise CancelledError
 
     @staticmethod
-    def _raise_if_worker_dead(process: multiprocessing.Process) -> None:
+    def _raise_if_worker_dead(process: BaseProcess) -> None:
         if not process.is_alive():
             raise _WorkerRestartRequired(
                 f"OCR worker exited unexpectedly (exit code {process.exitcode})"
@@ -265,7 +265,7 @@ def _paddle_worker_main(request_queue: Any, response_queue: Any, config: OcrWork
         if not isinstance(request_id, str) or not isinstance(raw_paths, tuple):
             continue
         try:
-            paths = tuple(Path(cast(str, path)) for path in raw_paths if isinstance(path, str))
+            paths = tuple(Path(path) for path in raw_paths if isinstance(path, str))
             if len(paths) != len(raw_paths):
                 raise ValueError("OCR request contains an invalid path")
             document = engine.recognize(paths)

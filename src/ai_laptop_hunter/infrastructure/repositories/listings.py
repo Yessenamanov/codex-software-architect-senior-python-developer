@@ -486,11 +486,23 @@ def _price_history_item(row: tuple[object, ...]) -> PriceHistoryItem:
         source_url=str(row[1]),
         title=str(row[2]),
         observed_at=str(row[3]),
-        previous_price_minor=int(row[4]),
-        new_price_minor=int(row[5]),
+        previous_price_minor=_required_int(row[4]),
+        new_price_minor=_required_int(row[5]),
         currency_code=str(row[6]),
-        change_percent=float(row[7]),
+        change_percent=_required_float(row[7]),
     )
+
+
+def _required_int(value: object) -> int:
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise PersistenceError("SQLite returned a non-integer price-history value")
+    return value
+
+
+def _required_float(value: object) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise PersistenceError("SQLite returned a non-numeric price-history value")
+    return float(value)
 
 
 def _optional_int(value: object) -> int | None:

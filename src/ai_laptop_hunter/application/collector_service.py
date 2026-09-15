@@ -54,7 +54,8 @@ class ChromeCollectorRunService:
         if run_timeout_seconds <= 0:
             raise ValueError("Collection run timeout must be positive")
         async with self._run_lock:
-            if not self._server.connected:
+            connected_at_start = self._server.connected
+            if not connected_at_start:
                 raise ConnectionError("Chrome collector is not connected")
             request = self._coordinator.create_run_request(
                 searches,

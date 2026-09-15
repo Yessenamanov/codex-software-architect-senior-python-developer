@@ -5,7 +5,10 @@ import pytest
 
 from ai_laptop_hunter.domain.errors import PersistenceError
 from ai_laptop_hunter.domain.observations import ListingObservation
-from ai_laptop_hunter.infrastructure.repositories.listings import SQLiteListingRepository
+from ai_laptop_hunter.infrastructure.repositories.listings import (
+    ListingListItem,
+    SQLiteListingRepository,
+)
 from ai_laptop_hunter.infrastructure.sqlite import initialize_database
 from ai_laptop_hunter.presentation.table_models import PagedTableModel
 
@@ -135,7 +138,9 @@ def test_large_repository_pages_and_qt_model_are_bounded(tmp_path: Path) -> None
 
     first_page = repository.page_current("all", limit=100, offset=0)
     final_page = repository.page_current("all", limit=100, offset=2_500)
-    model = PagedTableModel(("ID",), lambda item: (item.listing_id,))
+    model: PagedTableModel[ListingListItem] = PagedTableModel(
+        ("ID",), lambda item: (item.listing_id,)
+    )
     model.replace(first_page)
 
     assert repository.count_current("all") == 2_505

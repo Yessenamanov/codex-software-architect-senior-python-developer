@@ -9,6 +9,7 @@ from ai_laptop_hunter.domain.errors import SourceContractError
 from ai_laptop_hunter.domain.observations import ObservationResult
 from ai_laptop_hunter.infrastructure.collector.protocol import (
     PROTOCOL_VERSION,
+    ExhaustionReason,
     ListingAcceptedMessage,
     ListingDetailMessage,
     ListingDetailPayload,
@@ -336,7 +337,9 @@ def _completed(
     processed_count: int,
     target_count: int = 10,
 ) -> RunCompletedMessage:
-    reason = "target_reached" if processed_count == target_count else "results_exhausted"
+    reason: ExhaustionReason = (
+        "target_reached" if processed_count == target_count else "results_exhausted"
+    )
     return RunCompletedMessage(
         type="run_completed",
         protocol_version=PROTOCOL_VERSION,

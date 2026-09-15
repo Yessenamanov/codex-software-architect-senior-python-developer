@@ -4,9 +4,10 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from PySide6.QtCore import QAbstractTableModel, QModelIndex, Qt
+from PySide6.QtCore import QAbstractTableModel, QModelIndex, QPersistentModelIndex, Qt
 
 _ROOT_INDEX = QModelIndex()
+_Index = QModelIndex | QPersistentModelIndex
 
 
 class PagedTableModel[T](QAbstractTableModel):
@@ -26,13 +27,13 @@ class PagedTableModel[T](QAbstractTableModel):
     def item_at(self, row: int) -> T | None:
         return self._items[row] if 0 <= row < len(self._items) else None
 
-    def rowCount(self, parent: QModelIndex = _ROOT_INDEX) -> int:  # noqa: N802
+    def rowCount(self, parent: _Index = _ROOT_INDEX) -> int:  # noqa: N802
         return 0 if parent.isValid() else len(self._items)
 
-    def columnCount(self, parent: QModelIndex = _ROOT_INDEX) -> int:  # noqa: N802
+    def columnCount(self, parent: _Index = _ROOT_INDEX) -> int:  # noqa: N802
         return 0 if parent.isValid() else len(self._headers)
 
-    def data(self, index: QModelIndex, role: int = Qt.ItemDataRole.DisplayRole) -> str | None:
+    def data(self, index: _Index, role: int = Qt.ItemDataRole.DisplayRole) -> str | None:
         if not index.isValid() or role != Qt.ItemDataRole.DisplayRole:
             return None
         item = self.item_at(index.row())
