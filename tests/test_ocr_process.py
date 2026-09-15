@@ -25,7 +25,10 @@ def _fake_worker(request_queue: Any, response_queue: Any, _config: OcrWorkerConf
         if any(path.name == "timeout.jpg" for path in paths):
             time.sleep(5)
             continue
-        crash_marker = next((path.with_suffix(".crash") for path in paths if path.name == "crash.jpg"), None)
+        crash_marker = next(
+            (path.with_suffix(".crash") for path in paths if path.name == "crash.jpg"),
+            None,
+        )
         if crash_marker is not None and crash_marker.exists():
             crash_marker.unlink()
             os._exit(7)

@@ -4,8 +4,8 @@ from ai_laptop_hunter.application.local_settings import SearchPreferences
 from ai_laptop_hunter.config.models import SearchSettings
 from ai_laptop_hunter.config.runtime_paths import RuntimePaths
 from ai_laptop_hunter.presentation.main import (
-    _RuntimeLocalSettingsService,
     _load_settings_recovering_local,
+    _RuntimeLocalSettingsService,
 )
 
 

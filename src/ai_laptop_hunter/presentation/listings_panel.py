@@ -4,9 +4,21 @@ from __future__ import annotations
 
 from PySide6.QtCore import QUrl
 from PySide6.QtGui import QDesktopServices
-from PySide6.QtWidgets import QAbstractItemView, QComboBox, QHBoxLayout, QLabel, QPushButton, QTableView, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (
+    QAbstractItemView,
+    QComboBox,
+    QHBoxLayout,
+    QLabel,
+    QPushButton,
+    QTableView,
+    QVBoxLayout,
+    QWidget,
+)
 
-from ai_laptop_hunter.infrastructure.repositories.listings import ListingListItem, SQLiteListingRepository
+from ai_laptop_hunter.infrastructure.repositories.listings import (
+    ListingListItem,
+    SQLiteListingRepository,
+)
 from ai_laptop_hunter.presentation.table_models import PagedTableModel
 
 _PAGE_SIZE = 100
@@ -34,7 +46,18 @@ class ListingsPanel(QWidget):
         refresh.clicked.connect(self.refresh)
         controls.addWidget(refresh)
         layout.addLayout(controls)
-        self._model = PagedTableModel[ListingListItem](("Заголовок", "Цена", "Город", "Рейтинг", "Eligibility", "Причина", "Последнее наблюдение"), _render_listing)
+        self._model = PagedTableModel[ListingListItem](
+            (
+                "Заголовок",
+                "Цена",
+                "Город",
+                "Рейтинг",
+                "Eligibility",
+                "Причина",
+                "Последнее наблюдение",
+            ),
+            _render_listing,
+        )
         self._table = QTableView()
         self._table.setModel(self._model)
         self._table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
@@ -60,11 +83,17 @@ class ListingsPanel(QWidget):
         total = self._repository.count_current(filter_name)
         max_page = max(0, (total - 1) // _PAGE_SIZE)
         self._page = min(self._page, max_page)
-        items = self._repository.page_current(filter_name, limit=_PAGE_SIZE, offset=self._page * _PAGE_SIZE)
+        items = self._repository.page_current(
+            filter_name,
+            limit=_PAGE_SIZE,
+            offset=self._page * _PAGE_SIZE,
+        )
         self._model.replace(items)
         self._previous.setEnabled(self._page > 0)
         self._next.setEnabled(self._page < max_page)
-        self._page_label.setText(f"Страница {self._page + 1} из {max_page + 1}; всего записей: {total}")
+        self._page_label.setText(
+            f"Страница {self._page + 1} из {max_page + 1}; всего записей: {total}"
+        )
 
     def _reset_and_refresh(self) -> None:
         self._page = 0
@@ -88,7 +117,15 @@ class ListingsPanel(QWidget):
 
 
 def _render_listing(item: ListingListItem) -> tuple[str, ...]:
-    return (item.title, _money(item.current_price_minor, item.currency_code), item.location_text or "—", "—" if item.rating is None else str(item.rating), item.eligibility_status, item.eligibility_reason or "—", item.last_seen_at)
+    return (
+        item.title,
+        _money(item.current_price_minor, item.currency_code),
+        item.location_text or "—",
+        "—" if item.rating is None else str(item.rating),
+        item.eligibility_status,
+        item.eligibility_reason or "—",
+        item.last_seen_at,
+    )
 
 
 def _money(value: int | None, currency: str | None) -> str:

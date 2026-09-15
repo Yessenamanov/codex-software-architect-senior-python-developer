@@ -35,4 +35,8 @@ def current_build_info(package_root: Path | None = None) -> BuildInfo:
 
 
 def build_info_json(package_root: Path | None = None) -> str:
-    return json.dumps(asdict(current_build_info(package_root)), sort_keys=True, separators=(",", ":"))
+    return json.dumps(
+        asdict(current_build_info(package_root)),
+        sort_keys=True,
+        separators=(",", ":"),
+    )

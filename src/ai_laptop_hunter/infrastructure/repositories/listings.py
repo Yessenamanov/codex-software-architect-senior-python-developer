@@ -8,13 +8,11 @@ import sqlite3
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import TypeVar
 
 from ai_laptop_hunter.domain.errors import PersistenceError
 from ai_laptop_hunter.domain.observations import ListingObservation, ObservationResult
 
 _MAX_PAGE_SIZE = 500
-T = TypeVar("T")
 
 
 @dataclass(frozen=True, slots=True)
@@ -446,7 +444,7 @@ def _count(row: tuple[object, ...] | None) -> int:
     return row[0]
 
 
-def _collect_pages(fetch_page: Callable[..., list[T]]) -> list[T]:
+def _collect_pages[T](fetch_page: Callable[..., list[T]]) -> list[T]:
     # Compatibility helper stays bounded per SQLite query; UI never uses this path.
     result: list[T] = []
     offset = 0

@@ -4,16 +4,35 @@ from __future__ import annotations
 
 from PySide6.QtCore import QUrl
 from PySide6.QtGui import QDesktopServices
-from PySide6.QtWidgets import QAbstractItemView, QHBoxLayout, QLabel, QLineEdit, QPushButton, QTableView, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (
+    QAbstractItemView,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QPushButton,
+    QTableView,
+    QVBoxLayout,
+    QWidget,
+)
 
-from ai_laptop_hunter.infrastructure.repositories.listings import ListingListItem, SQLiteListingRepository
+from ai_laptop_hunter.infrastructure.repositories.listings import (
+    ListingListItem,
+    SQLiteListingRepository,
+)
 from ai_laptop_hunter.presentation.table_models import PagedTableModel
 
 _PAGE_SIZE = 100
 
 
 class OpportunitiesPanel(QWidget):
-    def __init__(self, repository: SQLiteListingRepository, *, minimum_rating: int, maximum_rating: int, empty_message: str) -> None:
+    def __init__(
+        self,
+        repository: SQLiteListingRepository,
+        *,
+        minimum_rating: int,
+        maximum_rating: int,
+        empty_message: str,
+    ) -> None:
         super().__init__()
         self._repository = repository
         self._minimum_rating = minimum_rating
@@ -36,7 +55,10 @@ class OpportunitiesPanel(QWidget):
         layout.addLayout(controls)
         self._status = QLabel()
         layout.addWidget(self._status)
-        self._model = PagedTableModel[ListingListItem](("Объявление", "Цена", "Город", "Рейтинг", "Последнее наблюдение"), _render_listing)
+        self._model = PagedTableModel[ListingListItem](
+            ("Объявление", "Цена", "Город", "Рейтинг", "Последнее наблюдение"),
+            _render_listing,
+        )
         self._table = QTableView()
         self._table.setModel(self._model)
         self._table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
@@ -59,14 +81,30 @@ class OpportunitiesPanel(QWidget):
 
     def refresh(self) -> None:
         query = self._search.text().strip()
-        total = self._repository.count_opportunities(self._minimum_rating, self._maximum_rating, query)
+        total = self._repository.count_opportunities(
+            self._minimum_rating,
+            self._maximum_rating,
+            query,
+        )
         max_page = max(0, (total - 1) // _PAGE_SIZE)
         self._page = min(self._page, max_page)
-        self._model.replace(self._repository.page_opportunities(self._minimum_rating, self._maximum_rating, query, limit=_PAGE_SIZE, offset=self._page * _PAGE_SIZE))
+        self._model.replace(
+            self._repository.page_opportunities(
+                self._minimum_rating,
+                self._maximum_rating,
+                query,
+                limit=_PAGE_SIZE,
+                offset=self._page * _PAGE_SIZE,
+            )
+        )
         self._previous.setEnabled(self._page > 0)
         self._next.setEnabled(self._page < max_page)
-        self._page_label.setText(f"Страница {self._page + 1} из {max_page + 1}; всего: {total}")
-        self._status.setText(self._empty_message if total == 0 else f"Найдено объявлений: {total}")
+        self._page_label.setText(
+            f"Страница {self._page + 1} из {max_page + 1}; всего: {total}"
+        )
+        self._status.setText(
+            self._empty_message if total == 0 else f"Найдено объявлений: {total}"
+        )
 
     def _reset_and_refresh(self) -> None:
         self._page = 0
@@ -90,7 +128,13 @@ class OpportunitiesPanel(QWidget):
 
 
 def _render_listing(item: ListingListItem) -> tuple[str, ...]:
-    return (item.title, _money(item.current_price_minor, item.currency_code), item.location_text or "—", "—" if item.rating is None else str(item.rating), item.last_seen_at)
+    return (
+        item.title,
+        _money(item.current_price_minor, item.currency_code),
+        item.location_text or "—",
+        "—" if item.rating is None else str(item.rating),
+        item.last_seen_at,
+    )
 
 
 def _money(value: int | None, currency: str | None) -> str:

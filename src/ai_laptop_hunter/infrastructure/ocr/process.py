@@ -15,6 +15,7 @@ import sys
 import time
 from collections.abc import Callable
 from concurrent.futures import CancelledError
+from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
 from threading import Lock
@@ -110,10 +111,8 @@ class PaddleOcrProcessClient:
             process = self._process
             request_queue = self._request_queue
             if process is not None and process.is_alive() and request_queue is not None:
-                try:
+                with suppress(OSError, ValueError, queue.Full):
                     request_queue.put_nowait({"kind": "stop"})
-                except (OSError, ValueError, queue.Full):
-                    pass
                 process.join(_STOP_GRACE_SECONDS)
             self._terminate_worker()
 
@@ -216,10 +215,8 @@ class PaddleOcrProcessClient:
                     process.join(_STOP_GRACE_SECONDS)
             else:
                 process.join(timeout=0)
-            try:
+            with suppress(ValueError):
                 process.close()
-            except ValueError:
-                pass
         for candidate in (request_queue, response_queue):
             if candidate is not None:
                 try:

@@ -3,14 +3,13 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import Generic, TypeVar
 
 from PySide6.QtCore import QAbstractTableModel, QModelIndex, Qt
 
-T = TypeVar("T")
+_ROOT_INDEX = QModelIndex()
 
 
-class PagedTableModel(QAbstractTableModel, Generic[T]):
+class PagedTableModel[T](QAbstractTableModel):
     """Expose only the current repository page to QTableView."""
 
     def __init__(self, headers: tuple[str, ...], render: Callable[[T], tuple[str, ...]]) -> None:
@@ -27,10 +26,10 @@ class PagedTableModel(QAbstractTableModel, Generic[T]):
     def item_at(self, row: int) -> T | None:
         return self._items[row] if 0 <= row < len(self._items) else None
 
-    def rowCount(self, parent: QModelIndex = QModelIndex()) -> int:  # noqa: N802
+    def rowCount(self, parent: QModelIndex = _ROOT_INDEX) -> int:  # noqa: N802
         return 0 if parent.isValid() else len(self._items)
 
-    def columnCount(self, parent: QModelIndex = QModelIndex()) -> int:  # noqa: N802
+    def columnCount(self, parent: QModelIndex = _ROOT_INDEX) -> int:  # noqa: N802
         return 0 if parent.isValid() else len(self._headers)
 
     def data(self, index: QModelIndex, role: int = Qt.ItemDataRole.DisplayRole) -> str | None:
