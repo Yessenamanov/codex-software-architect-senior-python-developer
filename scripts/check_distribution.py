@@ -35,6 +35,7 @@ REQUIRED_OCR_MODELS = frozenset(
     }
 )
 _SHA_PATTERN = re.compile(r"^[0-9a-f]{40}$")
+_SHORT_SHA_PATTERN = re.compile(r"^[0-9a-f]{12}$")
 
 
 def distribution_errors(distribution: Path) -> tuple[str, ...]:
@@ -102,9 +103,13 @@ def _build_manifest_errors(path: Path) -> list[str]:
     errors: list[str] = []
     if not isinstance(version, str) or not version.strip():
         errors.append("packaged build identity has no app version")
-    if not isinstance(git_sha, str) or _SHA_PATTERN.fullmatch(git_sha) is None:
+    git_sha_valid = isinstance(git_sha, str) and _SHA_PATTERN.fullmatch(git_sha) is not None
+    if not git_sha_valid:
         errors.append("packaged build identity has an invalid Git SHA")
-    if not isinstance(short_sha, str) or not isinstance(git_sha, str) or short_sha != git_sha[:12]:
+    short_sha_valid = (
+        isinstance(short_sha, str) and _SHORT_SHA_PATTERN.fullmatch(short_sha) is not None
+    )
+    if not short_sha_valid or (git_sha_valid and short_sha != git_sha[:12]):
         errors.append("packaged build identity has an invalid short Git SHA")
     return errors
 

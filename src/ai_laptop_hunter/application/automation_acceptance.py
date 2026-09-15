@@ -31,6 +31,7 @@ from ai_laptop_hunter.infrastructure.sqlite import initialize_database
 _OBSERVED_AT = datetime(2026, 9, 7, 9, 30, tzinfo=UTC)
 _LISTING_ID = "fixture1"
 _LISTING_URL = "https://www.olx.kz/d/obyavlenie/example-IDfixture1.html"
+_TARGET_COUNT = 10
 
 
 @dataclass(frozen=True, slots=True)
@@ -110,7 +111,7 @@ class OfflineAutomationAcceptanceService:
             or accepted.price_changed is not expected_price_change
         ):
             raise SourceContractError("Offline acceptance produced an invalid price-change result")
-        coordinator.handle(_completed(run_id, detail_count=1))
+        coordinator.handle(_completed(run_id, detail_count=1, processed_count=1))
 
     @staticmethod
     def _unchanged_run(repository: SQLiteListingRepository, run_id: str) -> None:
@@ -119,7 +120,7 @@ class OfflineAutomationAcceptanceService:
         disposition = coordinator.handle(_summary(run_id, "175 000 тг."))
         if not isinstance(disposition, ListingDispositionMessage) or disposition.needs_detail:
             raise SourceContractError("Offline acceptance created duplicate detail work")
-        coordinator.handle(_completed(run_id, detail_count=0))
+        coordinator.handle(_completed(run_id, detail_count=0, processed_count=0))
 
     @staticmethod
     def _verify(connection: Connection, runs_completed: int) -> AutomationAcceptanceReport:
@@ -152,7 +153,7 @@ def _start(coordinator: CollectorRunCoordinator, run_id: str) -> None:
     coordinator.create_run_request(
         (SearchDefinition(search_id="notebooks", url="https://www.olx.kz/list/q-notebook/"),),
         _OBSERVED_AT + timedelta(minutes=10),
-        max_detail_pages=10,
+        max_detail_pages=_TARGET_COUNT,
         navigation_timeout_ms=30_000,
         minimum_delay_ms=10_000,
         run_id=run_id,
@@ -207,7 +208,7 @@ def _detail(run_id: str, price_text: str) -> ListingDetailMessage:
     )
 
 
-def _completed(run_id: str, detail_count: int) -> RunCompletedMessage:
+def _completed(run_id: str, detail_count: int, processed_count: int) -> RunCompletedMessage:
     return RunCompletedMessage(
         type="run_completed",
         protocol_version=PROTOCOL_VERSION,
@@ -215,4 +216,7 @@ def _completed(run_id: str, detail_count: int) -> RunCompletedMessage:
         run_id=run_id,
         discovered_count=1,
         detail_count=detail_count,
+        processed_count=processed_count,
+        target_count=_TARGET_COUNT,
+        exhaustion_reason="results_exhausted",
     )

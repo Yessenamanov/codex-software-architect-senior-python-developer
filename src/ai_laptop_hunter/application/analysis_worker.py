@@ -104,6 +104,11 @@ class AnalysisJobProcessor:
         return self._jobs.next_available_at()
 
 
+AnalysisProcessorFactoryResult = (
+    AnalysisJobProcessor | tuple[AnalysisJobProcessor, PaddleOcrProcessClient]
+)
+
+
 class AnalysisWorkerRuntime:
     """Own the durable queue while Paddle inference lives in one spawned child process."""
 
@@ -199,7 +204,11 @@ class AnalysisWorkerRuntime:
             recovered = jobs.recover_interrupted(datetime.now(UTC))
             if recovered:
                 LOGGER.warning("Recovered %s interrupted listing analysis job(s)", recovered)
-            processor, ocr = self._create_processor(connection, jobs)
+            created = self._create_processor(connection, jobs)
+            if isinstance(created, AnalysisJobProcessor):
+                processor = created
+            else:
+                processor, ocr = created
             self._replace_snapshot(state="idle", last_error=None)
             while not self._stop_requested.is_set():
                 self._wake_requested.clear()
@@ -245,7 +254,7 @@ class AnalysisWorkerRuntime:
         self,
         connection: sqlite3.Connection,
         jobs: SQLiteAnalysisJobRepository,
-    ) -> tuple[AnalysisJobProcessor, PaddleOcrProcessClient]:
+    ) -> AnalysisProcessorFactoryResult:
         _prepare_private_ocr_runtime(self._application_data / "ocr-runtime")
         worker = self._settings.analysis_worker
         photo_cache = self._application_data / "cache" / "olx-photos"
