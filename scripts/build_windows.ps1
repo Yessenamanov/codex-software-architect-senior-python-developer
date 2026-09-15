@@ -71,7 +71,8 @@ try {
     & $PythonExecutable -m PyInstaller --noconfirm --clean $specPath
     if ($LASTEXITCODE -ne 0) { throw "PyInstaller build failed" }
 
-    if (-not (Test-Path -LiteralPath (Join-Path $distribution "AI Laptop Hunter.exe"))) {
+    $packagedExecutable = Join-Path $distribution "AI Laptop Hunter.exe"
+    if (-not (Test-Path -LiteralPath $packagedExecutable)) {
         throw "PyInstaller did not produce the expected executable"
     }
     Copy-Item -LiteralPath $extensionDistribution -Destination $packagedExtension -Recurse
@@ -80,8 +81,17 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "Windows distribution validation failed" }
 
     if (Test-Path -LiteralPath $identityOutput) { Remove-Item -LiteralPath $identityOutput -Force }
-    & (Join-Path $distribution "AI Laptop Hunter.exe") --build-info $identityOutput
-    if ($LASTEXITCODE -ne 0) { throw "Packaged executable build identity command failed" }
+    # AI Laptop Hunter.exe is a windowed PyInstaller executable. PowerShell's native
+    # invocation semantics do not provide a reliable process-completion boundary for GUI
+    # executables, so waiting explicitly is part of the build-identity file contract.
+    $identityProcess = Start-Process -FilePath $packagedExecutable `
+        -ArgumentList @("--build-info", $identityOutput) `
+        -WorkingDirectory $projectRoot `
+        -Wait `
+        -PassThru
+    if ($identityProcess.ExitCode -ne 0) {
+        throw "Packaged executable build identity command failed with exit code $($identityProcess.ExitCode)"
+    }
     if (-not (Test-Path -LiteralPath $identityOutput)) {
         throw "Packaged executable did not write build identity"
     }
