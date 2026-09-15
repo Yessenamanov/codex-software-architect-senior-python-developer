@@ -61,7 +61,7 @@ def test_runtime_remains_inert_when_collection_gate_is_disabled(tmp_path: Path) 
     runtime.stop()
 
 
-def test_pause_resume_and_cancel_control_downstream_work(tmp_path: Path) -> None:
+def test_pause_resume_and_cancel_control_downstream_without_duplicate_run(tmp_path: Path) -> None:
     base = load_settings(Path("config/default.toml"), data_root=tmp_path)
     settings = replace(
         base,
@@ -71,15 +71,19 @@ def test_pause_resume_and_cancel_control_downstream_work(tmp_path: Path) -> None
     work = _DownstreamWork()
     runtime = ChromeCollectorRuntime(settings, tmp_path, downstream_work=work)
     runtime._replace_snapshot(state="running", connected=True)
+    runtime._run_requested.set()
 
     runtime.pause()
     assert runtime.snapshot().paused is True
+    assert not runtime._run_requested.is_set()
+
     runtime.resume()
     assert runtime.snapshot().paused is False
-    assert runtime._run_requested.is_set()
+    assert runtime.snapshot().state == "ready"
+    assert not runtime._run_requested.is_set()
+
     runtime._replace_snapshot(state="running")
     runtime.cancel_run()
-
     assert runtime.snapshot().state == "cancelled"
     assert not runtime._run_requested.is_set()
     assert work.events == ["pause", "resume", "cancel"]
@@ -116,6 +120,7 @@ def test_request_during_active_run_coalesces_one_future_run(tmp_path: Path) -> N
     runtime._replace_snapshot(state="running", connected=True)
 
     runtime.request_run()
+    runtime.request_run()
 
     assert runtime._run_requested.is_set()
     assert work.events == []
@@ -146,6 +151,26 @@ def test_searches_push_category_city_price_and_newest_sort_to_olx(tmp_path: Path
     assert "search%5Border%5D=created_at%3Adesc" in searches[0].url
     assert "search%5Bfilter_float_price%3Afrom%5D=50000" in searches[0].url
     assert "search%5Bfilter_float_price%3Ato%5D=300000" in searches[0].url
+
+
+def test_runtime_search_settings_update_applies_without_restart(tmp_path: Path) -> None:
+    base = load_settings(Path("config/default.toml"), data_root=tmp_path)
+    runtime = ChromeCollectorRuntime(base, tmp_path)
+    runtime.update_search_settings(
+        replace(
+            base.search,
+            cities=("Павлодар",),
+            minimum_price=70_000,
+            maximum_price=250_000,
+        )
+    )
+
+    search = runtime._searches()[0]
+
+    assert search.search_id == "notebooks-pavlodar"
+    assert "/pavlodar/" in search.url
+    assert "filter_float_price%3Afrom%5D=70000" in search.url
+    assert "filter_float_price%3Ato%5D=250000" in search.url
 
 
 def test_nationwide_search_supports_empty_and_one_sided_price_range(tmp_path: Path) -> None:

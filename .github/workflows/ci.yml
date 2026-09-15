@@ -91,7 +91,7 @@ jobs:
     name: Package Windows application
     needs: [chrome-extension, quality]
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 35
 
     steps:
       - name: Check out repository
@@ -119,13 +119,13 @@ jobs:
         working-directory: extension/chrome
         run: npm ci --ignore-scripts --no-audit --no-fund
 
-      - name: Build and verify onedir distribution
+      - name: Build fresh distribution and verify installer
         shell: pwsh
-        run: .\scripts\build_windows.ps1 -PythonExecutable python
-
-      - name: Build and verify per-user installer
-        shell: pwsh
-        run: .\scripts\build_installer.ps1 -PythonExecutable python -InnoCompiler "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+        run: >-
+          .\scripts\build_installer.ps1
+          -PythonExecutable python
+          -NodeExecutable node
+          -InnoCompiler "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
 
       - name: Upload installer lifecycle logs on failure
         if: failure()
@@ -136,7 +136,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 
-      - name: Upload unsigned development artifact
+      - name: Upload unsigned verification artifact
         uses: actions/upload-artifact@v7
         with:
           name: ai-laptop-hunter-windows-x64-unsigned
@@ -144,5 +144,7 @@ jobs:
             artifacts/*.zip
             artifacts/*setup*.exe
             artifacts/*.sha256
+            artifacts/build-manifest.json
+            artifacts/release-metadata.json
           if-no-files-found: error
           retention-days: 14

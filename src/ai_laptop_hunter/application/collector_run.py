@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
@@ -26,6 +27,7 @@ from ai_laptop_hunter.infrastructure.collector.protocol import (
     RunFailedMessage,
     RunProgressMessage,
     RunRequestedMessage,
+    RunStartedMessage,
     SearchDefinition,
     ServerMessage,
 )
@@ -33,6 +35,7 @@ from ai_laptop_hunter.infrastructure.repositories.listings import SQLiteListingR
 
 RunState = Literal["idle", "requested", "running", "completed", "failed", "cancelled"]
 ExhaustionReason = Literal["target_reached", "results_exhausted", "request_budget_exhausted"]
+_MAX_RECENT_RUN_IDS = 8
 
 
 @dataclass(frozen=True, slots=True)
@@ -67,6 +70,7 @@ class CollectorRunCoordinator:
         self._minimum_price = minimum_price
         self._maximum_price = maximum_price
         self._run_id: str | None = None
+        self._recent_run_ids: deque[str] = deque(maxlen=_MAX_RECENT_RUN_IDS)
         self._state: RunState = "idle"
         self._phase: str | None = None
         self._completed = 0
@@ -90,12 +94,7 @@ class CollectorRunCoordinator:
         minimum_delay_ms: int,
         run_id: str | None = None,
     ) -> RunRequestedMessage:
-        """Create a run request.
-
-        ``max_detail_pages`` is retained in the wire/config contract for compatibility,
-        but its semantics are the requested number of valid unique listings. It is not
-        a cap on raw pages, links, requests, or candidate detail visits.
-        """
+        """Create a run request whose target is valid unique accepted listings."""
         if self._state in {"requested", "running"}:
             raise SourceContractError("A Chrome collection run is already active")
         if deadline.tzinfo is None:
@@ -110,6 +109,8 @@ class CollectorRunCoordinator:
             navigation_timeout_ms=navigation_timeout_ms,
             minimum_delay_ms=minimum_delay_ms,
         )
+        if self._run_id is not None and self._run_id != message.run_id:
+            self._recent_run_ids.append(self._run_id)
         self._run_id = message.run_id
         self._state = "requested"
         self._phase = None
@@ -125,6 +126,20 @@ class CollectorRunCoordinator:
         self._processed_ids.clear()
         return message
 
+    def update_filters(
+        self,
+        *,
+        allowed_cities: tuple[str, ...],
+        minimum_price: int | None,
+        maximum_price: int | None,
+    ) -> None:
+        """Apply persisted search filters before the next run without replacing state."""
+        if self._state in {"requested", "running"}:
+            raise SourceContractError("Cannot change collector filters during an active run")
+        self._allowed_cities = frozenset(_normalize_city(city) for city in allowed_cities)
+        self._minimum_price = minimum_price
+        self._maximum_price = maximum_price
+
     def create_cancel_request(self) -> CancelRunMessage:
         if self._run_id is None or self._state not in {"requested", "running"}:
             raise SourceContractError("No Chrome collection run is active")
@@ -134,7 +149,36 @@ class CollectorRunCoordinator:
             run_id=self._run_id,
         )
 
+    def abort_active(self, error_code: str, detail: str) -> CollectorRunSnapshot:
+        """Move an interrupted local run to a terminal state without waiting for Chrome."""
+        if self._state in {"requested", "running"}:
+            self._state = "failed"
+            self._error_code = error_code
+            self._error_detail = detail[:512] or "Collection failed"
+        return self.snapshot()
+
+    def cancel_active(self) -> CollectorRunSnapshot:
+        """Locally terminate an active run when its transport can no longer acknowledge cancel."""
+        if self._state in {"requested", "running"}:
+            self._state = "cancelled"
+        return self.snapshot()
+
     def handle(self, message: ClientMessage) -> ServerMessage | None:
+        message_run_id = getattr(message, "run_id", None)
+        if (
+            isinstance(message_run_id, str)
+            and self._run_id is not None
+            and message_run_id != self._run_id
+        ):
+            if message_run_id in self._recent_run_ids:
+                return None
+            raise SourceContractError("Collector message does not match the active run")
+        if (
+            isinstance(message_run_id, str)
+            and message_run_id == self._run_id
+            and self._state in {"completed", "failed", "cancelled"}
+        ):
+            return None
         if isinstance(message, RunStartedMessage):
             if self._run_id != message.run_id or self._state != "requested":
                 raise SourceContractError("Collector run start is out of sequence")
@@ -183,12 +227,16 @@ class CollectorRunCoordinator:
             self._state = "completed"
             return None
         if isinstance(message, RunFailedMessage):
+            if self._run_id == message.run_id and self._state == "failed":
+                return None
             self._require_active_run(message.run_id)
             self._state = "failed"
             self._error_code = message.error_code
             self._error_detail = message.detail
             return None
         if isinstance(message, RunCancelledMessage):
+            if self._run_id == message.run_id and self._state == "cancelled":
+                return None
             self._require_active_run(message.run_id)
             self._state = "cancelled"
             return None
@@ -224,7 +272,8 @@ class CollectorRunCoordinator:
         else:
             self._summaries[summary.source_id] = summary
             needs_detail = (
-                self._city_allowed(summary.location_date_text)
+                len(self._processed_ids) < self._target_count
+                and self._city_allowed(summary.location_date_text)
                 and self._price_allowed(summary.price_text)
                 and self._summary_changed(summary)
                 and summary.source_id not in self._processed_ids
@@ -266,7 +315,11 @@ class CollectorRunCoordinator:
         if result.created_snapshot and self._observation_recorded is not None:
             self._observation_recorded(result)
         self._detail_ingested.add(listing.listing_id)
-        counts_toward_limit = result.created_snapshot and listing.listing_id not in self._processed_ids
+        counts_toward_limit = (
+            result.created_snapshot
+            and listing.listing_id not in self._processed_ids
+            and len(self._processed_ids) < self._target_count
+        )
         if counts_toward_limit:
             self._processed_ids.add(listing.listing_id)
         return ListingAcceptedMessage(

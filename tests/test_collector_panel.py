@@ -27,7 +27,13 @@ from ai_laptop_hunter.presentation.collector_panel import CollectorPanel
 def test_collector_panel_renders_bounded_detail_progress(tmp_path: Path) -> None:
     application = QApplication.instance() or QApplication([])
     runtime = ChromeCollectorRuntime(load_settings(Path("config/default.toml")), tmp_path)
-    runtime._replace_snapshot(state="running", connected=True, phase="detail", completed=3, total=10)
+    runtime._replace_snapshot(
+        state="running",
+        connected=True,
+        phase="detail",
+        completed=3,
+        total=10,
+    )
     panel = CollectorPanel(runtime)
     try:
         progress = panel.findChild(QProgressBar)
@@ -37,7 +43,9 @@ def test_collector_panel_renders_bounded_detail_progress(tmp_path: Path) -> None
         assert progress.value() == 3
         assert progress.format() == "Чтение карточек: %v из %m"
         run = next(
-            button for button in panel.findChildren(QPushButton) if button.text() == "Проверить сейчас"
+            button
+            for button in panel.findChildren(QPushButton)
+            if button.text() == "Проверить сейчас"
         )
         assert not run.isEnabled()
         cancel = next(

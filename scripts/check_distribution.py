@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -14,6 +15,7 @@ REQUIRED_FILES = frozenset(
         "OFL.txt",
         "knowledge_base.json",
         "seed_deals.json",
+        "build_manifest.json",
     }
 )
 REQUIRED_EXTENSION_FILES = frozenset(
@@ -32,6 +34,7 @@ REQUIRED_OCR_MODELS = frozenset(
         "PP-OCRv6_medium_rec",
     }
 )
+_SHA_PATTERN = re.compile(r"^[0-9a-f]{40}$")
 
 
 def distribution_errors(distribution: Path) -> tuple[str, ...]:
@@ -43,6 +46,11 @@ def distribution_errors(distribution: Path) -> tuple[str, ...]:
     missing_assets = REQUIRED_FILES - found_assets
     if missing_assets:
         errors.append(f"missing runtime assets: {sorted(missing_assets)}")
+    manifests = tuple(distribution.rglob("build_manifest.json"))
+    if len(manifests) == 1:
+        errors.extend(_build_manifest_errors(manifests[0]))
+    elif len(manifests) > 1:
+        errors.append("multiple packaged build identity manifests found")
     migrations = tuple(distribution.rglob("*.sql"))
     if not migrations:
         errors.append("missing packaged SQLite migrations")
@@ -81,6 +89,24 @@ def distribution_errors(distribution: Path) -> tuple[str, ...]:
             if "web_accessible_resources" in manifest_data:
                 errors.append("packaged Chrome extension exposes unnecessary web resources")
     return tuple(errors)
+
+
+def _build_manifest_errors(path: Path) -> list[str]:
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError):
+        return ["invalid packaged build identity manifest"]
+    version = payload.get("app_version")
+    git_sha = payload.get("git_sha")
+    short_sha = payload.get("short_git_sha")
+    errors: list[str] = []
+    if not isinstance(version, str) or not version.strip():
+        errors.append("packaged build identity has no app version")
+    if not isinstance(git_sha, str) or _SHA_PATTERN.fullmatch(git_sha) is None:
+        errors.append("packaged build identity has an invalid Git SHA")
+    if not isinstance(short_sha, str) or not isinstance(git_sha, str) or short_sha != git_sha[:12]:
+        errors.append("packaged build identity has an invalid short Git SHA")
+    return errors
 
 
 def main(arguments: list[str] | None = None) -> int:

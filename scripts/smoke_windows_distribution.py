@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import sqlite3
 import subprocess
@@ -17,15 +18,28 @@ from ai_laptop_hunter.infrastructure.sqlite import initialize_database
 
 def main(arguments: list[str] | None = None) -> int:
     values = sys.argv[1:] if arguments is None else arguments
-    if len(values) != 2:
-        print("Usage: smoke_windows_distribution.py <distribution> <work-root>")
+    if len(values) != 4:
+        print(
+            "Usage: smoke_windows_distribution.py "
+            "<distribution> <work-root> <expected-git-sha> <expected-version>"
+        )
         return 2
     distribution = Path(values[0]).resolve()
+    expected_git_sha = values[2]
+    expected_version = values[3]
     work_root = Path(values[1]).resolve() / f"packaged-smoke-{uuid4().hex}"
     executable = distribution / "AI Laptop Hunter.exe"
     if not executable.is_file():
         print(f"Missing executable: {executable}")
         return 2
+
+    work_root.mkdir(parents=True, exist_ok=True)
+    _verify_build_info(
+        executable,
+        work_root / "build-info.json",
+        expected_git_sha,
+        expected_version,
+    )
 
     legacy_working = work_root / "legacy-working"
     source_database = legacy_working / "data" / "ai_laptop_hunter.sqlite3"
@@ -52,6 +66,32 @@ def main(arguments: list[str] | None = None) -> int:
         raise RuntimeError("Packaged application modified the legacy source database")
     print(f"Packaged application smoke test passed: {work_root}")
     return 0
+
+
+def _verify_build_info(
+    executable: Path,
+    output: Path,
+    expected_git_sha: str,
+    expected_version: str,
+) -> None:
+    result = subprocess.run(  # noqa: S603 - fixed verified executable, no shell
+        [str(executable), "--build-info", str(output)],
+        check=False,
+        creationflags=subprocess.CREATE_NO_WINDOW,
+        timeout=30,
+    )
+    if result.returncode != 0:
+        raise RuntimeError(f"Packaged build identity exited with code {result.returncode}")
+    try:
+        payload = json.loads(output.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError) as error:
+        raise RuntimeError("Packaged build identity output is invalid") from error
+    if payload.get("git_sha") != expected_git_sha:
+        raise RuntimeError("Packaged executable Git SHA does not match expected Git HEAD")
+    if payload.get("short_git_sha") != expected_git_sha[:12]:
+        raise RuntimeError("Packaged executable short Git SHA is invalid")
+    if payload.get("app_version") != expected_version:
+        raise RuntimeError("Packaged executable version does not match expected version")
 
 
 def _prepare_legacy_database(path: Path) -> None:

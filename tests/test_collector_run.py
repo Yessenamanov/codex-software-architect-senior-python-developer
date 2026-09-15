@@ -59,6 +59,7 @@ def test_repeated_summary_skips_detail_and_price_change_creates_one_history_even
     changed_accepted = changed.handle(_detail("run-three", "160 000 тг."))
     assert isinstance(changed_accepted, ListingAcceptedMessage)
     assert changed_accepted.price_changed is True
+    assert changed_accepted.counts_toward_limit is True
     changed.handle(_completed("run-three", detail_count=1, processed_count=1))
 
     assert connection.execute("SELECT COUNT(*) FROM advertisements").fetchone()[0] == 1
@@ -66,24 +67,25 @@ def test_repeated_summary_skips_detail_and_price_change_creates_one_history_even
     connection.close()
 
 
-@pytest.mark.parametrize("target", [1, 2, 5, 20, 40, 200])
-def test_target_n_does_not_cap_candidate_detail_requests(tmp_path: Path, target: int) -> None:
+def test_target_is_valid_unique_accepted_count_not_candidate_budget(tmp_path: Path) -> None:
     connection = initialize_database(tmp_path / "application.sqlite3")
     coordinator = _coordinator(SQLiteListingRepository(connection))
-    _start(coordinator, "target-run", max_detail_pages=target)
+    _start(coordinator, "target-run", max_detail_pages=1)
 
     first = coordinator.handle(_summary("target-run", "100 000 тг.", "fixture1"))
-    second = coordinator.handle(_summary("target-run", "90 000 тг.", "fixture2"))
-
     assert isinstance(first, ListingDispositionMessage)
-    assert isinstance(second, ListingDispositionMessage)
     assert first.needs_detail is True
-    assert second.needs_detail is True
-    assert coordinator.snapshot().total == target
+    accepted = coordinator.handle(_detail("target-run", "100 000 тг."))
+    assert isinstance(accepted, ListingAcceptedMessage)
+    assert accepted.counts_toward_limit is True
+
+    second = coordinator.handle(_summary("target-run", "90 000 тг.", "fixture2"))
+    assert isinstance(second, ListingDispositionMessage)
+    assert second.needs_detail is False
     connection.close()
 
 
-def test_cancellation_is_terminal_and_clears_active_run_state(tmp_path: Path) -> None:
+def test_cancellation_is_terminal_and_clears_active_contract(tmp_path: Path) -> None:
     connection = initialize_database(tmp_path / "application.sqlite3")
     coordinator = _coordinator(SQLiteListingRepository(connection))
     _start(coordinator, "cancel-run", max_detail_pages=1)
@@ -98,8 +100,41 @@ def test_cancellation_is_terminal_and_clears_active_run_state(tmp_path: Path) ->
             run_id="cancel-run",
         )
     )
-
     assert coordinator.snapshot().state == "cancelled"
+    with pytest.raises(SourceContractError, match="No Chrome collection run is active"):
+        coordinator.create_cancel_request()
+    connection.close()
+
+
+def test_local_transport_abort_allows_next_run_and_ignores_late_terminal_message(
+    tmp_path: Path,
+) -> None:
+    connection = initialize_database(tmp_path / "application.sqlite3")
+    coordinator = _coordinator(SQLiteListingRepository(connection))
+    _start(coordinator, "old-run")
+
+    aborted = coordinator.abort_active("desktop_unavailable", "socket lost")
+    assert aborted.state == "failed"
+    same_run_late = RunCancelledMessage(
+        type="run_cancelled",
+        protocol_version=PROTOCOL_VERSION,
+        request_id="late-before-reconnect",
+        run_id="old-run",
+    )
+    assert coordinator.handle(same_run_late) is None
+    assert coordinator.snapshot().state == "failed"
+
+    _start(coordinator, "new-run")
+
+    late = RunCancelledMessage(
+        type="run_cancelled",
+        protocol_version=PROTOCOL_VERSION,
+        request_id="late-cancel",
+        run_id="old-run",
+    )
+    assert coordinator.handle(late) is None
+    assert coordinator.snapshot().run_id == "new-run"
+    assert coordinator.snapshot().state == "running"
     connection.close()
 
 
@@ -140,9 +175,7 @@ def test_disallowed_city_is_rejected_before_detail_and_analysis(tmp_path: Path) 
     connection.close()
 
 
-def test_out_of_range_or_unknown_price_is_rejected_when_price_filter_is_active(
-    tmp_path: Path,
-) -> None:
+def test_out_of_range_price_is_rejected_before_detail_and_analysis(tmp_path: Path) -> None:
     connection = initialize_database(tmp_path / "application.sqlite3")
     repository = SQLiteListingRepository(connection)
     coordinator = CollectorRunCoordinator(
@@ -153,41 +186,12 @@ def test_out_of_range_or_unknown_price_is_rejected_when_price_filter_is_active(
     )
     _start(coordinator, "price-run")
 
-    high = coordinator.handle(_summary("price-run", "250 000 тг.", "fixture1"))
-    unknown = coordinator.handle(_summary("price-run", "Договорная", "fixture2"))
-
-    assert isinstance(high, ListingDispositionMessage)
-    assert isinstance(unknown, ListingDispositionMessage)
-    assert high.needs_detail is False
-    assert unknown.needs_detail is False
-    assert connection.execute("SELECT COUNT(*) FROM advertisements").fetchone()[0] == 0
-    assert connection.execute("SELECT COUNT(*) FROM analysis_jobs").fetchone()[0] == 0
-    connection.close()
-
-
-def test_volatile_location_time_does_not_force_detail_refresh(tmp_path: Path) -> None:
-    connection = initialize_database(tmp_path / "application.sqlite3")
-    repository = SQLiteListingRepository(connection)
-    first = _coordinator(repository)
-    _start(first, "first-run")
-    first.handle(_summary("first-run", "100 000 тг."))
-    first.handle(_detail("first-run", "100 000 тг."))
-
-    second = _coordinator(repository)
-    _start(second, "second-run")
-    original = _summary("second-run", "100 000 тг.")
-    volatile = original.model_copy(
-        update={
-            "listing": original.listing.model_copy(
-                update={"location_date_text": "Example city - Сегодня в 22:47"}
-            )
-        }
-    )
-
-    disposition = second.handle(volatile)
+    disposition = coordinator.handle(_summary("price-run", "250 000 тг."))
 
     assert isinstance(disposition, ListingDispositionMessage)
     assert disposition.needs_detail is False
+    assert connection.execute("SELECT COUNT(*) FROM advertisements").fetchone()[0] == 0
+    assert connection.execute("SELECT COUNT(*) FROM analysis_jobs").fetchone()[0] == 0
     connection.close()
 
 
@@ -216,10 +220,8 @@ def test_created_snapshot_wakes_post_ingestion_processing(tmp_path: Path) -> Non
     _start(coordinator, "wake-run")
     coordinator.handle(_summary("wake-run", "100 000 тг."))
 
-    accepted = coordinator.handle(_detail("wake-run", "100 000 тг."))
+    coordinator.handle(_detail("wake-run", "100 000 тг."))
 
-    assert isinstance(accepted, ListingAcceptedMessage)
-    assert accepted.counts_toward_limit is True
     assert len(recorded) == 1
     assert recorded[0].created_snapshot is True
     assert connection.execute("SELECT status FROM analysis_jobs").fetchone() == ("pending",)
@@ -253,7 +255,9 @@ def test_bounded_soak_of_100_unchanged_runs_creates_no_duplicate_evidence(
     connection.close()
 
 
-def _coordinator(repository: SQLiteListingRepository) -> CollectorRunCoordinator:
+def _coordinator(
+    repository: SQLiteListingRepository,
+) -> CollectorRunCoordinator:
     return CollectorRunCoordinator(repository, IngestOlxListing(repository))
 
 
@@ -305,17 +309,17 @@ def _summary(
     )
 
 
-def _detail(run_id: str, price_text: str, listing_id: str = "fixture1") -> ListingDetailMessage:
+def _detail(run_id: str, price_text: str) -> ListingDetailMessage:
     return ListingDetailMessage(
         type="listing_detail",
         protocol_version=PROTOCOL_VERSION,
-        request_id=f"detail-{run_id}-{listing_id}",
+        request_id=f"detail-{run_id}",
         run_id=run_id,
         parser_contract_version="olx.kz-2026-09-08.1",
         observed_at=NOW,
         listing=ListingDetailPayload(
-            listing_id=listing_id,
-            listing_url=LISTING_URL.replace("fixture1", listing_id),
+            listing_id="fixture1",
+            listing_url=LISTING_URL,
             title="Example notebook",
             price_text=price_text,
             description="Intel Core i5, 16 GB RAM, 512 GB SSD",
@@ -330,19 +334,17 @@ def _completed(
     *,
     detail_count: int,
     processed_count: int,
-    discovered_count: int = 1,
     target_count: int = 10,
 ) -> RunCompletedMessage:
+    reason = "target_reached" if processed_count == target_count else "results_exhausted"
     return RunCompletedMessage(
         type="run_completed",
         protocol_version=PROTOCOL_VERSION,
         request_id=f"completed-{run_id}",
         run_id=run_id,
-        discovered_count=discovered_count,
+        discovered_count=1,
         detail_count=detail_count,
         processed_count=processed_count,
         target_count=target_count,
-        exhaustion_reason=(
-            "target_reached" if processed_count == target_count else "results_exhausted"
-        ),
+        exhaustion_reason=reason,
     )

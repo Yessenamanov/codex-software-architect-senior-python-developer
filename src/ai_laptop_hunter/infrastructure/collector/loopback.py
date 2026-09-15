@@ -85,11 +85,16 @@ class ChromeCollectorLoopbackServer:
         return self._connection is not None
 
     async def send(self, message: ServerMessage) -> None:
-        """Send one validated server message to the authenticated extension."""
+        """Send one validated message and normalize a stale socket to ConnectionError."""
         connection = self._connection
         if connection is None:
             raise ConnectionError("Chrome collector is not connected")
-        await self._send_to(connection, serialize_server_message(message))
+        try:
+            await self._send_to(connection, serialize_server_message(message))
+        except Exception as error:  # WebSocket implementations use provider-specific errors.
+            if self._connection is connection:
+                self._connection = None
+            raise ConnectionError("Chrome collector connection was lost while sending") from error
 
     async def _handle_connection(self, connection: Any) -> None:
         try:

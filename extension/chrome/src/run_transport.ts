@@ -79,6 +79,9 @@ export class WebSocketRunTransport implements CollectorRunTransport {
     expectedType: CorrelatedReply["type"],
     timeoutMs: number,
   ): Promise<CorrelatedReply> {
+    if (this.pending.has(message.request_id)) {
+      return Promise.reject(new Error("Duplicate collection request ID"));
+    }
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pending.delete(message.request_id);

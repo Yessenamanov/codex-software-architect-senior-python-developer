@@ -8,7 +8,8 @@ import logging
 import os
 import re
 from collections.abc import Callable
-from dataclasses import dataclass
+from concurrent.futures import Future
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from threading import Event, Lock, Thread
@@ -21,7 +22,7 @@ from ai_laptop_hunter.application.collector_run import (
 )
 from ai_laptop_hunter.application.collector_service import ChromeCollectorRunService
 from ai_laptop_hunter.application.ingestion import IngestOlxListing
-from ai_laptop_hunter.config.models import ApplicationSettings
+from ai_laptop_hunter.config.models import ApplicationSettings, SearchSettings
 from ai_laptop_hunter.domain.errors import PersistenceError
 from ai_laptop_hunter.domain.observations import ObservationResult
 from ai_laptop_hunter.infrastructure.collector.loopback import ChromeCollectorLoopbackServer
@@ -84,6 +85,7 @@ class ChromeCollectorRuntime:
         downstream_work: DownstreamWorkRuntime | None = None,
     ) -> None:
         self._settings = settings
+        self._settings_lock = Lock()
         self._pairing_store = PairingTokenStore(application_data / "collector" / "pairing.json")
         self._state_store = _RuntimeStateStore(application_data / "collector" / "state.json")
         self._observation_recorded = observation_recorded
@@ -123,7 +125,6 @@ class ChromeCollectorRuntime:
         self._loop: asyncio.AbstractEventLoop | None = None
         self._active_run: asyncio.Task[CollectorRunSnapshot] | None = None
         self._service: ChromeCollectorRunService | None = None
-        self._resume_after_pause = False
         if paused and self._downstream_work is not None:
             self._downstream_work.pause()
 
@@ -137,9 +138,11 @@ class ChromeCollectorRuntime:
         self._thread.start()
 
     def stop(self, timeout: float = 10) -> None:
+        self._run_requested.clear()
         if self._downstream_work is not None:
             self._downstream_work.cancel()
         self._stop_requested.set()
+        self._request_active_cancel()
         loop = self._loop
         if loop is not None:
             loop.call_soon_threadsafe(lambda: None)
@@ -148,6 +151,11 @@ class ChromeCollectorRuntime:
             thread.join(timeout)
             if not thread.is_alive():
                 self._thread = None
+            else:
+                self._replace_snapshot(
+                    state="failed",
+                    error="Chrome collector did not stop within the shutdown timeout",
+                )
 
     def request_run(self) -> None:
         snapshot = self.snapshot()
@@ -159,25 +167,26 @@ class ChromeCollectorRuntime:
 
     def cancel_run(self) -> None:
         snapshot = self.snapshot()
-        if snapshot.state == "running" or snapshot.paused:
-            self._resume_after_pause = False
-            self._run_requested.clear()
-            self._state_store.save(False, snapshot.last_success_at)
-            self._replace_snapshot(paused=False, state="cancelled")
-            if self._downstream_work is not None:
-                self._downstream_work.cancel()
+        if not snapshot.enabled:
+            return
+        self._run_requested.clear()
+        self._state_store.save(False, snapshot.last_success_at)
+        self._replace_snapshot(paused=False, state="cancelled", phase=None)
+        if self._downstream_work is not None:
+            self._downstream_work.cancel()
+        if self._active_run is not None:
             self._request_active_cancel()
 
     def pause(self) -> None:
         snapshot = self.snapshot()
         if not snapshot.enabled:
             return
+        self._run_requested.clear()
         self._state_store.save(True, snapshot.last_success_at)
-        self._resume_after_pause = snapshot.state == "running"
         self._replace_snapshot(paused=True, state="paused")
         if self._downstream_work is not None:
             self._downstream_work.pause()
-        if snapshot.state == "running":
+        if self._active_run is not None:
             self._request_active_cancel()
 
     def resume(self) -> None:
@@ -185,12 +194,18 @@ class ChromeCollectorRuntime:
         if not snapshot.enabled:
             return
         self._state_store.save(False, snapshot.last_success_at)
-        self._replace_snapshot(paused=False, state="ready" if snapshot.connected else "waiting")
+        self._replace_snapshot(
+            paused=False,
+            state="ready" if snapshot.connected else "waiting",
+            error=None,
+        )
         if self._downstream_work is not None:
             self._downstream_work.resume()
-        if self._resume_after_pause:
-            self._resume_after_pause = False
-            self._run_requested.set()
+
+    def update_search_settings(self, search: SearchSettings) -> None:
+        """Apply persisted search settings to subsequent collection runs without restart."""
+        with self._settings_lock:
+            self._settings = replace(self._settings, search=search)
 
     def pairing_code(self) -> str:
         return self._pairing_store.load_or_create().get_secret_value()
@@ -212,22 +227,23 @@ class ChromeCollectorRuntime:
 
     async def _supervise(self) -> None:
         self._loop = asyncio.get_running_loop()
-        connection = initialize_database(self._settings.storage.database_path)
+        settings = self._current_settings()
+        connection = initialize_database(settings.storage.database_path)
         repository = SQLiteListingRepository(connection)
         coordinator = CollectorRunCoordinator(
             repository,
             IngestOlxListing(repository),
             self._observation_recorded,
-            allowed_cities=self._settings.search.cities,
-            minimum_price=self._settings.search.minimum_price,
-            maximum_price=self._settings.search.maximum_price,
+            allowed_cities=settings.search.cities,
+            minimum_price=settings.search.minimum_price,
+            maximum_price=settings.search.maximum_price,
         )
 
         async def handle(message: ClientMessage) -> ServerMessage | None:
             return coordinator.handle(message)
 
         server = ChromeCollectorLoopbackServer(
-            self._settings.chrome_collector,
+            settings.chrome_collector,
             self._pairing_store,
             handle,
         )
@@ -249,37 +265,51 @@ class ChromeCollectorRuntime:
                     )
                     await asyncio.sleep(0.1)
                     continue
-                if self._active_run is None:
-                    if snapshot.paused:
-                        state = "paused"
-                    elif snapshot.state in {"succeeded", "failed", "cancelled"}:
-                        state = snapshot.state
-                    else:
-                        state = "ready" if server.connected else "waiting"
-                    self._replace_snapshot(state=state, connected=server.connected)
-                    if self._run_requested.is_set() and server.connected and not snapshot.paused:
-                        self._run_requested.clear()
-                        self._replace_snapshot(
-                            state="running",
-                            connected=True,
-                            error=None,
-                            phase=None,
-                            completed=0,
-                            total=0,
+
+                restored_connection = server.connected and not snapshot.connected
+                if snapshot.paused:
+                    state = "paused"
+                elif restored_connection and snapshot.state == "failed":
+                    state = "ready"
+                elif snapshot.state in {"succeeded", "failed", "cancelled"}:
+                    state = snapshot.state
+                else:
+                    state = "ready" if server.connected else "waiting"
+                self._replace_snapshot(
+                    state=state,
+                    connected=server.connected,
+                    error=None if restored_connection and state == "ready" else _UNSET,
+                )
+                snapshot = self.snapshot()
+                if self._run_requested.is_set() and server.connected and not snapshot.paused:
+                    self._run_requested.clear()
+                    run_settings = self._current_settings()
+                    coordinator.update_filters(
+                        allowed_cities=run_settings.search.cities,
+                        minimum_price=run_settings.search.minimum_price,
+                        maximum_price=run_settings.search.maximum_price,
+                    )
+                    self._replace_snapshot(
+                        state="running",
+                        connected=True,
+                        error=None,
+                        phase=None,
+                        completed=0,
+                        total=0,
+                    )
+                    self._active_run = asyncio.create_task(
+                        service.run_once(
+                            self._searches(),
+                            run_timeout_seconds=(
+                                run_settings.chrome_collector.run_timeout_seconds
+                            ),
+                            max_detail_pages=run_settings.chrome_collector.max_detail_pages,
+                            navigation_timeout_ms=(
+                                run_settings.chrome_collector.navigation_timeout_ms
+                            ),
+                            minimum_delay_ms=(run_settings.chrome_collector.minimum_delay_ms),
                         )
-                        self._active_run = asyncio.create_task(
-                            service.run_once(
-                                self._searches(),
-                                run_timeout_seconds=(
-                                    self._settings.chrome_collector.run_timeout_seconds
-                                ),
-                                max_detail_pages=self._settings.chrome_collector.max_detail_pages,
-                                navigation_timeout_ms=(
-                                    self._settings.chrome_collector.navigation_timeout_ms
-                                ),
-                                minimum_delay_ms=(self._settings.chrome_collector.minimum_delay_ms),
-                            )
-                        )
+                    )
                 await asyncio.sleep(0.1)
         finally:
             if self._active_run is not None:
@@ -298,6 +328,13 @@ class ChromeCollectorRuntime:
         self._active_run = None
         try:
             result = task.result()
+        except asyncio.CancelledError:
+            self._replace_snapshot(
+                state="cancelled",
+                connected=server.connected,
+                error=None,
+            )
+            return
         except Exception as error:
             LOGGER.warning("Chrome collection run failed: %s", error)
             self._replace_snapshot(
@@ -331,20 +368,30 @@ class ChromeCollectorRuntime:
     def _request_active_cancel(self) -> None:
         loop = self._loop
         service = self._service
-        if loop is not None and service is not None:
-            asyncio.run_coroutine_threadsafe(service.cancel(), loop)
+        if loop is None or service is None:
+            return
+        future = asyncio.run_coroutine_threadsafe(service.cancel(), loop)
+
+        def consume_cancel_result(done: Future[None]) -> None:
+            try:
+                done.result()
+            except Exception as error:
+                LOGGER.debug("Collector cancel acknowledgement failed: %s", error)
+
+        future.add_done_callback(consume_cancel_result)
 
     def _searches(self) -> tuple[SearchDefinition, ...]:
-        cities = self._settings.search.cities or (None,)
+        settings = self._current_settings()
+        cities = settings.search.cities or (None,)
         category_url = urljoin(
-            f"{self._settings.olx.base_url}/",
-            self._settings.olx.laptop_category_path,
+            f"{settings.olx.base_url}/",
+            settings.olx.laptop_category_path,
         )
         query = {"search[order]": "created_at:desc"}
-        if self._settings.search.minimum_price is not None:
-            query["search[filter_float_price:from]"] = str(self._settings.search.minimum_price)
-        if self._settings.search.maximum_price is not None:
-            query["search[filter_float_price:to]"] = str(self._settings.search.maximum_price)
+        if settings.search.minimum_price is not None:
+            query["search[filter_float_price:from]"] = str(settings.search.minimum_price)
+        if settings.search.maximum_price is not None:
+            query["search[filter_float_price:to]"] = str(settings.search.maximum_price)
         suffix = f"?{urlencode(query)}"
         return tuple(
             SearchDefinition(
@@ -354,6 +401,10 @@ class ChromeCollectorRuntime:
             )
             for city in cities
         )
+
+    def _current_settings(self) -> ApplicationSettings:
+        with self._settings_lock:
+            return self._settings
 
     def _replace_snapshot(
         self,

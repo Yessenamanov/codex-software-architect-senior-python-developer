@@ -18,11 +18,7 @@ def test_dispatcher_marks_accepted_notification_sent(tmp_path: Path) -> None:
         messages.append((title, message))
         return True
 
-    dispatcher = WindowsNotificationDispatcher(
-        repository,
-        accept,
-    )
-
+    dispatcher = WindowsNotificationDispatcher(repository, accept)
     summary = dispatcher.deliver_pending()
 
     assert summary.delivered == 1
@@ -34,7 +30,6 @@ def test_dispatcher_marks_accepted_notification_sent(tmp_path: Path) -> None:
 
 def test_dispatcher_defers_when_tray_is_unavailable(tmp_path: Path) -> None:
     connection, repository = _queue(tmp_path)
-
     dispatcher = WindowsNotificationDispatcher(repository, lambda _title, _message: False)
 
     summary = dispatcher.deliver_pending()
@@ -55,6 +50,20 @@ def test_dispatcher_persists_sender_failure(tmp_path: Path) -> None:
     row = connection.execute("SELECT status, failure_reason FROM notifications").fetchone()
     assert summary.failed == 1
     assert row == ("failed", "tray delivery failed")
+    connection.close()
+
+
+def test_dispatcher_bounds_failure_evidence_and_continues(tmp_path: Path) -> None:
+    connection, repository = _queue(tmp_path)
+
+    def fail(_title: str, _message: str) -> bool:
+        raise RuntimeError("x" * 5_000)
+
+    summary = WindowsNotificationDispatcher(repository, fail).deliver_pending()
+    reason = connection.execute("SELECT failure_reason FROM notifications").fetchone()[0]
+
+    assert summary.failed == 1
+    assert len(reason) == 512
     connection.close()
 
 

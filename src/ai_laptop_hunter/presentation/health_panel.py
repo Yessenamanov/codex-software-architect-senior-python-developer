@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
 )
 
 from ai_laptop_hunter.application.health_service import HealthReport, HealthService, HealthStatus
+from ai_laptop_hunter.build_info import current_build_info
 from ai_laptop_hunter.presentation.background_tasks import (
     BackgroundTaskRunner,
     TaskContext,
@@ -28,6 +29,13 @@ class HealthPanel(QWidget):
         self._runner = BackgroundTaskRunner(self)
         self._active_task: TaskHandle | None = None
         layout = QVBoxLayout(self)
+        build = current_build_info()
+        self._build_identity = QLabel(
+            f"Версия {build.app_version} · Git {build.short_git_sha}\n"
+            f"Full SHA: {build.git_sha}"
+        )
+        self._build_identity.setObjectName("buildIdentity")
+        layout.addWidget(self._build_identity)
         self._summary = QLabel()
         self._summary.setStyleSheet("font-size: 16px; font-weight: 600;")
         layout.addWidget(self._summary)

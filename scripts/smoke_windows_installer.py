@@ -12,16 +12,22 @@ from uuid import uuid4
 
 from check_distribution import distribution_errors
 from smoke_packaged_ocr import main as smoke_ocr
+from smoke_windows_distribution import _verify_build_info
 from smoke_windows_distribution import main as smoke_distribution
 
 
 def main(arguments: list[str] | None = None) -> int:
     values = sys.argv[1:] if arguments is None else arguments
-    if len(values) != 2:
-        print("Usage: smoke_windows_installer.py <installer> <work-root>")
+    if len(values) != 4:
+        print(
+            "Usage: smoke_windows_installer.py "
+            "<installer> <work-root> <expected-git-sha> <expected-version>"
+        )
         return 2
 
     installer = Path(values[0]).resolve()
+    expected_git_sha = values[2]
+    expected_version = values[3]
     if not installer.is_file():
         print(f"Missing installer: {installer}")
         return 2
@@ -38,12 +44,26 @@ def main(arguments: list[str] | None = None) -> int:
     errors = distribution_errors(install_directory)
     if errors:
         raise RuntimeError(f"Installed distribution is invalid: {'; '.join(errors)}")
+    installed_executable = install_directory / "AI Laptop Hunter.exe"
+    _verify_build_info(
+        installed_executable,
+        work_root / "installed-build-info.json",
+        expected_git_sha,
+        expected_version,
+    )
 
-    # Keep the imported-database temporary path below legacy MAX_PATH. Nesting
-    # it under the installer work root can exceed 260 characters on Windows,
-    # while a real LocalAppData installation uses a much shorter path.
     runtime_root = Path(values[1]).resolve() / "r"
-    if smoke_distribution([str(install_directory), str(runtime_root)]) != 0:
+    if (
+        smoke_distribution(
+            [
+                str(install_directory),
+                str(runtime_root),
+                expected_git_sha,
+                expected_version,
+            ]
+        )
+        != 0
+    ):
         raise RuntimeError("Installed application smoke test failed")
     ocr_runtime_root = Path(values[1]).resolve() / "o"
     if smoke_ocr([str(install_directory), str(ocr_runtime_root)]) != 0:
@@ -63,6 +83,12 @@ def main(arguments: list[str] | None = None) -> int:
         raise RuntimeError(f"Upgraded distribution is invalid: {'; '.join(errors)}")
     if stale_binary.exists():
         raise RuntimeError("Upgrade left a stale file in the installed runtime")
+    _verify_build_info(
+        installed_executable,
+        work_root / "upgraded-build-info.json",
+        expected_git_sha,
+        expected_version,
+    )
     _run_upgraded_application(install_directory, database, work_root)
     _verify_upgrade_marker(database)
 
@@ -81,7 +107,7 @@ def main(arguments: list[str] | None = None) -> int:
         f"/LOG={uninstall_log}",
     )
 
-    if (install_directory / "AI Laptop Hunter.exe").exists():
+    if installed_executable.exists():
         raise RuntimeError("Uninstaller left the application executable behind")
     if extension_manifest.exists():
         raise RuntimeError("Uninstaller left the Chrome extension behind")

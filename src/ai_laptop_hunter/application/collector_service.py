@@ -30,6 +30,7 @@ class ChromeCollectorRunService:
         await self._server.start()
 
     async def stop(self) -> None:
+        self._coordinator.cancel_active()
         await self._server.stop()
 
     async def wait_for_extension(self, timeout_seconds: float) -> None:
@@ -62,26 +63,47 @@ class ChromeCollectorRunService:
                 navigation_timeout_ms=navigation_timeout_ms,
                 minimum_delay_ms=minimum_delay_ms,
             )
-            await self._server.send(request)
-            loop = asyncio.get_running_loop()
-            deadline = loop.time() + run_timeout_seconds
-            while True:
-                snapshot = self._coordinator.snapshot()
-                if snapshot.state in {"completed", "failed", "cancelled"}:
-                    return snapshot
-                if not self._server.connected:
-                    raise ConnectionError("Chrome collector disconnected during the run")
-                if loop.time() >= deadline:
-                    await self._cancel_after_timeout()
-                    raise TimeoutError("Chrome collection run exceeded its deadline")
-                await asyncio.sleep(0.05)
+            try:
+                await self._server.send(request)
+                loop = asyncio.get_running_loop()
+                deadline = loop.time() + run_timeout_seconds
+                while True:
+                    snapshot = self._coordinator.snapshot()
+                    if snapshot.state in {"completed", "failed", "cancelled"}:
+                        return snapshot
+                    if not self._server.connected:
+                        detail = "Chrome collector disconnected during the run"
+                        self._coordinator.abort_active("desktop_unavailable", detail)
+                        raise ConnectionError(detail)
+                    if loop.time() >= deadline:
+                        await self._cancel_after_timeout()
+                        detail = "Chrome collection run exceeded its deadline"
+                        self._coordinator.abort_active("navigation_timeout", detail)
+                        raise TimeoutError(detail)
+                    await asyncio.sleep(0.05)
+            except asyncio.CancelledError:
+                self._coordinator.cancel_active()
+                raise
+            except ConnectionError:
+                self._coordinator.abort_active(
+                    "desktop_unavailable",
+                    "Chrome collector transport became unavailable",
+                )
+                raise
 
     async def cancel(self) -> None:
-        request = self._coordinator.create_cancel_request()
-        await self._server.send(request)
+        try:
+            request = self._coordinator.create_cancel_request()
+        except SourceContractError:
+            return
+        try:
+            await self._server.send(request)
+        except ConnectionError:
+            self._coordinator.cancel_active()
+            raise
 
     async def _cancel_after_timeout(self) -> None:
         try:
             await self.cancel()
-        except (ConnectionError, SourceContractError):
+        except ConnectionError:
             return

@@ -4,6 +4,8 @@ import socket
 from pathlib import Path
 from typing import Any
 
+import pytest
+
 from ai_laptop_hunter.application.collector_run import CollectorRunCoordinator
 from ai_laptop_hunter.application.collector_service import ChromeCollectorRunService
 from ai_laptop_hunter.application.ingestion import IngestOlxListing
@@ -11,7 +13,10 @@ from ai_laptop_hunter.config.models import ChromeCollectorSettings
 from ai_laptop_hunter.infrastructure.collector.loopback import ChromeCollectorLoopbackServer
 from ai_laptop_hunter.infrastructure.collector.pairing import PairingTokenStore
 from ai_laptop_hunter.infrastructure.collector.protocol import (
+    PROTOCOL_VERSION,
     ClientMessage,
+    RunCompletedMessage,
+    RunStartedMessage,
     SearchDefinition,
     ServerMessage,
 )
@@ -21,6 +26,10 @@ from ai_laptop_hunter.infrastructure.sqlite import initialize_database
 
 def test_manual_service_deduplicates_repeat_and_records_one_price_change(tmp_path: Path) -> None:
     asyncio.run(_exercise_three_runs(tmp_path, _unused_tcp_port()))
+
+
+def test_transport_disconnect_terminalizes_run_and_allows_reconnect(tmp_path: Path) -> None:
+    asyncio.run(_exercise_disconnect_recovery(tmp_path))
 
 
 def _unused_tcp_port() -> int:
@@ -101,10 +110,69 @@ async def _exercise_three_runs(tmp_path: Path, port: int) -> None:
         connection.close()
 
 
+async def _exercise_disconnect_recovery(tmp_path: Path) -> None:
+    connection = initialize_database(tmp_path / "disconnect.sqlite3")
+    repository = SQLiteListingRepository(connection)
+    coordinator = CollectorRunCoordinator(repository, IngestOlxListing(repository))
+    server = _FakeServer()
+    service = ChromeCollectorRunService(server, coordinator)  # type: ignore[arg-type]
+    searches = (SearchDefinition(search_id="notebooks", url="https://www.olx.kz/list/"),)
+
+    first = asyncio.create_task(
+        service.run_once(searches, run_timeout_seconds=5, max_detail_pages=1)
+    )
+    await _wait_until(lambda: len(server.sent) == 1)
+    first_request = server.sent[-1]
+    coordinator.handle(
+        RunStartedMessage(
+            type="run_started",
+            protocol_version=PROTOCOL_VERSION,
+            request_id="first-started",
+            run_id=first_request.run_id,
+        )
+    )
+    server.connected = False
+    with pytest.raises(ConnectionError, match="disconnected"):
+        await first
+    assert coordinator.snapshot().state == "failed"
+
+    server.connected = True
+    second = asyncio.create_task(
+        service.run_once(searches, run_timeout_seconds=5, max_detail_pages=1)
+    )
+    await _wait_until(lambda: len(server.sent) == 2)
+    second_request = server.sent[-1]
+    assert second_request.run_id != first_request.run_id
+    coordinator.handle(
+        RunStartedMessage(
+            type="run_started",
+            protocol_version=PROTOCOL_VERSION,
+            request_id="second-started",
+            run_id=second_request.run_id,
+        )
+    )
+    coordinator.handle(
+        RunCompletedMessage(
+            type="run_completed",
+            protocol_version=PROTOCOL_VERSION,
+            request_id="second-completed",
+            run_id=second_request.run_id,
+            discovered_count=0,
+            detail_count=0,
+            processed_count=0,
+            target_count=1,
+            exhaustion_reason="results_exhausted",
+        )
+    )
+    assert (await second).state == "completed"
+    connection.close()
+
+
 async def _simulate_extension_run(websocket: Any, index: int, price: str) -> int:
     request = json.loads(await websocket.recv())
     assert request["type"] == "run_requested"
     run_id = request["run_id"]
+    target = int(request["max_detail_pages"])
     await _send(websocket, "run_started", f"started-{index}", run_id)
     listing = {
         "listing_id": "fixture1",
@@ -145,7 +213,11 @@ async def _simulate_extension_run(websocket: Any, index: int, price: str) -> int
                 "photo_urls": [],
             },
         )
-        assert json.loads(await websocket.recv())["type"] == "listing_accepted"
+        accepted = json.loads(await websocket.recv())
+        assert accepted["type"] == "listing_accepted"
+        processed_count = int(accepted["counts_toward_limit"])
+    else:
+        processed_count = 0
     await _send(
         websocket,
         "run_completed",
@@ -153,6 +225,9 @@ async def _simulate_extension_run(websocket: Any, index: int, price: str) -> int
         run_id,
         discovered_count=1,
         detail_count=detail_count,
+        processed_count=processed_count,
+        target_count=target,
+        exhaustion_reason=("target_reached" if processed_count == target else "results_exhausted"),
     )
     return detail_count
 
@@ -175,3 +250,28 @@ async def _send(
             }
         )
     )
+
+
+async def _wait_until(predicate: Any) -> None:
+    deadline = asyncio.get_running_loop().time() + 1
+    while not predicate():
+        if asyncio.get_running_loop().time() >= deadline:
+            raise AssertionError("Timed out waiting for async test state")
+        await asyncio.sleep(0.01)
+
+
+class _FakeServer:
+    def __init__(self) -> None:
+        self.connected = True
+        self.sent: list[Any] = []
+
+    async def start(self) -> None:
+        return None
+
+    async def stop(self) -> None:
+        self.connected = False
+
+    async def send(self, message: Any) -> None:
+        if not self.connected:
+            raise ConnectionError("not connected")
+        self.sent.append(message)

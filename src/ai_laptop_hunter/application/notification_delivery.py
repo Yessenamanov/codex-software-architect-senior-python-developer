@@ -9,6 +9,8 @@ from typing import Protocol
 
 from ai_laptop_hunter.domain.notifications import PendingWindowsNotification
 
+_MAX_FAILURE_REASON_CHARACTERS = 512
+
 
 class NotificationDeliveryRepository(Protocol):
     def list_pending_windows(self, limit: int = 20) -> list[PendingWindowsNotification]: ...
@@ -49,7 +51,9 @@ class WindowsNotificationDispatcher:
             try:
                 accepted = self._sender("Горячий ноутбук", _message(notification))
             except Exception as error:  # Delivery boundary must preserve failure evidence.
-                reason = str(error).strip() or type(error).__name__
+                reason = (str(error).strip() or type(error).__name__)[
+                    :_MAX_FAILURE_REASON_CHARACTERS
+                ]
                 if self._repository.mark_failed(notification.idempotency_key, reason):
                     failed += 1
                 continue

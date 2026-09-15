@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import logging
+import os
 import sqlite3
 import sys
+from collections.abc import Callable
 from datetime import timedelta
+from multiprocessing import freeze_support
 from pathlib import Path
 
 from PySide6.QtCore import QTimer
@@ -20,17 +23,21 @@ from ai_laptop_hunter.application.collector_runtime import ChromeCollectorRuntim
 from ai_laptop_hunter.application.first_run import FirstRunService
 from ai_laptop_hunter.application.health_service import HealthService
 from ai_laptop_hunter.application.legacy_data_import import import_legacy_database
-from ai_laptop_hunter.application.local_settings import LocalSettingsService
+from ai_laptop_hunter.application.local_settings import (
+    LocalSettingsService,
+    SearchPreferences,
+)
 from ai_laptop_hunter.application.notification_delivery import WindowsNotificationDispatcher
 from ai_laptop_hunter.application.scheduler import SearchScheduler
 from ai_laptop_hunter.application.seed_deal_import import SeedDealImporter
 from ai_laptop_hunter.application.source_retention import SourceRetentionService
 from ai_laptop_hunter.application.telegram_runtime import TelegramDeliveryRuntime
 from ai_laptop_hunter.application.telegram_setup import TelegramSetupService
+from ai_laptop_hunter.build_info import build_info_json
 from ai_laptop_hunter.config.loader import load_settings
-from ai_laptop_hunter.config.models import ApplicationSettings
-from ai_laptop_hunter.config.runtime_paths import resolve_runtime_paths
-from ai_laptop_hunter.domain.errors import ApplicationError, PersistenceError
+from ai_laptop_hunter.config.models import ApplicationSettings, SearchSettings
+from ai_laptop_hunter.config.runtime_paths import RuntimePaths, resolve_runtime_paths
+from ai_laptop_hunter.domain.errors import ApplicationError, ConfigurationError, PersistenceError
 from ai_laptop_hunter.infrastructure.logging import configure_logging
 from ai_laptop_hunter.infrastructure.repositories.dashboard import SQLiteDashboardRepository
 from ai_laptop_hunter.infrastructure.repositories.deals import SQLiteDealRepository
@@ -49,16 +56,45 @@ from ai_laptop_hunter.presentation.desktop_lifecycle import DesktopLifecycle
 from ai_laptop_hunter.presentation.theme import apply_application_theme
 
 
+class _RuntimeLocalSettingsService(LocalSettingsService):
+    """Apply a validated persisted search change to active runtime components."""
+
+    def __init__(
+        self,
+        default_config: Path,
+        local_config: Path,
+        data_root: Path,
+        on_search_saved: Callable[[SearchSettings], None],
+    ) -> None:
+        super().__init__(default_config, local_config, data_root)
+        self._on_search_saved = on_search_saved
+
+    def save_search(self, preferences: SearchPreferences) -> SearchSettings:
+        saved = super().save_search(preferences)
+        self._on_search_saved(saved)
+        return saved
+
+
 def main() -> int:
+    build_info_result = _maybe_emit_build_info(sys.argv)
+    if build_info_result is not None:
+        return build_info_result
+
     runtime = resolve_runtime_paths()
-    settings = load_settings(
-        runtime.default_config,
-        runtime.local_config,
-        runtime.application_data,
-    )
+    settings, recovered_config = _load_settings_recovering_local(runtime)
     configure_logging(settings.logging, settings.redacted_log_fields)
+    if recovered_config is not None:
+        logging.getLogger(__name__).warning(
+            "Recovered from invalid local configuration; quarantined copy: %s",
+            recovered_config,
+        )
     if len(sys.argv) == 3 and sys.argv[1] == "--smoke-ocr":
-        return _smoke_ocr(runtime.application_data, runtime.ocr_models, Path(sys.argv[2]), settings)
+        return _smoke_ocr(
+            runtime.application_data,
+            runtime.ocr_models,
+            Path(sys.argv[2]),
+            settings,
+        )
     application = QApplication(sys.argv)
     application.setApplicationName(settings.name)
     application.setApplicationVersion(__version__)
@@ -95,18 +131,20 @@ def main() -> int:
                 legacy_import.source,
             )
         connection = initialize_database(settings.storage.database_path)
-        analysis_runtime = AnalysisWorkerRuntime(
+        analysis = AnalysisWorkerRuntime(
             settings,
             runtime.application_data,
             runtime.knowledge_base,
             runtime.ocr_models,
         )
-        collector_runtime = ChromeCollectorRuntime(
+        analysis_runtime = analysis
+        collector = ChromeCollectorRuntime(
             settings,
             runtime.application_data,
-            lambda _result: analysis_runtime.request_run(),
-            analysis_runtime,
+            lambda _result: analysis.request_run(),
+            analysis,
         )
+        collector_runtime = collector
         deal_repository = SQLiteDealRepository(connection)
         listing_repository = SQLiteListingRepository(connection)
         telegram_client = TelegramBotClient()
@@ -153,8 +191,20 @@ def main() -> int:
             extension_setup,
             backup_service,
             telegram_setup,
-            collector_runtime,
+            collector,
             olx_mode_enabled=(settings.olx.enabled and settings.chrome_collector.enabled),
+        )
+
+        def apply_search_settings(search: SearchSettings) -> None:
+            collector.update_search_settings(search)
+            if scheduler is not None:
+                scheduler.update_interval(timedelta(minutes=search.interval_minutes))
+
+        runtime_settings = _RuntimeLocalSettingsService(
+            runtime.default_config,
+            runtime.local_config,
+            runtime.application_data,
+            apply_search_settings,
         )
         window = DashboardWindow(
             SQLiteDashboardRepository(connection),
@@ -166,17 +216,13 @@ def main() -> int:
             backup_service,
             HealthService(
                 settings,
-                collector_status=collector_runtime.snapshot,
-                analysis_status=analysis_runtime.snapshot,
+                collector_status=collector.snapshot,
+                analysis_status=analysis.snapshot,
             ),
-            LocalSettingsService(
-                runtime.default_config,
-                runtime.local_config,
-                runtime.application_data,
-            ),
+            runtime_settings,
             first_run_service,
             retention_service,
-            collector_runtime,
+            collector,
             extension_setup,
             telegram_setup,
         )
@@ -186,13 +232,13 @@ def main() -> int:
             lifecycle.send_windows_notification,
         )
         window.show()
-        analysis_runtime.start()
-        collector_runtime.start()
+        analysis.start()
+        collector.start()
         telegram_runtime.start()
         scheduler = SearchScheduler(
             timedelta(minutes=settings.search.interval_minutes),
-            collector_runtime.request_run,
-            collector_runtime.record_scheduler_error,
+            collector.request_run,
+            collector.record_scheduler_error,
         )
         scheduler.start()
         QTimer.singleShot(0, notification_dispatcher.deliver_pending)
@@ -211,6 +257,58 @@ def main() -> int:
         if connection is not None:
             connection.close()
         guard.release()
+
+
+def _maybe_emit_build_info(arguments: list[str]) -> int | None:
+    if len(arguments) < 2 or arguments[1] != "--build-info":
+        return None
+    if len(arguments) > 3:
+        return 2
+    try:
+        payload = build_info_json()
+        if len(arguments) == 3:
+            destination = Path(arguments[2]).resolve()
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            destination.write_text(payload + "\n", encoding="utf-8")
+        elif sys.stdout is not None:
+            print(payload)
+        else:
+            return 2
+    except (OSError, RuntimeError, ValueError):
+        logging.getLogger(__name__).exception("Cannot emit build information")
+        return 7
+    return 0
+
+
+def _load_settings_recovering_local(
+    runtime: RuntimePaths,
+) -> tuple[ApplicationSettings, Path | None]:
+    defaults = load_settings(runtime.default_config, data_root=runtime.application_data)
+    if not runtime.local_config.is_file():
+        return defaults, None
+    try:
+        return (
+            load_settings(
+                runtime.default_config,
+                runtime.local_config,
+                runtime.application_data,
+            ),
+            None,
+        )
+    except ConfigurationError as error:
+        quarantine = runtime.local_config.with_suffix(".corrupt.toml")
+        try:
+            quarantine.parent.mkdir(parents=True, exist_ok=True)
+            os.replace(runtime.local_config, quarantine)
+        except OSError as move_error:
+            raise ConfigurationError(
+                "Local configuration is invalid and could not be quarantined"
+            ) from move_error
+        if not quarantine.is_file():
+            raise ConfigurationError(
+                "Local configuration recovery did not preserve evidence"
+            ) from error
+        return defaults, quarantine
 
 
 def _smoke_ocr(
@@ -237,4 +335,7 @@ def _smoke_ocr(
 
 
 if __name__ == "__main__":
+    # Required by frozen multiprocessing: child OCR processes are intercepted here
+    # before the desktop main() path can create Qt, scheduler, collector, or another worker.
+    freeze_support()
     raise SystemExit(main())

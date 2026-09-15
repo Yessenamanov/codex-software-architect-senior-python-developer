@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 from scripts.check_distribution import distribution_errors
@@ -27,6 +28,16 @@ def test_distribution_check_requires_executable_assets_and_migrations(tmp_path: 
         "seed_deals.json",
     ):
         (bundled / name).write_text("asset", encoding="utf-8")
+    (bundled / "build_manifest.json").write_text(
+        json.dumps(
+            {
+                "app_version": "0.1.0",
+                "git_sha": "a" * 40,
+                "short_git_sha": "a" * 12,
+            }
+        ),
+        encoding="utf-8",
+    )
     for name in (
         "content_script.js",
         "popup.css",
@@ -44,6 +55,21 @@ def test_distribution_check_requires_executable_assets_and_migrations(tmp_path: 
 
     (bundled / "default.toml").unlink()
     assert "missing runtime assets: ['default.toml']" in distribution_errors(distribution)
+
+
+def test_distribution_check_rejects_invalid_build_identity(tmp_path: Path) -> None:
+    distribution = tmp_path / "AI Laptop Hunter"
+    manifest = distribution / "_internal" / "ai_laptop_hunter" / "_bundled" / "build_manifest.json"
+    manifest.parent.mkdir(parents=True)
+    manifest.write_text(
+        json.dumps({"app_version": "0.1.0", "git_sha": "stale", "short_git_sha": "stale"}),
+        encoding="utf-8",
+    )
+
+    errors = distribution_errors(distribution)
+
+    assert "packaged build identity has an invalid Git SHA" in errors
+    assert "packaged build identity has an invalid short Git SHA" in errors
 
 
 def test_distribution_check_requires_both_ocr_models(tmp_path: Path) -> None:

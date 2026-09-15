@@ -23,8 +23,7 @@ os.environ["XDG_CACHE_HOME"] = str(_ocr_build_cache)
 os.environ["PADDLE_PDX_CACHE_HOME"] = str(_ocr_build_paddlex)
 
 # PyInstaller resolves native imports against PATH. Build agents may expose unrelated
-# DLL toolchains there (for example Poppler's incompatible generic ICU DLL names), so
-# limit discovery to Windows and the active Python environment.
+# DLL toolchains there, so limit discovery to Windows and the active Python environment.
 _system_root = Path(os.environ["SystemRoot"])
 _native_search_paths = (
     Path(sys.prefix),
@@ -37,6 +36,10 @@ _native_search_paths = (
 os.environ["PATH"] = os.pathsep.join(
     str(path) for path in dict.fromkeys(_native_search_paths) if path.is_dir()
 )
+
+build_manifest = PROJECT_ROOT / "build" / "build_manifest.json"
+if not build_manifest.is_file():
+    raise FileNotFoundError(f"Required build identity manifest is missing: {build_manifest}")
 
 datas = [
     (str(PROJECT_ROOT / "config" / "default.toml"), f"{PACKAGE_DESTINATION}/_bundled"),
@@ -57,6 +60,7 @@ datas = [
         str(PROJECT_ROOT / "resources" / "fonts" / "OFL.txt"),
         f"{PACKAGE_DESTINATION}/_bundled",
     ),
+    (str(build_manifest), f"{PACKAGE_DESTINATION}/_bundled"),
 ]
 datas.extend(
     (
@@ -84,14 +88,11 @@ for model_name in ("PP-OCRv6_medium_det", "PP-OCRv6_medium_rec"):
 
 ocr_datas = []
 ocr_binaries = []
-# Paddle's wheel also ships C/C++ headers, import libraries and type stubs that are
-# useful when developing Paddle itself but are not runtime assets. PyInstaller's
-# Paddle hook plus collect_dynamic_libs below include the executable modules and
-# DLLs required by OCR; only PaddleOCR/PaddleX need their packaged data files.
+# Paddle's wheel also ships development-only headers and import libraries. PyInstaller's
+# Paddle hook plus collect_dynamic_libs include the executable modules and DLLs required by
+# OCR; only PaddleOCR/PaddleX need packaged data and metadata here.
 for distribution_name in ("paddleocr", "paddlex"):
     ocr_datas.extend(collect_data_files(distribution_name))
-# PaddleX checks installed OCR extras through importlib.metadata at runtime. Keep the
-# dependency metadata alongside the frozen modules so those checks remain meaningful.
 ocr_datas.extend(copy_metadata("paddlex", recursive=True))
 for dependency_name in (
     "imagesize",
