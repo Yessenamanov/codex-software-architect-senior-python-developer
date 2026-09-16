@@ -3,6 +3,7 @@ import json
 import socket
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -23,6 +24,10 @@ def test_public_send_normalizes_stale_socket_failure(tmp_path: Path) -> None:
     asyncio.run(_exercise_stale_send(tmp_path))
 
 
+def test_handler_failure_cancels_run_without_dropping_pairing(tmp_path: Path) -> None:
+    asyncio.run(_exercise_handler_failure(tmp_path, _unused_tcp_port()))
+
+
 def _unused_tcp_port() -> int:
     with socket.socket() as candidate:
         candidate.bind(("127.0.0.1", 0))
@@ -35,9 +40,22 @@ def _settings(port: int) -> ChromeCollectorSettings:
         host="127.0.0.1",
         port=port,
         allowed_extension_ids=("a" * 32,),
-        max_message_bytes=65536,
+        max_message_bytes=262144,
         handshake_timeout_seconds=2,
     )
+
+
+async def _authenticate(websocket: Any, extension_id: str, token: str) -> None:
+    hello = {
+        "type": "hello",
+        "protocol_version": "1.0",
+        "request_id": "one",
+        "extension_id": extension_id,
+        "client_version": "0.1.0",
+        "token": token,
+    }
+    await websocket.send(json.dumps(hello))
+    assert json.loads(await websocket.recv())["type"] == "hello_ack"
 
 
 async def _exercise_server(tmp_path: Path, port: int) -> None:
@@ -54,16 +72,7 @@ async def _exercise_server(tmp_path: Path, port: int) -> None:
         async with connect(
             f"ws://127.0.0.1:{port}", origin=Origin(f"chrome-extension://{extension_id}")
         ) as websocket:
-            hello = {
-                "type": "hello",
-                "protocol_version": "1.0",
-                "request_id": "one",
-                "extension_id": extension_id,
-                "client_version": "0.1.0",
-                "token": token,
-            }
-            await websocket.send(json.dumps(hello))
-            assert json.loads(await websocket.recv())["type"] == "hello_ack"
+            await _authenticate(websocket, extension_id, token)
             await websocket.send(
                 json.dumps(
                     {
@@ -89,6 +98,52 @@ async def _exercise_server(tmp_path: Path, port: int) -> None:
                 assert websocket.close_code == 1008
             else:
                 raise AssertionError("A replayed request ID must close the connection")
+    finally:
+        await server.stop()
+
+
+async def _exercise_handler_failure(tmp_path: Path, port: int) -> None:
+    from websockets.asyncio.client import connect
+    from websockets.typing import Origin
+
+    async def failing_handler(_message: object) -> None:
+        raise RuntimeError("simulated ingestion failure")
+
+    extension_id = "a" * 32
+    store = PairingTokenStore(tmp_path / "pairing.json")
+    token = store.load_or_create().get_secret_value()
+    server = ChromeCollectorLoopbackServer(_settings(port), store, failing_handler)
+    await server.start()
+    try:
+        async with connect(
+            f"ws://127.0.0.1:{port}", origin=Origin(f"chrome-extension://{extension_id}")
+        ) as websocket:
+            await _authenticate(websocket, extension_id, token)
+            await websocket.send(
+                json.dumps(
+                    {
+                        "type": "run_started",
+                        "protocol_version": "1.0",
+                        "request_id": "run-started-one",
+                        "run_id": "run-one",
+                    }
+                )
+            )
+            cancellation = json.loads(await websocket.recv())
+            assert cancellation["type"] == "cancel_run"
+            assert cancellation["run_id"] == "run-one"
+
+            await websocket.send(
+                json.dumps(
+                    {
+                        "type": "ping",
+                        "protocol_version": "1.0",
+                        "request_id": "ping-after-handler-error",
+                    }
+                )
+            )
+            assert json.loads(await websocket.recv())["type"] == "pong"
+            assert server.connected is True
     finally:
         await server.stop()
 

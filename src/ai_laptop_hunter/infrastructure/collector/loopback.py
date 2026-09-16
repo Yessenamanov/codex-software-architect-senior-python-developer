@@ -4,15 +4,19 @@ from __future__ import annotations
 
 import asyncio
 import hmac
+import logging
 from collections import deque
 from collections.abc import Awaitable, Callable
 from typing import Any, cast
+from uuid import uuid4
 
 from ai_laptop_hunter.__about__ import __version__
 from ai_laptop_hunter.config.models import ChromeCollectorSettings
 from ai_laptop_hunter.domain.errors import ConfigurationError, SourceContractError
 from ai_laptop_hunter.infrastructure.collector.pairing import PairingTokenStore
 from ai_laptop_hunter.infrastructure.collector.protocol import (
+    PROTOCOL_VERSION,
+    CancelRunMessage,
     ClientMessage,
     HelloMessage,
     PingMessage,
@@ -23,6 +27,7 @@ from ai_laptop_hunter.infrastructure.collector.protocol import (
     serialize_server_message,
 )
 
+LOGGER = logging.getLogger(__name__)
 MessageHandler = Callable[[ClientMessage], Awaitable[ServerMessage | None]]
 _MAX_TRACKED_REQUEST_IDS = 4_096
 
@@ -130,7 +135,19 @@ class ChromeCollectorLoopbackServer:
                 if isinstance(message, PingMessage):
                     await self._send_to(connection, pong(message.request_id))
                 elif self._message_handler is not None:
-                    response = await self._message_handler(message)
+                    try:
+                        response = await self._message_handler(message)
+                    except Exception:
+                        cancellation = _cancel_after_handler_failure(message)
+                        if cancellation is None:
+                            raise
+                        LOGGER.exception(
+                            "Collector run message failed; cancelling the run without dropping pairing"
+                        )
+                        await self._send_to(
+                            connection, serialize_server_message(cancellation)
+                        )
+                        continue
                     if response is not None:
                         await self._send_to(connection, serialize_server_message(response))
         except (TimeoutError, SourceContractError):
@@ -148,3 +165,15 @@ class ChromeCollectorLoopbackServer:
     async def _send_to(self, connection: Any, payload: str) -> None:
         async with self._send_lock:
             await connection.send(payload)
+
+
+def _cancel_after_handler_failure(message: ClientMessage) -> CancelRunMessage | None:
+    """Cancel only the affected run while keeping the authenticated socket reusable."""
+    run_id = getattr(message, "run_id", None)
+    if not isinstance(run_id, str) or not run_id:
+        return None
+    return CancelRunMessage(
+        protocol_version=PROTOCOL_VERSION,
+        request_id=uuid4().hex,
+        run_id=run_id,
+    )

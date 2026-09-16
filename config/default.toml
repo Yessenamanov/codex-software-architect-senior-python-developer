@@ -48,7 +48,9 @@ enabled = false
 host = "127.0.0.1"
 port = 17654
 allowed_extension_ids = ["khfkkndegceoimingfldmaiheakgdhcc"]
-max_message_bytes = 65536
+# A valid listing-detail frame can contain description text plus many photo URLs.
+# Keep the transport ceiling comfortably above the protocol's legitimate payload.
+max_message_bytes = 262144
 handshake_timeout_seconds = 5
 # Provisional conservative caps. They are not OLX authorization and collection stays disabled
 # until OLX confirms an allowed method, rate, scope, and retention policy in writing.

@@ -45,5 +45,10 @@ class IngestOlxListing:
 
     @staticmethod
     def _validate_source_identity(summary: ListingSummary, details: ListingDetails) -> None:
-        if summary.source_id != details.source_id or summary.source_url != details.source_url:
+        # The OLX title slug in a canonical URL can change or redirect while the
+        # listing ID stays stable. Both URLs have already passed the collector's
+        # strict OLX-origin/canonical-path validation, so the stable source ID is
+        # the identity boundary; exact URL equality would reject a legitimate
+        # redirect of the same listing and tear down an otherwise valid run.
+        if summary.source_id != details.source_id:
             raise SourceContractError("OLX summary and detail pages identify different listings")

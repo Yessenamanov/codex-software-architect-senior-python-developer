@@ -29,6 +29,38 @@ def test_ingestion_normalizes_price_and_persists_observation(tmp_path: Path) -> 
     assert result.snapshot_id > 0
 
 
+def test_ingestion_accepts_same_listing_after_olx_slug_redirect(tmp_path: Path) -> None:
+    connection = initialize_database(tmp_path / "application.sqlite3")
+    use_case = IngestOlxListing(SQLiteListingRepository(connection))
+    summary = ListingSummary(
+        source_id="example",
+        source_url="https://www.olx.kz/d/obyavlenie/old-title-IDexample.html",
+        title="Example laptop",
+        price_text="600 000 тг.",
+        location_date_text="Example city - today",
+        image_url=None,
+    )
+    details = ListingDetails(
+        source_id="example",
+        source_url="https://www.olx.kz/d/obyavlenie/new-title-IDexample.html",
+        title="Example laptop",
+        price_text="600 000 тг.",
+        description="Verified description",
+        published_at_text="Published today",
+        photo_urls=(),
+    )
+
+    result = use_case.execute(summary, details, _observed_at())
+    stored_url = connection.execute(
+        "SELECT source_url FROM advertisements WHERE listing_id = ?",
+        ("example",),
+    ).fetchone()
+    connection.close()
+
+    assert result.is_new_listing is True
+    assert stored_url == ("https://www.olx.kz/d/obyavlenie/new-title-IDexample.html",)
+
+
 def test_ingestion_rejects_mismatched_source_identity(tmp_path: Path) -> None:
     connection = initialize_database(tmp_path / "application.sqlite3")
     use_case = IngestOlxListing(SQLiteListingRepository(connection))
