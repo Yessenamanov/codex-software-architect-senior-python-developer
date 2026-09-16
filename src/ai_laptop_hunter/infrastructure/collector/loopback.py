@@ -142,7 +142,8 @@ class ChromeCollectorLoopbackServer:
                         if cancellation is None:
                             raise
                         LOGGER.exception(
-                            "Collector run message failed; cancelling the run without dropping pairing"
+                            "Collector run message failed; cancelling the run "
+                            "without dropping pairing"
                         )
                         await self._send_to(
                             connection, serialize_server_message(cancellation)
