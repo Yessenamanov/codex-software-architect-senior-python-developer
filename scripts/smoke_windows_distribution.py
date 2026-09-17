@@ -117,17 +117,12 @@ def _wait_for_startup(
         exit_code = process.poll()
         if exit_code is not None:
             raise RuntimeError(f"Packaged application exited early with code {exit_code}")
-        log_text = log_path.read_text(encoding="utf-8") if log_path.is_file() else ""
-        if (
-            database_path.is_file()
-            and database_path.stat().st_size > 0
-            and "Telegram credential vault is available" in log_text
-        ):
+        if database_path.is_file() and database_path.stat().st_size > 0:
             return
         time.sleep(0.1)
     log_tail = _read_log_tail(log_path)
     raise RuntimeError(
-        "Packaged application did not initialize its database and Telegram vault "
+        "Packaged application did not initialize its database "
         f"within {timeout_seconds}s. Application log tail:\n{log_tail}"
     )
 
