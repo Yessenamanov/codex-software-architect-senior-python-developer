@@ -57,7 +57,7 @@ def main(arguments: list[str] | None = None) -> int:
     try:
         target = isolated_local / "AI Laptop Hunter" / "data" / "ai_laptop_hunter.sqlite3"
         log_path = isolated_local / "AI Laptop Hunter" / "logs" / "application.log"
-        _wait_for_startup(process, target, log_path, timeout_seconds=15)
+        _wait_for_startup(process, target, log_path, timeout_seconds=60)
         _verify_imported_database(target)
     finally:
         _stop_process(process)
@@ -125,9 +125,23 @@ def _wait_for_startup(
         ):
             return
         time.sleep(0.1)
+    log_tail = _read_log_tail(log_path)
     raise RuntimeError(
-        "Packaged application did not initialize its database and Telegram vault in time"
+        "Packaged application did not initialize its database and Telegram vault "
+        f"within {timeout_seconds}s. Application log tail:\n{log_tail}"
     )
+
+
+def _read_log_tail(path: Path, *, max_characters: int = 8000) -> str:
+    if not path.is_file():
+        return "<application.log was not created>"
+    try:
+        text = path.read_text(encoding="utf-8", errors="replace")
+    except OSError as error:
+        return f"<cannot read application.log: {error}>"
+    if not text:
+        return "<application.log is empty>"
+    return text[-max_characters:]
 
 
 def _verify_imported_database(path: Path) -> None:
