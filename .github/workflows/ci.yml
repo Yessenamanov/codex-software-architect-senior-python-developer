@@ -136,15 +136,15 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 
-      - name: Upload unsigned verification artifact
+      - name: Upload minimal Windows installer artifact
         uses: actions/upload-artifact@v7
         with:
           name: ai-laptop-hunter-windows-x64-unsigned
           path: |
-            artifacts/*.zip
             artifacts/*setup*.exe
             artifacts/*.sha256
             artifacts/build-manifest.json
             artifacts/release-metadata.json
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 7
+          compression-level: 0
