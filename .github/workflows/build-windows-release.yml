@@ -1,0 +1,63 @@
+name: Build Windows Installer to Release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-release:
+    name: Build verified Windows installer
+    runs-on: windows-latest
+    timeout-minutes: 40
+
+    steps:
+      - name: Check out exact requested SHA
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          package-manager-cache: false
+
+      - name: Install release dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[notifications,ocr,package]"
+
+      - name: Install extension build dependency
+        working-directory: extension/chrome
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Build and verify installer
+        shell: pwsh
+        run: >-
+          .\scripts\build_installer.ps1
+          -PythonExecutable python
+          -NodeExecutable node
+          -InnoCompiler "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+
+      - name: Publish verified installer as GitHub Release assets
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "windows-test-${{ github.sha }}"
+          $title = "AI Laptop Hunter Windows test build ${{ github.sha }}"
+          $files = @(
+            (Get-ChildItem artifacts -Filter "*setup*.exe" | Select-Object -First 1).FullName,
+            (Get-ChildItem artifacts -Filter "*.sha256" | Select-Object -First 1).FullName,
+            (Resolve-Path "artifacts/build-manifest.json").Path,
+            (Resolve-Path "artifacts/release-metadata.json").Path
+          )
+          if ($files -contains $null) { throw "Required release file is missing." }
+          gh release create $tag @files --target "${{ github.sha }}" --title $title --notes "Verified Windows test installer built from commit ${{ github.sha }}. Build and installer lifecycle smoke tests completed before publication." --prerelease
