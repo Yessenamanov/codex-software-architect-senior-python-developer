@@ -1,4 +1,4 @@
-"""Immutable, versioned bootstrap policy data; evaluation belongs to a later stage."""
+"""Immutable, versioned bootstrap policy data."""
 
 from __future__ import annotations
 
@@ -70,10 +70,32 @@ class ConditionPolicy:
 
 
 @dataclass(frozen=True, slots=True)
+class MarginGuidance:
+    hot_typical_kzt: int
+    clearly_attractive_kzt: int
+    lower_valid_profit_kzt: int
+
+
+@dataclass(frozen=True, slots=True)
+class ScarcityRule:
+    stronger_candidate_count_threshold: int
+    lower_margin_min_kzt: int
+    lower_margin_max_exclusive_kzt: int
+
+
+@dataclass(frozen=True, slots=True)
+class DecisionPolicy:
+    margin_guidance: MarginGuidance
+    scarcity_rule: ScarcityRule
+    hot_normal_margin_min_kzt: int
+
+
+@dataclass(frozen=True, slots=True)
 class DealPolicy:
     schema_version: str
     profile: DealProfile
     market_learning: MarketLearningPolicy
     comparator_levels: Mapping[str, tuple[str, ...]]
     condition_policy: ConditionPolicy
+    decision_policy: DecisionPolicy
     sections: FrozenObject

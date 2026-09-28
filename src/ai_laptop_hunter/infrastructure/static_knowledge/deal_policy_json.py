@@ -1,7 +1,8 @@
-"""Strict JSON loader for versioned deal policy data, without activating scoring."""
+"""Strict JSON loader for versioned deal policy data."""
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any
@@ -11,9 +12,12 @@ from ai_laptop_hunter.domain.deal_policy import (
     CostPolicy,
     DealPolicy,
     DealProfile,
+    DecisionPolicy,
+    MarginGuidance,
     MarketLearningPolicy,
     PurchaseBudget,
     ReserveTrigger,
+    ScarcityRule,
 )
 from ai_laptop_hunter.domain.errors import ConfigurationError
 from ai_laptop_hunter.domain.hardware import normalized_alias
@@ -75,6 +79,7 @@ def load_deal_policy(path: Path) -> DealPolicy:
                 }
             ),
             condition_policy=_condition_policy(data["condition_policy"]),
+            decision_policy=_decision_policy(data["decision_policy"]),
             sections=sections,
         )
     except (KeyError, TypeError, ValueError) as error:
@@ -152,6 +157,32 @@ def _condition_policy(data: dict[str, Any]) -> ConditionPolicy:
     )
 
 
+def _decision_policy(data: dict[str, Any]) -> DecisionPolicy:
+    margin = data["margin_guidance_kzt"]
+    scarcity = data["scarcity_rule"]
+    normal_hot = re.fullmatch(
+        r"fast OR \(normal AND margin_base>=(\d+)\)",
+        data["bands"]["hot"]["liquidity_condition"],
+    )
+    if normal_hot is None:
+        raise ValueError("decision_policy.bands.hot.liquidity_condition is unsupported")
+    return DecisionPolicy(
+        margin_guidance=MarginGuidance(
+            hot_typical_kzt=margin["hot_typical"],
+            clearly_attractive_kzt=margin["clearly_attractive"],
+            lower_valid_profit_kzt=margin["lower_valid_profit"],
+        ),
+        scarcity_rule=ScarcityRule(
+            stronger_candidate_count_threshold=scarcity["stronger_candidate_count_threshold"],
+            lower_margin_min_kzt=scarcity["lower_margin_potential_range_kzt"]["min"],
+            lower_margin_max_exclusive_kzt=scarcity["lower_margin_potential_range_kzt"][
+                "max_exclusive"
+            ],
+        ),
+        hot_normal_margin_min_kzt=int(normal_hot.group(1)),
+    )
+
+
 def _validate_shape(value: Any, shape: Any, location: str) -> None:
     if isinstance(shape, dict):
         item = object_at(value, location, set(shape))
@@ -196,7 +227,10 @@ def _validate_semantics(data: dict[str, Any]) -> None:
     if not 0 < resale["excellent_max"] < resale["acceptable_max"]:
         raise ValueError("profile.target_resale_days must increase")
     costs = profile["costs_kzt"]
-    if costs["conditional_minor_repair_cap"] < costs["conditional_minor_repair_unit"]:
+    if (
+        any(value < 0 for value in costs.values())
+        or costs["conditional_minor_repair_cap"] < costs["conditional_minor_repair_unit"]
+    ):
         raise ValueError("profile.costs_kzt repair cap must cover one unit")
     required_true = {
         "no_invented_hardware",
@@ -321,8 +355,70 @@ def _validate_semantics(data: dict[str, Any]) -> None:
         scarcity["lower_margin_potential_range_kzt"]["min"] != margin["lower_valid_profit"]
         or scarcity["lower_margin_potential_range_kzt"]["max_exclusive"]
         != margin["clearly_attractive"]
+        or scarcity["stronger_candidate_count_threshold"] < 1
     ):
         raise ValueError("scarcity margin range disagrees with guidance")
+    bands = decision["bands"]
+    hot_normal = re.fullmatch(
+        r"fast OR \(normal AND margin_base>=(\d+)\)", bands["hot"]["liquidity_condition"]
+    )
+    if hot_normal is None or int(hot_normal.group(1)) < margin["hot_typical"]:
+        raise ValueError("hot normal-liquidity threshold is unsupported")
+    expected_hot = {
+        "no_hard_reject",
+        f"margin_base>={margin['hot_typical']}",
+        f"margin_low>={margin['clearly_attractive']}",
+        "confidence in {medium,high}",
+        "condition_risk not high",
+        "seller_risk not high",
+    }
+    expected_potential = {
+        f"margin_base>={margin['clearly_attractive']} AND margin_high>0 "
+        "AND liquidity in {fast,normal,unknown}",
+        f"{margin['lower_valid_profit']}<=margin_base<{margin['clearly_attractive']} "
+        "AND liquidity==fast AND confidence in {medium,high} AND "
+        f"stronger_candidate_count<{scarcity['stronger_candidate_count_threshold']}",
+        f"margin_base>={margin['hot_typical']} AND confidence==low",
+    }
+    expected_bad = {
+        "hard_reject",
+        "margin_high<0",
+        "margin_base<=0 AND confidence in {medium,high}",
+        f"liquidity==slow AND margin_base<{margin['lower_valid_profit']} "
+        "AND confidence in {medium,high}",
+    }
+    band_lists = (
+        bands["hot"]["all"],
+        bands["potential"]["any"],
+        bands["ordinary"]["any"],
+        bands["bad"]["any"],
+    )
+    if (
+        any(len(rules) != len(set(rules)) for rules in band_lists)
+        or set(bands["hot"]["all"]) != expected_hot
+        or set(bands["potential"]["any"]) != expected_potential
+        or bands["potential"]["requires"] != "no_hard_reject"
+        or set(bands["bad"]["any"]) != expected_bad
+        or set(bands["ordinary"]["any"])
+        != {
+            "margin_base>0 AND not hot AND not potential",
+            "numeric_margin_unknown AND no_hard_reject AND not bad",
+        }
+        or scarcity["stronger_candidate_definition"]
+        != f"margin_base>={margin['clearly_attractive']} AND liquidity in {{fast,normal}} "
+        "AND confidence in {medium,high}"
+    ):
+        raise ValueError("decision_policy contains unsupported band rules")
+    evidence_confidence = data["confidence"]["evidence"]
+    if evidence_confidence != {
+        "high": "model_or_family_known AND cpu_known AND gpu_state_known AND ram_known "
+        "AND storage_known",
+        "medium": "cpu_known AND gpu_state_known AND (ram_known OR storage_known)",
+        "low": "otherwise",
+    } or data["confidence"]["final"] != (
+        "minimum(market_confidence, evidence_confidence, condition_confidence)"
+    ):
+        raise ValueError("confidence rules are unsupported")
     if (
         data["human_feedback"]["self_predictions_may_train_model"]
         or not data["human_feedback"]["activation_requires_holdout_validation"]
