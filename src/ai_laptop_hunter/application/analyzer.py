@@ -15,7 +15,7 @@ _CPU_PATTERNS = (
     re.compile(r"\bi[3579][-\s]+\d{3,5}[a-z]{0,3}\b", re.I),
 )
 _GPU_PATTERN = re.compile(
-    r"\b(?:(?:nvidia|geforce)\s+)*(?:rtx|gtx)\s+\d{3,4}(?:\s+(?:ti|super))?\b", re.I
+    r"\b(?:(?:nvidia|geforce)\s+)*(?:rtx|gtx)\s*\d{3,4}(?:\s*(?:ti|super))?\b", re.I
 )
 _RAM_PATTERN = re.compile(r"\b(\d{1,3})\s*(?:gb|гб)\s*(?:ram|озу)\b", re.I)
 _SSD_PATTERNS = (
@@ -84,8 +84,8 @@ class EvidenceFirstAnalyzer:
     def _first_match(patterns: tuple[re.Pattern[str], ...], text: str) -> re.Match[str] | None:
         return next((match for pattern in patterns if (match := pattern.search(text))), None)
 
-    @staticmethod
     def _select_facts(
+        self,
         candidates: tuple[ExtractedFact, ...],
     ) -> tuple[list[ExtractedFact], list[str]]:
         selected: list[ExtractedFact] = []
@@ -94,7 +94,20 @@ class EvidenceFirstAnalyzer:
             field_facts = [fact for fact in candidates if fact.field == field]
             if not field_facts:
                 continue
-            selected.append(field_facts[0])
+            chosen = field_facts[0]
+            if field == "gpu" and self._catalog:
+                first_model = self._catalog.gpu_for(chosen.value)
+                if first_model is not None and first_model.kind == "integrated":
+                    chosen = next(
+                        (
+                            fact
+                            for fact in field_facts
+                            if (model := self._catalog.gpu_for(fact.value)) is not None
+                            and model.kind == "discrete"
+                        ),
+                        chosen,
+                    )
+            selected.append(chosen)
             if len({fact.value for fact in field_facts}) > 1:
                 conflicts.append(field)
         return selected, conflicts

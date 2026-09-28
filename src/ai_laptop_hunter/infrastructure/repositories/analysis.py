@@ -75,12 +75,15 @@ class SQLiteAnalysisRepository:
 
     def _update_projection(self, analysis: AnalysisRecord) -> None:
         facts = {fact.field: fact.value for fact in analysis.extracted.facts}
+        gpu = analysis.extracted.gpu_model
         knowledge = analysis.knowledge
         completed_at = analysis.completed_at.astimezone(UTC).isoformat(timespec="seconds")
         cursor = self._connection.execute(
             """
             UPDATE advertisements SET
-                manufacturer = ?, product_line = ?, model = ?, cpu = ?, ram_gb = ?, ssd_gb = ?,
+                manufacturer = ?, product_line = ?, model = ?, cpu = ?,
+                integrated_gpu = COALESCE(?, integrated_gpu),
+                discrete_gpu = COALESCE(?, discrete_gpu), ram_gb = ?, ssd_gb = ?,
                 analysis_notes = ?, ocr_character_count = ?, rating = ?,
                 analysis_confidence = ?, rating_calculated_at = ?
             WHERE listing_id = ?
@@ -90,6 +93,8 @@ class SQLiteAnalysisRepository:
                 None if knowledge is None else knowledge.product_line,
                 None if knowledge is None else knowledge.model,
                 facts.get("cpu"),
+                gpu.canonical if gpu is not None and gpu.kind == "integrated" else None,
+                gpu.canonical if gpu is not None and gpu.kind == "discrete" else None,
                 _optional_integer(facts.get("ram_gb"), "ram_gb", minimum=1),
                 _optional_integer(facts.get("ssd_gb"), "ssd_gb", minimum=0),
                 _analysis_notes(analysis),

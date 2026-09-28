@@ -116,3 +116,21 @@ def test_gpu_uses_existing_source_precedence_and_conflict_rules() -> None:
     assert result.value_for("cpu") == "AMD Ryzen 7 7840HS"
     assert (result.value_for("ram_gb"), result.value_for("ssd_gb")) == ("32", "1024")
     assert set(result.conflicting_fields) == {"cpu", "gpu", "ram_gb", "ssd_gb"}
+
+
+def test_analyzer_selects_discrete_gpu_within_one_evidence_source() -> None:
+    result = _catalog_analyzer().analyze(
+        "Laptop", "Intel Iris Xe Graphics, NVIDIA RTX3050Ti", None
+    )
+    assert result.value_for("gpu") == "NVIDIA GeForce RTX 3050 Ti Laptop"
+    assert result.gpu_model is not None and result.gpu_model.kind == "discrete"
+
+
+def test_discrete_gpu_takes_priority_over_integrated_from_higher_precedence_source() -> None:
+    result = _catalog_analyzer().analyze(
+        "Laptop", "NVIDIA RTX3050Ti", "Intel Iris Xe Graphics"
+    )
+    assert result.value_for("gpu") == "NVIDIA GeForce RTX 3050 Ti Laptop"
+    gpu_fact = next(fact for fact in result.facts if fact.field == "gpu")
+    assert gpu_fact.source is EvidenceSource.DESCRIPTION
+    assert result.conflicting_fields == ("gpu",)

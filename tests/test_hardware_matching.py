@@ -1,5 +1,7 @@
 from pathlib import Path
 
+import pytest
+
 from ai_laptop_hunter.application.hardware_matching import HardwareMatcher
 from ai_laptop_hunter.domain.hardware import CpuModel, GpuModel, LaptopFamily
 from ai_laptop_hunter.infrastructure.static_knowledge.hardware_json import load_hardware_catalog
@@ -39,3 +41,52 @@ def test_matcher_accepts_punctuation_variants_but_not_embedded_models() -> None:
     assert matcher.gpu("fooRTX3060bar") is None
     assert matcher.cpu("Ryzen-7-7840HS") is not None
     assert matcher.cpu("X7840HSY") is None
+
+
+@pytest.mark.parametrize(
+    "text,expected",
+    [
+        ("RTX3050", "NVIDIA GeForce RTX 3050 Laptop"),
+        ("RTX3050Ti", "NVIDIA GeForce RTX 3050 Ti Laptop"),
+        ("RTX 3050Ti", "NVIDIA GeForce RTX 3050 Ti Laptop"),
+        ("GTX1650", "NVIDIA GeForce GTX 1650 Laptop"),
+        ("MX250", "NVIDIA GeForce MX250"),
+        ("MX 250", "NVIDIA GeForce MX250"),
+        ("GeForce MX-350", "NVIDIA GeForce MX350"),
+        ("NVIDIA MX450", "NVIDIA GeForce MX450"),
+    ],
+)
+def test_compact_gpu_spellings_match_catalog_models(text: str, expected: str) -> None:
+    result = _matcher().gpu(text)
+    assert result is not None and isinstance(result.model, GpuModel)
+    assert result.model.canonical == expected
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["165000 ₸", "3050", "3050Ti", "fooRTX3050bar", "RTX30500", "Intel MX250"],
+)
+def test_compact_gpu_matching_does_not_accept_bare_numbers_or_conflicting_vendor(
+    text: str,
+) -> None:
+    assert _matcher().gpu(text) is None
+
+
+def test_short_alias_rejects_nearby_conflicting_vendor_even_with_generic_context() -> None:
+    matcher = _matcher()
+    assert matcher.cpu("CPU Intel 7520U") is None
+    assert matcher.gpu("GPU NVIDIA 680M") is None
+    assert matcher.gpu("AMD 680M NVIDIA") is None
+    assert matcher.cpu("CPU AMD 7520U") is not None
+    assert matcher.gpu("GPU AMD 680M") is not None
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["Intel Iris Xe Graphics + NVIDIA RTX3050Ti", "RTX3050Ti + Intel Iris Xe Graphics"],
+)
+def test_discrete_gpu_wins_when_both_kinds_are_stated(text: str) -> None:
+    result = _matcher().gpu(text)
+    assert result is not None and isinstance(result.model, GpuModel)
+    assert result.model.canonical == "NVIDIA GeForce RTX 3050 Ti Laptop"
+    assert result.model.kind == "discrete"

@@ -228,7 +228,7 @@
       "hard_reject",
       "deal_band",
       "liquidity",
-      "net_margin_base",
+      "margin_base",
       "confidence",
       "risk"
     ],
@@ -309,7 +309,7 @@
   },
   "historical_calibration_seeds": {
     "note": "Existing seed deals are real calibration evidence but are not live price samples until the individual record has city, actual sale time, and sufficient comparable hardware metadata.",
-    "use_weight": "user_closed_sold_deal"
+    "use_weight": "eligible_user_closed_sold_deal"
   },
   "bootstrap_heuristics": {
     "status": "versioned engineering assumptions; not validated market facts",

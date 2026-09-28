@@ -126,11 +126,46 @@ def test_gpu_evidence_survives_versioned_analysis_persistence(tmp_path: Path) ->
     row = connection.execute(
         "SELECT extracted_attributes_json FROM analysis_runs WHERE id = ?", (run_id,)
     ).fetchone()
+    projection = connection.execute(
+        "SELECT integrated_gpu, discrete_gpu FROM advertisements WHERE listing_id = 'listing1'"
+    ).fetchone()
     connection.close()
 
     attributes = {fact["field"]: fact["value"] for fact in json.loads(row[0])["facts"]}
     assert attributes["cpu"] == "AMD Ryzen 5 7520U"
     assert attributes["gpu"] == "NVIDIA GeForce RTX 3060 Laptop"
+    assert projection == (None, "NVIDIA GeForce RTX 3060 Laptop")
+
+
+def test_known_integrated_gpu_updates_existing_projection_column(tmp_path: Path) -> None:
+    connection = initialize_database(tmp_path / "application.sqlite3")
+    details = replace(_details(), description="Intel Iris Xe Graphics")
+    observation = IngestOlxListing(SQLiteListingRepository(connection)).execute(
+        _summary(), details, datetime(2026, 9, 8, 8, 0, tzinfo=UTC)
+    )
+    connection.execute(
+        "UPDATE advertisements SET discrete_gpu = ? WHERE listing_id = 'listing1'",
+        ("NVIDIA GeForce GTX 1650 Laptop",),
+    )
+    catalog = load_hardware_catalog(
+        Path(__file__).parents[1] / "resources" / "hardware_catalog.v1.json"
+    )
+    use_case = AnalyzeListingSnapshot(
+        ListingAnalysisService(EvidenceFirstAnalyzer(catalog), _knowledge_base()),
+        SQLiteAnalysisRepository(connection),
+    )
+    use_case.execute(
+        details,
+        observation.snapshot_id,
+        OcrDocument(lines=()),
+        datetime(2026, 9, 8, 8, 1, tzinfo=UTC),
+    )
+    projection = connection.execute(
+        "SELECT integrated_gpu, discrete_gpu FROM advertisements WHERE listing_id = 'listing1'"
+    ).fetchone()
+    connection.close()
+
+    assert projection == ("Intel Iris Xe Graphics", "NVIDIA GeForce GTX 1650 Laptop")
 
 
 def _summary(listing_id: str = "listing1") -> ListingSummary:

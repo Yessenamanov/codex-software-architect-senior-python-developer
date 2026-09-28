@@ -242,6 +242,12 @@ def _validate_semantics(data: dict[str, Any]) -> None:
     for key, weight in market["source_weights"].items():
         if weight <= 0:
             raise ValueError(f"source_weights.{key} must be positive")
+    seed_weight = data["historical_calibration_seeds"]["use_weight"]
+    if (
+        seed_weight != "eligible_user_closed_sold_deal"
+        or seed_weight not in market["source_weights"]
+    ):
+        raise ValueError("historical_calibration_seeds.use_weight must reference closed deals")
     for level, item in data["comparator_levels"].items():
         _distinct(item["requirements"], f"comparator_levels.{level}.requirements")
         if set(item["requirements"]) != _COMPARATOR_REQUIREMENTS[level]:
@@ -271,6 +277,15 @@ def _validate_semantics(data: dict[str, Any]) -> None:
     if not data["deal_economics"]["baseline_refurbishment_always_applied"]:
         raise ValueError("deal_economics must apply the baseline reserve")
     decision = data["decision_policy"]
+    if decision["priority_order"] != [
+        "hard_reject",
+        "deal_band",
+        "liquidity",
+        "margin_base",
+        "confidence",
+        "risk",
+    ]:
+        raise ValueError("decision_policy.priority_order has unsupported signals")
     if set(decision["bands"]) != set(data["human_feedback"]["labels"]):
         raise ValueError("decision bands and human feedback labels disagree")
     margin = decision["margin_guidance_kzt"]

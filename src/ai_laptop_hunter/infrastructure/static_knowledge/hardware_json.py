@@ -234,6 +234,8 @@ def _unique_families(families: tuple[LaptopFamily, ...]) -> None:
         identities.add(identity)
         for alias in family.aliases:
             key = normalized_alias(alias)
+            if not key:
+                raise ValueError("empty normalized family alias")
             if key in seen and seen[key] != identity:
                 raise ValueError(f"duplicate/ambiguous normalized family alias: {alias}")
             seen[key] = identity

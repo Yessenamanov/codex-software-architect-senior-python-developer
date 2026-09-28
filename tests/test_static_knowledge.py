@@ -35,6 +35,10 @@ def test_runtime_assets_load_as_immutable_knowledge() -> None:
     assert policy.condition_policy.hard_reject
     assert policy.profile.purchase_budget.soft_min_kzt == 40_000
     assert policy.market_learning.disappearance_proxy_enabled is False
+    seeds = cast(FrozenObject, policy.sections["historical_calibration_seeds"])
+    decision = cast(FrozenObject, policy.sections["decision_policy"])
+    assert seeds["use_weight"] == "eligible_user_closed_sold_deal"
+    assert "margin_base" in cast(tuple[str, ...], decision["priority_order"])
     with pytest.raises(TypeError):
         cast(FrozenObject, policy.sections["profile"])["auto_expand_geography"] = True  # type: ignore[index]
     with pytest.raises(TypeError):
@@ -61,6 +65,10 @@ def test_runtime_assets_load_as_immutable_knowledge() -> None:
             lambda item: item["cpu_models"][1]["aliases"].append("intel n95"),
         ),
         (
+            "hardware_catalog.v1.json",
+            lambda item: item["laptop_families"][0]["aliases"].append("---"),
+        ),
+        (
             "deal_policy.v1.json",
             lambda item: item["profile"]["purchase_budget_kzt"].update(soft_max=0),
         ),
@@ -77,6 +85,24 @@ def test_runtime_assets_load_as_immutable_knowledge() -> None:
             lambda item: item["condition_policy"]["reserve_triggers"][
                 "missing_charger_gaming"
             ].update(fallback_kzt=1),
+        ),
+        (
+            "deal_policy.v1.json",
+            lambda item: item["historical_calibration_seeds"].update(
+                use_weight="user_closed_sold_deal"
+            ),
+        ),
+        (
+            "deal_policy.v1.json",
+            lambda item: item["historical_calibration_seeds"].update(
+                use_weight="active_asking_price"
+            ),
+        ),
+        (
+            "deal_policy.v1.json",
+            lambda item: item["decision_policy"]["priority_order"].__setitem__(
+                3, "net_margin_base"
+            ),
         ),
     ],
 )
