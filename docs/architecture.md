@@ -17,7 +17,7 @@ The UI never talks to SQLite, Playwright, PaddleOCR, or Telegram directly. Use c
 | Concern | Decision | Reason |
 | --- | --- | --- |
 | Desktop UI | PySide6 | Native-quality Windows desktop UI, tray support, background tasks, maintained Qt binding. |
-| Persistence | SQLite in WAL mode, SQLAlchemy 2 + Alembic | Local-only requirement, transactional integrity, forward migrations. |
+| Persistence | SQLite in WAL mode via stdlib `sqlite3` + ordered packaged SQL migrations | This is the implemented path: short explicit transactions plus the custom migration runner. SQLAlchemy/Alembic remain dependencies but are not the active persistence/migration mechanism. |
 | OLX integration | Dedicated Chrome Manifest V3 extension plus authenticated loopback transport | The official API cannot read other sellers' listings; a replaceable browser collector supplies observations while the desktop remains the trusted system of record. |
 | OCR | PaddleOCR adapter | Required by the SRS; runs only after original images are obtained. |
 | Secrets | OS credential vault (`keyring`) | Telegram token and chat ID must not be in config, database dumps, or logs. |
@@ -78,7 +78,24 @@ Required indexes: listing ID (primary key), normalized model, CPU, city, score, 
 
 ## Price intelligence safety
 
-Market price is estimated only from caller-defined comparable listings that remain seller-eligible. Listings of blacklisted or automatically filtered commercial sellers are never passed to the estimator, calibration, deal economics, negotiation intelligence, rating, or notifications. The estimator uses a median and IQR outlier filter, and it returns no estimate when fewer than the caller's required number of comparable records remain.
+The currently implemented primitive estimates only from caller-defined comparable prices that
+remain seller-eligible. Listings of blacklisted or automatically filtered commercial sellers are
+never passed to the estimator, calibration, deal economics, negotiation intelligence, rating, or
+notifications. The primitive uses median/IQR filtering and returns no estimate when evidence is
+insufficient.
+
+The planned deal-intelligence v1 keeps market evidence local and same-city. It does not pool
+Ekibastuz with optional Pavlodar/Aksu, Astana, or Almaty markets automatically. Summary-only
+hardware is lower-confidence evidence than detail/OCR-confirmed hardware. Historical closed-sold
+deals receive confirmed-sale weighting only when the individual record has sufficient city,
+actual sale-time, and comparable hardware metadata; the current three seed imports do not
+automatically satisfy that contract.
+
+Bounded newest-first search cannot prove that a missing listing sold. v1 therefore stores
+first/last-seen evidence but does not infer sale, time-to-sale, or liquidity from disappearance.
+The deterministic robust-price draft (IQR + evidence/source/similarity/recency weights +
+weighted lower quantiles) is specified in `DEAL_RANKING_ALGORITHM_V1_DRAFT.md`; its numeric
+heuristics remain versioned bootstrap assumptions until validated.
 
 ## Seller Intelligence and early filtering
 
@@ -97,7 +114,15 @@ The detector combines configured signals: observed listing volume, laptop volume
 
 ## Rating safety
 
-The Rating Engine accepts named, policy-supplied adjustments rather than embedding unexplained coefficients in code. Its output always includes the starting score, every adjustment and any unknown factors. Concrete weights and notification thresholds remain a product decision that must be calibrated against labelled market outcomes.
+The existing generic Rating Engine accepts named, policy-supplied adjustments rather than
+embedding unexplained coefficients in code. Its output includes the starting score, each
+adjustment and unknown factors.
+
+The approved next product direction does **not** require hundreds of labels before usefulness.
+A deterministic bootstrap policy combines hardware normalization, same-city market evidence,
+cost reserves, liquidity priors and evidence confidence to produce explainable deal bands.
+Human labels later calibrate/personalize that policy and may never be replaced by the system's
+own predictions. Any learned policy requires an untouched identity/time holdout before activation.
 
 Manual rating feedback is append-only. Each decision stores the listing, one of four product
 labels, a structured main reason, optional notes, and its creation time. The current label is
@@ -117,7 +142,10 @@ Notification intent is durable before delivery and idempotent by key. The Window
 
 An asking price is a seller's request, not a completed-deal price. The decision model separately represents asking price, a user-provided/calibrated negotiated price, repair and upgrade costs, risk reserve, quick-sale value, maximum safe purchase price, expected profit, and ROI. Negotiation signals are stored as evidence only: no fixed percentage discount is inferred from a word such as "торг" or from the three seed examples. Historical outcomes are retained for later calibration.
 
-User-provided seed deals enter SQLite only through an explicit, schema-validated import action. Each record has a stable nullable import key and source label, so retries are idempotent and manually entered deals remain unaffected. Seed records are historical calibration evidence and are never automatically mixed into live comparable-listing price samples.
+User-provided seed deals enter SQLite only through an explicit, schema-validated import action. Each record has a stable nullable import key and source label, so retries are idempotent and manually entered deals remain unaffected. Seed records are historical calibration evidence and are not automatically mixed into live
+comparable-listing price samples. A future closed-sold record may become a high-quality comparable
+only when that individual record has sufficient city, actual sale-time, and comparable hardware
+metadata. The current imported seeds remain excluded until those requirements are met.
 
 `deals` remains the current projection, while `deal_events` is an append-only audit journal for creation, outcome changes, and added costs. Updating a sale result or recording a repair changes the current projection and appends its event in the same SQLite transaction. Existing records receive a baseline event during migration rather than being rewritten or deleted.
 
@@ -203,3 +231,30 @@ circuit breakers, payload validation, bounded windowed end-to-end runs, and rest
 passed on 2026-09-07. Automated collection stays disabled until OLX access, request-rate,
 retention, and longer-soak gates are recorded. The extension never solves CAPTCHA, conceals
 automation, rotates proxies, contacts sellers, or reads unrelated browser tabs.
+
+## Collector protocol compatibility and planned summary-first ranking
+
+The current live collector uses strict protocol 1.0 parsing: unknown fields are rejected rather
+than silently accepted. A 2026-09-19 live incident proved that JSON-shape compatibility is not
+enough: an older cached extension used different progress semantics while still reporting the same
+protocol/client version.
+
+Rules for the next collector revision:
+- summary-first global ranking is a breaking transport/semantic change and must be protocol 2.0;
+- hello/ack must negotiate an explicit collector contract/capability or build identity;
+- stale/incompatible clients are rejected before `run_requested`;
+- protocol 2.0 uses summary collection -> ordered desktop detail plan -> detail collection;
+- the change does not grant more OLX traffic. Under the currently submitted envelope, one
+  search page remains one search page and the configured detail cap remains binding;
+- until written approval explicitly allows multiple search pages per run, multiple configured
+  cities must be rotated one search/city per run rather than multiplied within the run.
+
+Any future summary-market table is source evidence for retention purposes. Source title/URL and
+other retained source fields follow the same approval-gated redaction policy; permitted
+non-identifying derived aggregates may outlive raw evidence only when the retention policy allows
+that distinction.
+
+When the draft `deal_policy.v1` and `hardware_catalog.v1` resources become runtime inputs,
+the same implementation stage must add schema validation, wheel inclusion, PyInstaller/installer
+asset checks and packaged-runtime tests. Draft files are deliberately not treated as active
+assets today.

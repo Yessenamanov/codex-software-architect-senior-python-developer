@@ -50,11 +50,20 @@ retries count against the same 11-attempt provisional budget and reduce the numb
 pages collected in that run. Replace this provisional ceiling with OLX's written limit before
 scheduled collection is enabled.
 
+The submitted envelope has **one search/category page per run**. Current software can represent
+multiple configured cities, but that configuration must not be interpreted as permission to open
+one search page for every city in the same run. Until written approval explicitly permits a larger
+search-page budget, a future multi-city scheduler must rotate one selected city/search per run.
+Summary-first ranking may improve which detail pages are opened but must stay inside the same
+navigation ceiling.
+
 ## Product decisions for v1
 
 - Marketplace and currency: OLX Kazakhstan and KZT only. A listing without an explicit KZT
   price remains price-unknown.
-- Geography: all Kazakhstan by default; the user may restrict collection to one or more cities.
+- Geography: Ekibastuz by default. Pavlodar+Aksu, Astana, and Almaty are optional user-enabled
+  markets. Market-price comparables remain same-city in v1; enabling another city does not
+  automatically pool its prices with Ekibastuz.
 - Time: persist machine timestamps in UTC and display them in the Windows local time zone.
 - Notifications: Windows tray notifications and optional Telegram notifications. Telegram
   secrets belong in Windows Credential Manager through `keyring`; recovery means re-entering
@@ -65,26 +74,37 @@ scheduled collection is enabled.
 - Proposed source-evidence retention, subject to OLX approval: retain listing title,
   description, source URL, and photo URLs for 90 days after last observation; then erase those
   fields from historical snapshots while retaining content hashes, normalized hardware facts,
-  price history, timestamps, and the user's own deal records. No seller contact data is stored.
+  price history, timestamps, and the user's own deal records. Any future summary-market table
+  containing source title/URL/location follows the same approved source-evidence retention
+  boundary. No seller contact data is stored.
 
 The configurable redaction job is implemented and tested but disabled. Automatic collection
 must not be enabled until OLX confirms the retention period and that exact value is recorded
 and enabled in the local configuration.
 
-## Rating acceptance policy
+## Deal/rating acceptance policy
 
-Calibration uses at least 300 manually labelled, seller-eligible laptop listings collected over
-at least 30 days and covering at least five cities. The final 20 percent is a chronological holdout
-set that is not used to tune thresholds.
+The deterministic bootstrap deal policy is allowed to operate with zero manual labels once its
+implementation tests and live acceptance pass. It must remain explainable and must not invent
+hardware, market price, sale status or condition.
 
-- “Hot” notifications: precision at least 90 percent and recall at least 60 percent.
-- “Hot or potential” notifications combined: precision at least 80 percent and recall at least
-  75 percent.
-- No notification may rely on a hardware fact without source evidence.
-- Thresholds remain unset and ratings remain unknown until the holdout test passes.
+Manual labels are for later personalization/calibration:
+- roughly 50 varied high-quality labels may justify an **experimental** offline comparison;
+- approximately 300 current varied labels remains the preferred robust evaluation target;
+- no fixed five-city requirement exists, because the owner may intentionally operate only in
+  Ekibastuz. Evaluation must represent the actually enabled geography and deal classes;
+- learned policy evaluation must use an untouched split by listing identity and time, not random
+  observation rows;
+- system-generated labels never become training truth.
 
-These targets favor a small number of trustworthy alerts because a false “hot” recommendation
-can lead to a bad purchase.
+For any learned policy, retain the conservative quality goals:
+- “Hot” precision target at least 90 percent;
+- “Hot or potential” combined precision target at least 80 percent;
+- report recall and false-positive rate rather than optimizing precision alone;
+- no surfaced recommendation may rely on a hardware fact without source evidence.
+
+These are learned-policy acceptance targets, not a requirement to hide deterministic bootstrap
+results until 300 labels exist.
 
 ## Approval record required before enablement
 

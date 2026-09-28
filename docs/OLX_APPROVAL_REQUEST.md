@@ -2,6 +2,12 @@
 
 Status: **accepted by the official OLX Kazakhstan Help Center form on 2026-09-08; awaiting written response**.
 
+> Post-submission note (2026-09-28; not part of the message that was sent): the request below
+> proposed one category/search page per 15-minute run. New multi-city or summary-ranking product
+> work must not silently expand that submitted search-page envelope. Until OLX explicitly allows
+> otherwise, optional cities must be rotated one search/city per run; ranking only chooses which
+> detail pages to open inside the existing cap.
+
 The request was sent to `support-partner-api@olx.com`, the address published in the OLX
 Developer Portal terms, but Gmail returned it because the mailbox does not exist. The current
 official contact page requires signing in with an OLX account before contacting API Technical

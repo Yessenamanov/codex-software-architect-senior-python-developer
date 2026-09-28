@@ -1682,8 +1682,7 @@
       "kind": "discrete",
       "comparison_tier": 4,
       "aliases": [
-        "GTX 1050",
-        "1050"
+        "GTX 1050"
       ],
       "tgp_sensitive": true
     },
@@ -1693,8 +1692,7 @@
       "kind": "discrete",
       "comparison_tier": 4,
       "aliases": [
-        "GTX 1050 Ti",
-        "1050 Ti"
+        "GTX 1050 Ti"
       ],
       "tgp_sensitive": true
     },
@@ -1704,8 +1702,7 @@
       "kind": "discrete",
       "comparison_tier": 5,
       "aliases": [
-        "GTX 1060",
-        "1060"
+        "GTX 1060"
       ],
       "tgp_sensitive": true
     },
@@ -1715,8 +1712,7 @@
       "kind": "discrete",
       "comparison_tier": 6,
       "aliases": [
-        "GTX 1070",
-        "1070"
+        "GTX 1070"
       ],
       "tgp_sensitive": true
     },
@@ -1726,8 +1722,7 @@
       "kind": "discrete",
       "comparison_tier": 5,
       "aliases": [
-        "GTX 1650",
-        "1650"
+        "GTX 1650"
       ],
       "tgp_sensitive": true
     },
@@ -1737,8 +1732,7 @@
       "kind": "discrete",
       "comparison_tier": 5,
       "aliases": [
-        "GTX 1650 Ti",
-        "1650 Ti"
+        "GTX 1650 Ti"
       ],
       "tgp_sensitive": true
     },
@@ -1748,8 +1742,7 @@
       "kind": "discrete",
       "comparison_tier": 6,
       "aliases": [
-        "GTX 1660 Ti",
-        "1660 Ti"
+        "GTX 1660 Ti"
       ],
       "tgp_sensitive": true
     },
@@ -1759,8 +1752,7 @@
       "kind": "discrete",
       "comparison_tier": 5,
       "aliases": [
-        "RTX 2050",
-        "2050"
+        "RTX 2050"
       ],
       "tgp_sensitive": true
     },
@@ -1770,8 +1762,7 @@
       "kind": "discrete",
       "comparison_tier": 6,
       "aliases": [
-        "RTX 2060",
-        "2060"
+        "RTX 2060"
       ],
       "tgp_sensitive": true
     },
@@ -1781,8 +1772,7 @@
       "kind": "discrete",
       "comparison_tier": 7,
       "aliases": [
-        "RTX 2070",
-        "2070"
+        "RTX 2070"
       ],
       "tgp_sensitive": true
     },
@@ -1803,8 +1793,7 @@
       "kind": "discrete",
       "comparison_tier": 6,
       "aliases": [
-        "RTX 3050",
-        "3050"
+        "RTX 3050"
       ],
       "tgp_sensitive": true
     },
@@ -1814,8 +1803,7 @@
       "kind": "discrete",
       "comparison_tier": 6,
       "aliases": [
-        "RTX 3050 Ti",
-        "3050 Ti"
+        "RTX 3050 Ti"
       ],
       "tgp_sensitive": true
     },
@@ -1825,8 +1813,7 @@
       "kind": "discrete",
       "comparison_tier": 7,
       "aliases": [
-        "RTX 3060",
-        "3060"
+        "RTX 3060"
       ],
       "tgp_sensitive": true
     },
@@ -1836,8 +1823,7 @@
       "kind": "discrete",
       "comparison_tier": 8,
       "aliases": [
-        "RTX 3070",
-        "3070"
+        "RTX 3070"
       ],
       "tgp_sensitive": true
     },
@@ -1847,8 +1833,7 @@
       "kind": "discrete",
       "comparison_tier": 8,
       "aliases": [
-        "RTX 3070 Ti",
-        "3070 Ti"
+        "RTX 3070 Ti"
       ],
       "tgp_sensitive": true
     },
@@ -1858,8 +1843,7 @@
       "kind": "discrete",
       "comparison_tier": 9,
       "aliases": [
-        "RTX 3080",
-        "3080"
+        "RTX 3080"
       ],
       "tgp_sensitive": true
     },
@@ -1869,8 +1853,7 @@
       "kind": "discrete",
       "comparison_tier": 7,
       "aliases": [
-        "RTX 4050",
-        "4050"
+        "RTX 4050"
       ],
       "tgp_sensitive": true
     },
@@ -1880,8 +1863,7 @@
       "kind": "discrete",
       "comparison_tier": 8,
       "aliases": [
-        "RTX 4060",
-        "4060"
+        "RTX 4060"
       ],
       "tgp_sensitive": true
     },
@@ -1891,8 +1873,7 @@
       "kind": "discrete",
       "comparison_tier": 9,
       "aliases": [
-        "RTX 4070",
-        "4070"
+        "RTX 4070"
       ],
       "tgp_sensitive": true
     },
@@ -1902,8 +1883,7 @@
       "kind": "discrete",
       "comparison_tier": 10,
       "aliases": [
-        "RTX 4080",
-        "4080"
+        "RTX 4080"
       ],
       "tgp_sensitive": true
     },
@@ -1913,8 +1893,7 @@
       "kind": "discrete",
       "comparison_tier": 10,
       "aliases": [
-        "RTX 4090",
-        "4090"
+        "RTX 4090"
       ],
       "tgp_sensitive": true
     },
@@ -1924,8 +1903,7 @@
       "kind": "discrete",
       "comparison_tier": 7,
       "aliases": [
-        "RTX 5050",
-        "5050"
+        "RTX 5050"
       ],
       "tgp_sensitive": true
     },
@@ -1935,8 +1913,7 @@
       "kind": "discrete",
       "comparison_tier": 8,
       "aliases": [
-        "RTX 5060",
-        "5060"
+        "RTX 5060"
       ],
       "tgp_sensitive": true
     },
@@ -1946,8 +1923,7 @@
       "kind": "discrete",
       "comparison_tier": 9,
       "aliases": [
-        "RTX 5070",
-        "5070"
+        "RTX 5070"
       ],
       "tgp_sensitive": true
     },
@@ -1957,8 +1933,7 @@
       "kind": "discrete",
       "comparison_tier": 9,
       "aliases": [
-        "RTX 5070 Ti",
-        "5070 Ti"
+        "RTX 5070 Ti"
       ],
       "tgp_sensitive": true
     },
@@ -1968,8 +1943,7 @@
       "kind": "discrete",
       "comparison_tier": 10,
       "aliases": [
-        "RTX 5080",
-        "5080"
+        "RTX 5080"
       ],
       "tgp_sensitive": true
     },
@@ -1979,8 +1953,7 @@
       "kind": "discrete",
       "comparison_tier": 10,
       "aliases": [
-        "RTX 5090",
-        "5090"
+        "RTX 5090"
       ],
       "tgp_sensitive": true
     },
@@ -2174,11 +2147,7 @@
         "Dell G3",
         "Dell G5",
         "Dell G15",
-        "Dell G16",
-        "G3",
-        "G5",
-        "G15",
-        "G16"
+        "Dell G16"
       ],
       "note": "Gaming; compare by exact GPU/TGP class."
     },
@@ -2656,6 +2625,27 @@
   "notes": [
     "The catalog deliberately avoids hard-coded resale prices; market prices are learned from local observations and actual user deals.",
     "Comparison tiers are deliberately coarse so the system does not pretend benchmark precision where chassis, cooling, TGP and configuration vary.",
-    "A low tier is not a rejection. Old hardware may still be profitable at a sufficiently low purchase price."
-  ]
+    "A low tier is not a rejection. Old hardware may still be profitable at a sufficiently low purchase price.",
+    "Summary-title hardware evidence is weaker than detail/OCR-confirmed evidence and receives a lower market-comparator weight."
+  ],
+  "matching_policy": {
+    "raw_substring_matching": false,
+    "token_or_boundary_matching": true,
+    "longest_specific_alias_wins": true,
+    "bare_numeric_gpu_aliases_forbidden": true,
+    "ambiguous_short_cpu_alias_requires_cpu_context": true,
+    "ambiguous_family_alias_requires_brand_or_family_context": true,
+    "duplicate_normalized_aliases_must_be_rejected_unless_explicitly_disambiguated": true
+  },
+  "condition_matching_policy": {
+    "signals_are_not_automatic_verdicts": true,
+    "hard_reject_requires_positive_assertion": true,
+    "local_negation_context_required": true,
+    "examples_not_to_reject": [
+      "не залит",
+      "матрица не разбита",
+      "ремонт платы не производился"
+    ],
+    "note": "Condition phrases below are candidate signals for a context-aware parser, not raw substring hard gates."
+  }
 }

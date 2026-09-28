@@ -14,16 +14,22 @@ collector disabled until its acceptance gates pass:
    loopback were both restarted between accepted runs and reconnected with the persisted
    pairing. Complete a longer bounded soak only after OLX supplies the authorized request
    limit; scheduled collection remains disabled until then.
-4. **MVP completion:** calibrate comparable keys and rating policy from labelled data. Local
-   PaddleOCR validation, initial knowledge-base curation, and responsive UI states are
-   complete.
-5. **Release hardening (partially complete):** large-data/interruption acceptance, a
+4. **Deal-intelligence v1 (next implementation priority):** make Hunter useful at zero labels.
+   Implement the versioned hardware/deal resources, context-safe GPU/hardware parsing,
+   retention-aware summary-market observations, same-city comparables, quick-sale/margin ranges,
+   explainable deal bands, then collector protocol 2.0 summary-first ranking.
+5. **Personal calibration (after bootstrap acceptance):** export human labels and evaluate any
+   learned policy on an untouched identity/time holdout. Labels improve personalization; they do
+   not block the bootstrap policy.
+6. **Release hardening (partially complete):** large-data/interruption acceptance, a
    coherent desktop-plus-extension package, Telegram delivery acceptance, the personal-use
    signing decision, and protocol upgrade coverage are complete. Finish approved live OLX
    acceptance.
 
-External permission, retention, rate-limit, and labelled-dataset decisions remain explicit
-gates. Engineering may proceed behind disabled feature flags, but autonomous OLX collection
+External permission, retention, and rate-limit decisions remain explicit collection gates.
+A labelled dataset is a gate only for activating a learned/personalized policy, not for the
+deterministic bootstrap policy. Engineering may proceed behind disabled feature flags, but
+autonomous OLX collection
 must not be enabled until those gates and the relevant stage acceptance tests pass.
 
 ## Gate 0 — mandatory product and external-contract decisions
@@ -98,8 +104,27 @@ must not be enabled until those gates and the relevant stage acceptance tests pa
 - [x] Implement deterministic evidence-first extraction of explicit CPU/RAM/SSD values.
 - [x] Implement median/IQR market-price estimation with explicit insufficient-data handling.
 - [x] Implement transparent score aggregation without embedded policy coefficients.
-- [ ] Validate comparable-listing keys and configure market-sample thresholds on real labelled data.
-- [ ] Define Rating Policy weights/thresholds using labelled data, then connect price, analyzer, liquidity, and condition signals.
+- [ ] Add strict loaders/validators for `deal_policy.v1` and `hardware_catalog.v1`; only then
+  promote the draft JSON names and include them in wheel/PyInstaller/installer asset checks.
+- [ ] Implement longest/specific, token-boundary hardware normalization and GPU extraction; no bare
+  numeric GPU aliases and no context-free defect keyword hard rejects.
+- [ ] Add retention-aware summary-market observations. Summary-only hardware evidence must be
+  lower-weight than detail/OCR-confirmed evidence.
+- [ ] Implement same-city A→D comparator selection, IQR filtering, weighted quantiles/effective
+  sample size, quick-sale ranges, costs, confidence, and explainable Hot/Potential/Ordinary/Bad.
+- [ ] Keep current historical seed deals out of live price samples until each record has sufficient
+  city, actual sale-time, and comparable hardware metadata.
+- [ ] Keep disappearance-based sale/liquidity inference disabled until an explicit coverage or
+  direct-revalidation contract can prove absence.
+- [ ] Implement collector protocol 2.0: summary phase, ordered desktop detail plan, detail phase,
+  explicit capability/build handshake, and stale-extension rejection.
+- [ ] For target 10, validate 8 exploitation + 2 exploration slots without increasing the
+  approved/configured navigation budget or simply opening the first ten cards.
+- [ ] Under the provisional one-search-page envelope, rotate one enabled city/search per run;
+  multiple configured cities must not multiply search-page navigations unless written approval
+  explicitly allows it.
+- [ ] After bootstrap acceptance, calibrate/personalize from human labels using an untouched
+  identity/time holdout; never train on system-generated labels.
 - [x] Implement local PaddleOCR adapter with validated source-line provenance.
 - [x] Install and validate local PaddleOCR models on the target Windows hardware.
 - [x] Implement versioned, validated, read-only knowledge-base loader.

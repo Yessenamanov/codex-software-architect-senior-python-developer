@@ -27,8 +27,10 @@ artifacts.
 6. Complete the visible manual run, restart-recovery check, and bounded live soak before
    scheduled collection is enabled.
 
-Loading an updated unpacked directory may require **Reload** on `chrome://extensions`.
-Pair again only if the private pairing state was removed.
+After any application/installer upgrade that replaces the packaged unpacked extension, press
+**Reload** for **AI Laptop Hunter Collector** on `chrome://extensions` before the next live run.
+Chrome can keep an older service worker alive even when files on disk were replaced. Pair again
+only if the private pairing state was removed.
 
 Before live acceptance, press **Проверить автоматику без OLX** on the same screen. The check
 uses a disposable database and sanitized messages for 102 cycles, verifies that unchanged
@@ -99,7 +101,25 @@ Before distributing a release:
 3. Confirm the dedicated-profile manual run, Chrome and desktop restart recovery, and a
    bounded live soak against the approved source contract.
 4. Confirm the authorized access method, request limit, retention policy, cities, currency,
-   timezone, and labelled notification dataset.
+   timezone, active deal-policy/catalog versions, and notification thresholds. A learned policy
+   additionally requires its documented holdout dataset/metrics; the bootstrap policy does not
+   require 300 labels.
 5. Verify that source, artifacts, logs, and backups contain no pairing token, browser secret,
    cookie, credential, or unrelated personal data.
 6. Sign the executable and installer when the release certificate and channel are available.
+
+## Mixed desktop/extension version symptom
+
+Known live symptom from 2026-09-19:
+- first OLX search page opens;
+- desktop immediately reports cancellation around 0/target;
+- application log contains `Collector progress target changed during the run`;
+- WebSocket/pairing may remain connected.
+
+First action: open `chrome://extensions` and press **Reload** on AI Laptop Hunter Collector,
+then retry. This fixed the observed incident because Chrome had retained an older service worker.
+If the same error persists, verify that Chrome loaded the exact folder opened by the installed
+application before reinstalling or changing desktop validation.
+
+Protocol 2.0 must make this class of failure explicit by rejecting stale contract/build
+capabilities at handshake.

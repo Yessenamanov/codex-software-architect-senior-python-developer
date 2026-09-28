@@ -1,58 +1,156 @@
-# Current state — 2026-09-15
+# Current state — 2026-09-28
 
-This file is the authoritative continuation snapshot for the final Windows release work. Historical handoff files remain useful as chronology, but this document supersedes their old branch, CI, packaging, and release-candidate status.
+This file is the authoritative continuation snapshot. Historical handoff/status files remain useful
+as chronology, but this document supersedes their old branch, release-candidate, live-collector,
+and rating-plan status.
 
-## Release candidate
+## Repository and installed build
 
-The final audit branch is `audit/final-release-2026-09-15`.
+Current working branch:
 
-The last code commit before this documentation-only synchronization is:
+`fix/live-chrome-pairing-2026-09-15`
 
-`b9b380b9699bab22a050860b9fc86c63325afd21`
+The currently installed Windows test build that passed the live Chrome collection is based on:
 
-CI run `34923355679` completed successfully on that exact commit. The following gates all passed:
+`b1bfc319febd1d4db89131245f16afe1b9010fc1`
 
-- Windows / Python 3.12: pytest, Ruff, strict mypy, wheel build, and packaged runtime asset verification.
-- Chrome extension / Node 22: type-check, build, and tests.
-- Package Windows application: fresh PyInstaller distribution, distribution validation, packaged build identity execution, packaged application smoke, packaged OCR smoke, installer lifecycle verification, and unsigned verification artifact upload.
+The deal-intelligence design package was added later as documentation/draft resources and is not
+active runtime behavior yet. The first design commit is:
 
-The earlier package failure was not a stale-manifest or PyInstaller-data failure. `build_manifest.json` was present and distribution validation passed. The failing boundary was PowerShell invoking a windowed PyInstaller executable and checking the identity file without a reliable GUI-process completion boundary. `scripts/build_windows.ps1` now launches the packaged executable with `Start-Process -Wait -PassThru`, checks its real exit code, then validates the machine-readable build-info file. The runtime identity gate remains strict: `app_version`, full `git_sha`, and `short_git_sha` must match the build manifest and exact Git HEAD.
+`c4faa4f667be5fc554c57b4c543348655edb7e45`
 
-## Runtime and packaging identity
+Do not infer the user's current local configuration from repository defaults. Source defaults
+remain conservative/disabled where documented; a user's installed configuration is private local
+state and may differ.
 
-`packaging/ai_laptop_hunter.spec` embeds `build/build_manifest.json` as `ai_laptop_hunter/_bundled/build_manifest.json`. Runtime identity is read by `ai_laptop_hunter.build_info`. The packaged desktop handles `--build-info <output-path>` before settings loading and before `QApplication` creation, writes JSON to the requested file, and exits without entering the GUI event loop.
+## Live collector status
 
-The Windows build and packaged smoke test both execute the frozen application itself and verify:
+The Windows desktop + authenticated loopback + unpacked Chrome extension path works in a real
+visible Chrome session.
 
-- `app_version` equals the application version;
-- `git_sha` is the exact 40-character Git HEAD used for the build;
-- `short_git_sha` equals the first 12 characters of that full SHA.
+A live failure on 2026-09-19 was diagnosed exactly:
 
-Static distribution checks remain separate and do not substitute for executing the packaged binary.
+- the desktop expected the newer generic target semantics;
+- Chrome was still executing an older cached unpacked-extension service worker;
+- the stale extension sent a search-phase progress total based on search count;
+- the desktop correctly rejected that incompatible semantic message and cancelled the run;
+- reloading **AI Laptop Hunter Collector** on `chrome://extensions` loaded the current packaged
+  extension and the live run succeeded.
 
-## Current application state
+This was not a pairing/WebSocket disconnect. It exposed a version-discipline defect: protocol
+semantics had changed while both generations still identified themselves as protocol `1.0` /
+client version `0.1.0`. The next breaking collector change must use protocol `2.0` and must
+reject stale extension capabilities/build contracts during handshake, before a run begins.
 
-The desktop application, Chrome Manifest V3 companion extension, durable SQLite ingestion/analysis pipeline, seller filtering, notification runtimes, backup/restore, diagnostics, rating feedback, OCR subprocess isolation, and Windows packaging paths are implemented and covered by the release gates above.
+## Current runtime behavior
 
-OCR remains isolated from the desktop process through the production subprocess contract. Pause, stop, cancellation, and lifecycle tests use the runtime test seam without reverting or bypassing the OCR subprocess architecture.
+Implemented now:
 
-Offline automation uses the generic-N completion protocol: completion messages carry `processed_count`, `target_count`, and a semantically valid exhaustion reason (`target_reached` or `results_exhausted`). UI offline progress is derived from that shared protocol path rather than a test-only UI workaround.
+- Chrome Manifest V3 collection with pairing/reconnect, bounded navigation, cancellation and
+  circuit breakers;
+- transactional SQLite listing/snapshot/price history;
+- durable background photo/OCR analysis queue;
+- evidence-first CPU/RAM/SSD extraction;
+- exact-model curated knowledge base for three preserved model families;
+- seller eligibility gating;
+- Windows/Telegram notification infrastructure;
+- Hot/Potential views, rating-feedback storage, deals/history, backup/restore, diagnostics,
+  retention workflow, packaging, and installer lifecycle tests.
 
-Distribution identity validation aggregates independent full-SHA and short-SHA errors while retaining stale-distribution protection.
+Not implemented yet:
+
+- GPU extraction into the structured analyzer pipeline;
+- the expanded static hardware catalog as an active runtime resource;
+- automatic local market comparables from summary-card observations;
+- conservative quick-sale price/margin ranges;
+- bootstrap Hot/Potential/Ordinary/Bad deal policy;
+- summary-first ranking before detail navigation;
+- collector protocol `2.0`;
+- automatic/personalized retraining from human labels.
+
+The current analysis persistence therefore still permits `rating=NULL` and
+`analysis_confidence=NULL`. The new design is specifically intended to make Hunter useful with
+zero manual labels; labels become later personalization/calibration evidence rather than a
+prerequisite for basic usefulness.
+
+## Approved product direction for deal intelligence
+
+Canonical design inputs:
+
+- `docs/HUNTER_KNOWLEDGE_V1_DRAFT.md`
+- `docs/HUNTER_KNOWLEDGE_V1_EXPANDED_DRAFT.md`
+- `docs/DEAL_RANKING_ALGORITHM_V1_DRAFT.md`
+- `resources/deal_policy.v1.draft.json`
+- `resources/hardware_catalog.v1.draft.json`
+
+Owner strategy currently encoded by those drafts:
+
+- soft purchase target: 40k–180k KZT;
+- Ekibastuz is the default market;
+- Pavlodar+Aksu, Astana, and Almaty are optional only when the user enables them;
+- <=7 days resale is excellent, 8–21 days acceptable;
+- baseline preparation reserve is 10k KZT;
+- 15k+ expected net margin is clearly attractive;
+- 8–10k remains valid profit and can be Potential when liquidity is fast and stronger options
+  are scarce;
+- old hardware is not rejected merely for age;
+- Dell/Lenovo/Asus/HP/Acer receive a soft preference;
+- HYDRA is an explicit no-name reject seed;
+- cracked display, liquid damage, no-boot/no-display, severe board/power fault, and parts-only
+  state are hard-reject conditions when positively evidenced.
+
+## Logic-audit constraints
+
+The 2026-09-28 audit found and closed the following design traps in the documentation/drafts:
+
+1. **No disappearance-as-sale inference in v1.** Newest-first, bounded search coverage cannot prove
+   that a missing listing sold. Last-seen/disappearance may be stored, but it is not a current
+   quick-sale or liquidity signal until a future explicit revalidation/coverage contract exists.
+2. **No automatic cross-city pooling.** A candidate is priced against its own city. Optional
+   cities are separate markets unless the user later enables an explicit cross-city rule.
+3. **Historical seed deals are not automatically live comparables.** They remain calibration
+   evidence until sale time, city, and sufficient comparable hardware metadata are known.
+4. **Summary-only hardware evidence is weaker than detail-confirmed evidence.** It receives a
+   lower comparator evidence weight and cannot create a precise estimate from ambiguous text.
+5. **Hardware aliases require boundary/context-safe matching.** Bare numeric GPU aliases and raw
+   substring matching are forbidden; longest/specific matches win.
+6. **Defect phrases require positive/context-aware evidence.** A phrase such as “не залит” must
+   not trigger a liquid-damage hard reject.
+7. **One-search-page provisional envelope remains binding.** Multiple configured cities must not
+   multiply search-page navigations per run before written authorization allows that. Until then,
+   a multi-city implementation must rotate one selected city/search per run.
+8. **Breaking transport semantics require a protocol bump.** No future semantic change may remain
+   under `1.0` merely because the JSON shape still parses.
+9. **New draft resources are not runtime resources yet.** Activation requires validated loaders,
+   package inclusion, build checks, migrations where needed, and regression tests.
+
+See `docs/LOGIC_AUDIT_2026-09-28.md` for the full audit record.
 
 ## External-policy state
 
-Automated OLX collection remains disabled by default until the user records written OLX approval and the approved operating limits. This is an external operating-policy gate, not a failing software release gate. The relevant policy documents remain `OLX_OPERATING_POLICY.md` and `OLX_APPROVAL_REQUEST.md`.
+The repository still records the OLX Help Center request as awaiting a written response. The
+original request proposed one category/search page per run, at most 10 new/changed detail pages,
+and a 10-second minimum delay. Product changes must not silently expand that submitted navigation
+envelope.
 
-## Final release sequence
+Any summary-ranking implementation must improve which detail pages are selected **inside** the
+authorized/configured navigation budget; it must not use ranking as a reason to increase traffic.
 
-Do not treat the branch artifact as the final release. The required sequence is:
+## Next implementation order
 
-1. Commit this documentation synchronization and obtain a completed/success CI run on the exact documentation HEAD.
-2. Merge the final branch into `main` and record the exact resulting main SHA.
-3. Wait for CI on that exact main SHA to complete successfully, including the Windows package job.
-4. Only then run the final `release-windows` / package workflow against that exact main SHA.
-5. Retrieve the real installer artifact and verify its installed/packaged build identity against the exact main SHA.
-6. Record the installer filename, byte size, SHA-256, embedded full Git SHA, CI run ID, release workflow run ID, and artifact/release location.
+1. Add strict validated loaders for the draft deal policy and hardware catalog; add them to wheel,
+   PyInstaller/installer, and packaged-asset validation only when activated.
+2. Implement boundary/context-safe hardware normalization and GPU extraction.
+3. Add lightweight, retention-aware summary-market persistence.
+4. Implement same-city comparator selection, weighted robust quick-sale ranges, confidence, cost
+   reserves, and explainable deal bands.
+5. Add versioned deal-evaluation persistence and surface the explanation in Hot/Potential views.
+6. Implement protocol `2.0`: summary phase -> desktop ordered detail plan -> detail phase, with
+   explicit handshake capability/build identity.
+7. Preserve the approved navigation envelope and add 80/20 exploitation/exploration selection
+   inside the configured detail budget.
+8. Only after bootstrap behavior is validated, add export/holdout-based personalized calibration
+   from human labels.
 
-No release should be declared from an intermediate branch run or from an artifact whose embedded Git SHA differs from the final `main` SHA.
+Do not rebuild/release merely because documentation changed. A runtime implementation stage needs
+its own tests and a deliberate Windows build/live acceptance cycle.

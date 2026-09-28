@@ -52,7 +52,10 @@
     "unknown_is_not_bad": true,
     "self_predictions_may_train_model": false,
     "human_decision_remains_final": true,
-    "seller_eligibility_gate_precedes_scoring": true
+    "seller_eligibility_gate_precedes_scoring": true,
+    "no_disappearance_sale_inference": true,
+    "same_city_market_only": true,
+    "context_safe_hardware_and_defect_parsing": true
   },
   "collector_selection": {
     "detail_target_default": 10,
@@ -61,13 +64,14 @@
     "minimum_exploration_slots": 1,
     "open_first_n_without_ranking": false,
     "summary_scan_scope": "all summaries obtainable inside the already-approved navigation/run budget",
-    "selection_rule": "rank_after_summary_phase_then_open_ordered_detail_plan"
+    "selection_rule": "rank_after_summary_phase_then_open_ordered_detail_plan",
+    "provisional_search_pages_per_run": 1,
+    "multi_city_strategy_until_explicit_approval": "rotate one selected city/search per run; do not multiply search pages"
   },
   "market_learning": {
     "automatic": true,
     "use_human_labels_for_market_price": false,
     "confirmed_sale_inference_from_disappearance": false,
-    "same_enabled_geography_only": true,
     "recency_half_life_days": 45,
     "maximum_observation_age_days": 180,
     "outlier_filter": {
@@ -75,9 +79,8 @@
       "multiplier": 1.5
     },
     "source_weights": {
-      "user_closed_sold_deal": 3,
-      "active_asking_price": 1,
-      "disappeared_last_ask": 0.5
+      "eligible_user_closed_sold_deal": 3,
+      "active_asking_price": 1
     },
     "similarity_weights": {
       "A": 1,
@@ -94,13 +97,26 @@
       "base": 0.3,
       "high": 0.4
     },
-    "insufficient_evidence": "expand comparator level A->B->C->D; if effective sample size remains <4, quick-sale price is unknown and candidate may only enter exploration",
+    "insufficient_evidence": "expand comparator level A->B->C->D within the same city; if effective sample size remains <4, quick-sale price is unknown and candidate may only enter exploration",
     "disappearance_proxy": {
-      "enabled_only_after_coverage_tracking": true,
-      "minimum_consecutive_complete_absences": 2,
-      "minimum_hours_between_absences": 6,
-      "use_as": "weak_liquidity_signal_only"
-    }
+      "enabled": false,
+      "reason": "bounded newest-first coverage cannot prove sale or time-to-sale",
+      "future_requirement": "direct revalidation or formally complete coverage contract"
+    },
+    "same_city_only": true,
+    "cross_city_pooling": false,
+    "evidence_weights": {
+      "detail_or_ocr_confirmed_hardware": 1,
+      "summary_exact_model_plus_cpu_gpu": 0.75,
+      "summary_partial_compatible_family_hardware": 0.5,
+      "ambiguous_hardware": 0
+    },
+    "closed_sold_eligibility_requirements": [
+      "actual_sale_timestamp",
+      "city",
+      "sufficient_comparable_hardware"
+    ],
+    "recency_timestamp_rule": "active asks use observation time; confirmed sales use actual sold_at, never record/confirmation time"
   },
   "comparator_levels": {
     "A": {
@@ -292,7 +308,17 @@
     "preferred_reliable_evaluation_target": 300
   },
   "historical_calibration_seeds": {
-    "note": "Existing user-entered sold deals are high-quality evidence but must not become permanent price norms or be overfit.",
+    "note": "Existing seed deals are real calibration evidence but are not live price samples until the individual record has city, actual sale time, and sufficient comparable hardware metadata.",
     "use_weight": "user_closed_sold_deal"
+  },
+  "bootstrap_heuristics": {
+    "status": "versioned engineering assumptions; not validated market facts",
+    "items": [
+      "Q20/Q30/Q40 quick-sale quantiles",
+      "45-day recency half-life",
+      "source/similarity/evidence weights",
+      "effective sample thresholds 4/8",
+      "fewer-than-3 stronger alternatives scarcity rule"
+    ]
   }
 }

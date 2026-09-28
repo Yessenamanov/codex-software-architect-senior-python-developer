@@ -60,22 +60,32 @@ Important rules:
 Static files do not contain a table such as “ThinkPad T480 = X KZT”. Those values become stale quickly.
 
 Hunter learns local price distributions from:
-1. the user's confirmed sold deals;
-2. current asking prices collected from summary cards;
-3. weak disappearance evidence only when scan coverage is sufficient.
+1. sufficiently complete user-confirmed sold deals (city + actual sale time + comparable hardware);
+2. current same-city asking prices collected from summary/detail evidence.
 
-It does not silently expand geography beyond what the user enabled.
+The three preserved seed imports are calibration examples and are not automatically live price
+samples because their market-comparable metadata is incomplete. Disappearance is not used as sale,
+time-to-sale or liquidity evidence in v1.
+
+It does not silently expand or pool geography beyond the candidate's own city.
 
 ## 6. Exact quick-sale estimator
 
 For each compatible comparable price:
 
-    weight = source_weight * similarity_weight * 0.5 ** (age_days / 45)
+    weight = source_weight * similarity_weight * evidence_weight * 0.5 ** (age_days / 45)
 
 Source weights:
-- confirmed user sale: 3.0;
-- active asking price: 1.0;
-- disappeared last ask: 0.5.
+- eligible confirmed user sale: 3.0;
+- active asking price: 1.0.
+
+Evidence weights:
+- detail/OCR-confirmed compatible hardware: 1.0;
+- explicit exact-model + CPU/GPU summary evidence: 0.75;
+- compatible but partial family/hardware summary evidence: 0.50;
+- ambiguous hardware: 0 (exploration only).
+
+An eligible confirmed user sale requires actual sale time, city and sufficient hardware metadata.
 
 Similarity weights:
 - A exact/near-exact: 1.0;
@@ -150,7 +160,13 @@ Implementation should use a versioned two-phase protocol:
 - desktop-generated ordered detail_plan;
 - normal detail collection and strict ingestion.
 
-This must be a protocol version bump, not an in-place semantic change under 1.0.
+This must be a protocol version bump, not an in-place semantic change under 1.0. Protocol 2.0
+also needs explicit handshake capability/build identity so a stale cached extension is rejected
+before a run.
+
+The submitted provisional envelope permits one search/category page per run. Multi-city support
+must rotate one city/search per run until written authorization allows more; summary ranking must
+not expand traffic.
 
 ## 11. Human feedback / self-learning
 
@@ -182,3 +198,9 @@ Keep:
 8. Add feedback export/calibration later; do not block bootstrap usefulness on it.
 
 No runtime behavior changes merely by committing these draft files.
+
+### Parser-safety amendment
+
+Catalog aliases are not raw substrings. The implementation must use token/boundary-aware,
+longest-specific matching. Bare numeric GPU aliases are forbidden; short/ambiguous CPU/family
+aliases require context. Free-text defect signals require positive assertion/negation handling.

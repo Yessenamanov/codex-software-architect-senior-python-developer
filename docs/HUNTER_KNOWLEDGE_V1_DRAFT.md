@@ -330,3 +330,25 @@ New market-learning data belongs in SQLite, not static JSON.
 5. Persist market statistics.
 6. Surface only Hot/Potential by default; keep Ordinary/Bad in archive.
 7. Keep current human-label screen but make labels personalization input, not a prerequisite for usefulness.
+
+## 16. 2026-09-28 audit corrections
+
+These corrections override ambiguous earlier wording in this draft:
+
+- v1 market comparables are **same-city only**. Optional cities are independent markets.
+- disappearance/last-seen timing is **not** a sale or liquidity signal in v1 because bounded
+  newest-first coverage cannot prove absence.
+- a user `closed_sold` deal receives confirmed-sale market weight only if city, actual sale time,
+  and sufficient comparable hardware metadata are present. The three preserved seed imports are
+  calibration evidence and are not automatically live comparables.
+- summary-only hardware evidence receives a lower evidence weight than detail/OCR-confirmed
+  hardware; ambiguous summary parsing is exploration-only.
+- GPU normalization forbids bare numeric aliases and raw substring matching. Matching is
+  token/boundary-aware and longest/specific first.
+- free-text defect signals require positive/context-aware evidence. Negated text such as
+  “не залит” must not cause a hard reject.
+- under the submitted provisional OLX envelope, one search/category page remains the per-run
+  search budget. Multiple optional cities must be rotated one city/search per run unless written
+  approval explicitly allows more.
+- Q20/Q30/Q40, 45-day recency half-life and the “fewer than three stronger alternatives” rule are
+  deterministic bootstrap heuristics, not validated market facts.

@@ -1,7 +1,7 @@
 # AI Laptop Hunter Chrome Collector — technical specification
 
-Status: Stages A-C implemented and accepted; Stage D implemented with restart recovery
-accepted and the longer approved soak pending; Stage E hardening in progress
+Status: protocol 1.0 collector implemented and live-tested; stale-extension compatibility
+incident documented; protocol 2.0 summary-first deal selection planned but not implemented
 Decision date: 2026-09-05  
 Owner: AI Laptop Hunter  
 Target: Google Chrome on Windows 10/11, Manifest V3
@@ -119,9 +119,15 @@ Required message families:
 - `collector_health`: extension/browser version, last success, last typed error, CAPTCHA or
   access-denial state, and fixture-contract version.
 
-Unknown fields are ignored only within a compatible minor protocol version. Missing
-required fields, invalid types, non-OLX hosts, and summary/detail ID mismatches reject that
-observation. Payload and image-size limits are mandatory.
+Current protocol 1.0 parsing is strict: unknown fields are rejected. There is no implicit
+minor-version unknown-field compatibility. Missing required fields, invalid types, non-OLX
+hosts, and summary/detail ID mismatches reject that observation. Payload and image-size limits
+are mandatory.
+
+A breaking schema **or semantic** change requires a protocol-version bump. The 2026-09-19 live
+mixed-version incident showed why: a stale cached service worker could still authenticate while
+using older progress semantics. Protocol 2.0 must negotiate an explicit collector
+contract/capability or build identity during hello and reject incompatibility before a run starts.
 
 ## 6. Collection workflow
 
@@ -130,8 +136,8 @@ observation. Payload and image-size limits are mandatory.
 3. At the requested interval, Hunter creates a durable run ID.
 4. The extension visits each enabled search URL in a controlled tab.
 5. The search script waits for a proven completion condition, then extracts visible cards.
-6. The desktop rejects known unchanged listing fingerprints before detail work.
-7. The extension visits unknown or changed listings sequentially and extracts detail data.
+6. In current protocol 1.0, the desktop returns an immediate per-summary detail disposition.
+7. The extension visits accepted unknown/changed listings sequentially and extracts detail data.
 8. The desktop validates and persists the observation transactionally.
 9. Seller gating runs before downloading photos or invoking OCR.
 10. The extension closes only tabs it created and reports the final run state.
@@ -291,3 +297,31 @@ and UI foundation, Stages A–D are estimated at 8–14 focused engineering days
 is available for real-page fixture validation. Stage E depends on soak-test findings and
 the chosen extension distribution method. This estimate assumes one developer, OLX.kz
 only, sequential collection, and no CAPTCHA bypass requirement.
+
+## 13. Planned protocol 2.0 — summary-first detail planning
+
+This stage is required for deal-intelligence v1 and is not implemented yet.
+
+Within the same configured/authorized navigation envelope:
+1. extension visits the permitted search page and submits all valid summaries from that page;
+2. desktop acknowledges summaries without opening details immediately;
+3. extension sends `summary_phase_complete`;
+4. desktop performs deterministic pre-ranking and returns an ordered `detail_plan`;
+5. extension opens only planned listing details, sequentially and under the existing detail cap;
+6. progress counts accepted detail work exactly as the negotiated protocol defines.
+
+For a detail target of 10 the bootstrap selection target is 8 exploitation + 2 exploration slots.
+If fewer eligible candidates exist, unused slots remain unused; the extension must not create
+extra navigation merely to fill a quota.
+
+Compatibility requirements:
+- `PROTOCOL_VERSION = "2.0"` on both sides;
+- explicit handshake capability/contract identifier;
+- strict stale-client rejection before `run_requested`;
+- no semantic reuse of 1.0 message names/fields when their meaning changed;
+- upgrade tests include cached/stale extension simulation.
+
+External policy requirement:
+the submitted provisional request allows one search/category page per run. Multiple configured
+cities must therefore not multiply search-page navigations until written authorization allows it;
+rotate one city/search per run if multi-city support is enabled.

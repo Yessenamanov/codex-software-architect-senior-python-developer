@@ -51,7 +51,10 @@ Do not hard-code live OLX prices into the static hardware catalog.
 ## 5. Summary-phase pipeline
 
 For every bounded run:
-1. Chrome scans summary pages only within the approved navigation/run budget.
+1. Chrome scans the permitted summary page(s) only within the approved navigation/run budget.
+   Under the currently submitted provisional envelope this means **one search/category page per
+   run**. If multiple cities are enabled, rotate one selected city/search per run until written
+   authorization explicitly permits more search pages.
 2. Every valid summary is acknowledged but not opened immediately.
 3. Desktop stores lightweight market evidence and computes pre-rank components.
 4. After summary phase, desktop selects an ordered detail plan.
@@ -67,7 +70,10 @@ Do not silently change semantics under protocol 1.0.
 
 ## 6. Summary normalization
 
-Use only evidence actually present:
+Use only evidence actually present. Parsing is token/boundary-aware, longest-specific first;
+bare numeric GPU aliases are forbidden, and short/ambiguous aliases require CPU/GPU/brand
+context. Defect hard rejects require a positive assertion with local negation handling.
+
 - listing ID/URL;
 - title;
 - asking price;
@@ -122,7 +128,8 @@ Unknown-market candidates compete for exploration rather than being discarded.
 
 ## 10. Comparator selection
 
-Only user-enabled geography is allowed. Start at A and expand one level at a time.
+Comparables are same-city only. Optional enabled cities are separate markets; there is no
+automatic cross-city pooling. Start at A and expand one level at a time inside the candidate city.
 
 A — exact model/config neighborhood:
 - exact normalized model;
@@ -157,12 +164,21 @@ Gaming/discrete and integrated-only office machines are never merged into one co
 
 For each comparable:
 
-    weight = source_weight * similarity_weight * recency_weight
+    weight = source_weight * similarity_weight * evidence_weight * recency_weight
 
 Source weights:
-- user closed_sold deal: 3.0;
-- active asking price: 1.0;
-- disappeared last asking price: 0.5.
+- eligible user closed_sold deal: 3.0;
+- active asking price: 1.0.
+
+A closed-sold deal is eligible for the 3.0 weight only when it has the actual sale timestamp,
+city, and sufficient comparable hardware/configuration evidence. The three preserved seed imports
+do not automatically qualify.
+
+Evidence weights:
+- detail/OCR-confirmed compatible hardware: 1.0;
+- explicit exact-model + CPU/GPU summary evidence: 0.75;
+- compatible partial family/hardware summary evidence: 0.50;
+- ambiguous hardware: 0 (not a numeric comparator; exploration only).
 
 Similarity weights:
 - A 1.0;
@@ -173,7 +189,8 @@ Similarity weights:
 Recency:
     recency_weight = 0.5 ** (age_days / 45)
 
-Ignore live-estimate observations older than 180 days.
+Ignore live-estimate observations older than 180 days. For confirmed sales, recency is measured
+from the actual sale timestamp, not the date the user happened to enter/confirm the record.
 
 ## 12. Outliers and effective sample
 
@@ -217,10 +234,11 @@ Low: otherwise.
 
 ## 15. Liquidity
 
-Evidence priority:
-1. actual time-to-sale from user closed_sold comparable deals;
-2. repeated market disappearance timing with known complete-enough coverage;
-3. static family liquidity prior.
+v1 evidence priority:
+1. actual time-to-sale from a user deal **only when explicit purchase/listing-start and actual
+   sold-at timestamps are available**;
+2. static family liquidity prior;
+3. otherwise unknown.
 
 Bands:
 - fast <=7 days;
@@ -228,7 +246,9 @@ Bands:
 - slow >21;
 - unknown insufficient.
 
-Disappearance is never a confirmed sale. A disappearance proxy requires at least two consecutive complete absences for the same enabled search/geography, separated by >=6 hours.
+Disappearance-based liquidity is disabled in v1. Bounded newest-first search coverage cannot
+prove that an absent listing sold; a listing may simply have aged off the scanned page. A future
+version may add direct revalidation or a formally complete coverage contract before using absence.
 
 ## 16. Cost model
 
@@ -325,7 +345,7 @@ Every Hot/Potential item must explain asking price, quick-sale range, baseline p
 
 Every bounded summary scan should update lightweight market observations even when detail is not opened. Do not download photos or run OCR just to store market evidence.
 
-Persist at minimum:
+Persist at minimum, subject to the approved source-evidence retention/redaction period:
 - listing ID;
 - normalized title;
 - asking price;
@@ -355,7 +375,7 @@ The current schema already contains manufacturer/model/CPU/RAM/SSD/GPU fields, p
 
 Likely additions:
 1. summary-market observation storage;
-2. collection coverage/run records;
+2. collection coverage/run records (for diagnostics/retention, not disappearance-as-sale);
 3. versioned deal-evaluation output with margin range/liquidity/confidence/risks/explanations/policy version;
 4. parser support for GPU and broader aliases;
 5. validated loaders for hardware catalog and deal policy;
@@ -392,3 +412,15 @@ At minimum:
 - no claim that disappearance equals sale;
 - no benchmark-score worship;
 - no rejection solely because a CPU is old.
+
+## 26. Bootstrap heuristics are versioned, not facts
+
+The following exact numbers make the first deterministic policy reproducible but are not claimed
+as empirically optimal market truths:
+- Q20/Q30/Q40 quick-sale quantiles;
+- 45-day recency half-life;
+- source/similarity/evidence weights;
+- effective-sample thresholds 4/8;
+- the “fewer than three stronger alternatives” rule for promoting an 8–15k fast-liquidity deal.
+
+Persist the policy version with every evaluation so future tuning does not rewrite history.

@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- Documented the owner-approved zero-label deal-intelligence direction: 98 CPU normalization
+  entries, 74 GPU entries, 39 laptop-family priors, explainable quick-sale/margin policy, and a
+  summary-first 80/20 exploitation/exploration collector design. These resources remain drafts
+  and are not active runtime behavior.
+- Completed a cross-document logic audit: disabled disappearance-as-sale/liquidity inference,
+  required same-city market comparables, kept incomplete historical seed deals out of live market
+  samples, required lower evidence weight for summary-only hardware, prohibited bare numeric GPU
+  aliases/raw defect substring hard rejects, and constrained multi-city collection to the
+  submitted one-search-page envelope until approval changes.
+- Recorded the live mixed-version Chrome incident: a stale cached unpacked-extension service
+  worker could pair under protocol 1.0 despite incompatible progress semantics. Reloading the
+  extension fixed the live run; protocol 2.0 must reject stale capabilities/builds at handshake.
+
+
 - Fixed the first live-run stability blockers: Pause/Cancel/Exit now control the durable
   photo-analysis worker, cooperative cancellation releases interrupted jobs safely, and
   PaddleOCR uses a bounded two-thread CPU budget so the Windows UI remains responsive.

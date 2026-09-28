@@ -4,10 +4,14 @@ These instructions are for any Codex session continuing the project, especially 
 
 ## Read first
 
-1. Read `docs/SRS.md` completely. It is the preserved source specification from the original computer.
-2. Read `README.md`, `TODO.md`, `CHANGELOG.md`, `docs/architecture.md`, and
-   `docs/RATING_TRAINING_HANDOFF.md` before changing code.
-3. Inspect `git status`, recent commits, and the full test suite. Preserve unrelated user changes.
+1. Read `docs/CURRENT_STATE.md` first; it is the authoritative continuation snapshot.
+2. Read `README.md`, `TODO.md`, `CHANGELOG.md`, `docs/architecture.md`,
+   `docs/LOGIC_AUDIT_2026-09-28.md`, `docs/DEAL_RANKING_ALGORITHM_V1_DRAFT.md`,
+   `docs/HUNTER_KNOWLEDGE_V1_EXPANDED_DRAFT.md`, and
+   `docs/RATING_TRAINING_HANDOFF.md` before changing deal/collector code.
+3. Read `docs/SRS.md` as the preserved historical baseline; its Playwright/parser/rating details
+   are superseded where current documents explicitly say so.
+4. Inspect `git status`, recent commits, and the full test suite. Preserve unrelated user changes.
 
 ## Non-negotiable project rules
 
@@ -24,6 +28,20 @@ These instructions are for any Codex session continuing the project, especially 
 - Preserve historical data through migrations and eligibility flags; do not delete it to implement filtering.
 - Use the existing architecture and migration system. Add dependencies only when the implemented feature requires them.
 - Use a separate, understandable commit for each completed stage and run relevant quality gates first.
+- Treat collector protocol semantics as versioned API surface. Any breaking schema or semantic
+  change requires a protocol-version bump and explicit stale-client rejection; never repeat the
+  mixed-version `1.0` failure.
+- Do not infer a sale, time-to-sale, or liquidity from disappearance under bounded newest-first
+  search coverage. Store last-seen evidence only until an explicit revalidation/coverage contract
+  exists.
+- Do not automatically pool prices across cities. v1 comparables are same-city; optional cities
+  are separate user-enabled markets.
+- Do not use the three historical seed deals as live market comparables unless that record has
+  sufficient hardware, city, and actual sale-time metadata. They remain calibration evidence.
+- Hardware/defect parsing must be boundary/context aware: no bare numeric GPU aliases, no raw
+  substring hard rejects, and no defect hard reject from a negated phrase.
+- Draft deal-policy/hardware resources are not runtime inputs until loaders, packaging, build
+  checks, persistence and tests are implemented together.
 
 ## Development tool routing
 
@@ -66,7 +84,8 @@ These are calibration seeds and historical evidence, not permanent market-price 
 The dedicated Google Chrome Manifest V3 extension, authenticated loopback, bounded collector,
 restart recovery, offline acceptance, OCR handoff, and self-service OLX approval switch are
 implemented. Read `docs/CHROME_EXTENSION_SPEC.md` and `docs/RATING_TRAINING_HANDOFF.md` before
-changing them. Automated collection remains disabled until the user receives and records OLX's
-written access, rate, scope, and retention terms and the final bounded live soak passes. Rating
-feedback is stored but does not retrain the policy automatically. Do not fabricate page fields,
+changing them. Repository defaults remain disabled until the user records OLX's written access, rate, scope,
+and retention terms and the final bounded live soak passes. Do not infer the user's private local
+enablement state from source defaults. Rating feedback is stored but does not retrain the policy
+automatically; bootstrap deal intelligence is now designed to work before labels exist. Do not fabricate page fields,
 seller identities, permissions, access behavior, model quality, or approved limits.

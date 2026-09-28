@@ -40,8 +40,12 @@ dedicated laptop-search icon.
 
 Moving to a new computer? Start with the [clean Windows handoff guide](docs/FRESH_WINDOWS_HANDOFF.md). The original project specification is preserved as [docs/SRS.md](docs/SRS.md), and `AGENTS.md` tells a future Codex session how to continue without assuming that tools are already installed.
 
-For the exact current rating-feedback behavior, the planned self-service training package,
-safe future calibration, OLX enablement, and remaining UI issue, read
+For the exact current runtime state, read [CURRENT_STATE](docs/CURRENT_STATE.md). The next
+deal-intelligence design is specified by
+[the ranking algorithm](docs/DEAL_RANKING_ALGORITHM_V1_DRAFT.md) and
+[the expanded knowledge draft](docs/HUNTER_KNOWLEDGE_V1_EXPANDED_DRAFT.md). Human labels are
+later personalization/calibration evidence; they are not a prerequisite for bootstrap usefulness.
+For the feedback/export path, read
 [the rating and continuation handoff](docs/RATING_TRAINING_HANDOFF.md).
 
 ## Setup
@@ -92,8 +96,10 @@ until the external operating-policy and packaged-OCR gates are closed.
 
 Structured Analyzer output can already be stored against the exact immutable listing snapshot.
 The record includes analyzer/rating-policy versions, fact sources, conflicts, curated knowledge
-citations, and OCR character count. Rating and analysis confidence remain empty until labelled
-data supports a reviewed policy.
+citations, and OCR character count. Rating and analysis confidence remain empty in the current
+runtime until a reviewed rating policy is implemented. The approved next design uses static
+hardware/deal knowledge plus same-city market evidence so bootstrap usefulness does not wait for
+manual labels.
 
 The OLX adapter is disabled by default. Its provisional ceiling is one cycle every 15 minutes,
 at most 10 detail pages per cycle, and at least 10 seconds between navigations. These values
@@ -129,7 +135,8 @@ does not invent missing values or turn one record into a market norm.
 On a new computer, **«Начало работы»** presents one checklist for Chrome, the packaged
 extension, Telegram, a verified backup, and the desktop-extension connection. The
 **«Обучение рейтинга»** tab records an append-only user judgement and main reason for every
-eligible listing and shows progress toward the 300-example calibration gate. The
+eligible listing. The visible 300-example progress remains a robust future calibration target,
+not a gate that must be completed before Hunter becomes useful. The
 **«Конфиденциальность»** tab previews source evidence due for redaction; execution remains
 locked until OLX confirms the retention period in writing.
 
@@ -142,7 +149,9 @@ messages the bot once, pastes the BotFather token, and the application discovers
 chat and verifies it with a test message. The token field is cleared immediately and the token
 plus chat ID are stored together in Windows Credential Manager, never in TOML or SQLite.
 
-The Deals tab also has an explicit **«Импортировать 3 примера»** action. It imports the user-provided Lenovo, Acer, and Dell history from `resources/seed_deals.json`. Stable import keys make the operation safe to repeat: existing records are skipped, never duplicated. The imported records remain calibration seeds, not live market-price samples.
+The Deals tab also has an explicit **«Импортировать 3 примера»** action. It imports the user-provided Lenovo, Acer, and Dell history from `resources/seed_deals.json`. Stable import keys make the operation safe to repeat: existing records are skipped, never duplicated. The imported records remain calibration seeds. They must not become live market-price samples
+unless that individual record has sufficient city, actual sale-time, and comparable hardware
+metadata.
 
 For completed records, the UI derives actual discount, all-in cost, realized gross profit, and ROI strictly from saved facts. If purchase or sale price is unknown, dependent results remain unknown. The Overview shows only confirmed realized profit from `closed_sold` records.
 
@@ -196,8 +205,10 @@ On the first run after this storage change, the application looks only in known 
 `resources/knowledge_base.json` is a versioned, read-only developer-curated catalogue.
 Every record requires at least one secure authoritative source URL. The initial catalogue
 contains the three known Lenovo IdeaPad S340-14IIL, Acer Swift 3 SF314-54, and Dell
-Latitude 7420 model families. Market liquidity stays unknown until labelled local market
-evidence supports a policy value.
+Latitude 7420 model families. The legacy exact-model file does not assign market liquidity.
+The draft v1 hardware catalog and deal policy are separate resources and are not active or
+packaged runtime inputs yet. Planned market pricing is same-city and evidence-weighted; manual
+labels are reserved for later preference calibration.
 
 ## Quality gates
 
@@ -253,3 +264,17 @@ Installation, pairing, repair, emergency-disable, backup, and uninstall procedur
 [the operations guide](docs/OPERATIONS.md). Release-scale SQLite acceptance can be repeated
 with `python scripts/load_test_sqlite.py`; it defaults to 100,000 synthetic listings and
 verifies rollback after a forced process interruption.
+
+## Deal-intelligence v1 design status
+
+The repository contains draft, non-runtime resources:
+- `resources/deal_policy.v1.draft.json`
+- `resources/hardware_catalog.v1.draft.json`
+
+They define deterministic bootstrap rules, not a trained model. Before activation they require
+strict loaders, packaging/build validation, summary-market persistence, same-city comparables,
+deal-evaluation persistence, protocol 2.0 and regression/live acceptance. The complete logical
+audit is in [docs/LOGIC_AUDIT_2026-09-28.md](docs/LOGIC_AUDIT_2026-09-28.md).
+
+Current Hot/Potential screens still use the existing numeric rating columns/bands. Do not describe
+the draft deal bands as implemented until that wiring is complete.

@@ -7,6 +7,31 @@
 **Целевая ОС:** Windows 10 Pro / Windows 11 Pro  
 **Язык:** Русский
 
+
+## 2026-09-28 supersession notice
+
+Этот SRS сохранён как исходный исторический baseline проекта. Его нельзя читать как точное
+описание уже реализованной системы, если более новые документы явно заменяют решение.
+
+В частности, актуальная система/направление отличается от старых разделов SRS:
+- основной OLX collector — Google Chrome Manifest V3 extension + authenticated loopback, а не
+  автономный Playwright/Chromium parser;
+- рабочая persistence-реализация — stdlib `sqlite3` + упорядоченные SQL migrations;
+- текущий Analyzer сохраняет доказательства и может оставлять rating/confidence неизвестными;
+- следующий deal-intelligence v1 должен быть полезен при нуле ручных меток;
+- перед detail-переходами планируется summary-first ranking через protocol 2.0;
+- market pricing v1 — same-city, без автоматического вывода “исчезло = продано”;
+- 300 human labels — цель для более надёжной персональной калибровки, а не prerequisite для
+  базовой полезности.
+
+Источник истины для продолжения:
+`CURRENT_STATE.md` -> `architecture.md` -> `DEAL_RANKING_ALGORITHM_V1_DRAFT.md` /
+`HUNTER_KNOWLEDGE_V1_EXPANDED_DRAFT.md` -> `CHROME_EXTENSION_SPEC.md` /
+`OLX_OPERATING_POLICY.md`.
+
+Остальная часть этого файла ниже намеренно сохранена как историческое ТЗ и не переписана задним
+числом.
+
 ---
 
 # Оглавление

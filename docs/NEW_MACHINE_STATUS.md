@@ -167,3 +167,21 @@ recalibration that can operate when Codex is unavailable. The complete requireme
 rules, evaluation gates, OLX activation steps, transfer procedure, and the observed dark collector
 scroll-area regression are recorded in `docs/RATING_TRAINING_HANDOFF.md`. Treat that document as
 required reading on a replacement computer.
+
+Update 2026-09-28: the current continuation branch is
+`fix/live-chrome-pairing-2026-09-15`. The installed Windows test build based on
+`b1bfc319febd1d4db89131245f16afe1b9010fc1` completed a real collection after the unpacked
+Chrome extension was explicitly reloaded. Before reload, Chrome was executing an older cached
+service worker; its old progress semantics caused the current desktop to raise
+`Collector progress target changed during the run` and cancel without dropping pairing.
+This exposed a protocol-version discipline defect, not a WebSocket failure. Protocol 2.0 must
+negotiate a build/capability contract and reject stale extensions before starting a run.
+
+Product direction was also updated: Hunter should become useful at zero manual labels through a
+versioned hardware catalog, same-city market evidence, conservative quick-sale/margin ranges and
+summary-first pre-ranking. Manual Hot/Potential/Ordinary/Bad labels remain later personalization
+evidence; ~300 varied labels is a robust evaluation target rather than a prerequisite for
+bootstrap usefulness. Disappearance is not treated as sale/liquidity evidence, current seed deals
+remain calibration-only until their metadata is sufficient for live comparables, and optional
+cities remain separate markets. See `CURRENT_STATE.md`, `LOGIC_AUDIT_2026-09-28.md`,
+`DEAL_RANKING_ALGORITHM_V1_DRAFT.md`, and `HUNTER_KNOWLEDGE_V1_EXPANDED_DRAFT.md`.
