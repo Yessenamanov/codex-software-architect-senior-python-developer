@@ -175,7 +175,7 @@ def test_runtime_search_settings_update_applies_without_restart(tmp_path: Path) 
 
 def test_nationwide_search_supports_empty_and_one_sided_price_range(tmp_path: Path) -> None:
     base = load_settings(Path("config/default.toml"), data_root=tmp_path)
-    minimum_only = replace(base, search=replace(base.search, minimum_price=75_000))
+    minimum_only = replace(base, search=replace(base.search, cities=(), minimum_price=75_000))
     url = ChromeCollectorRuntime(minimum_only, tmp_path)._searches()[0].url
     assert "/noutbuki/?" in url
     assert "filter_float_price%3Afrom%5D=75000" in url

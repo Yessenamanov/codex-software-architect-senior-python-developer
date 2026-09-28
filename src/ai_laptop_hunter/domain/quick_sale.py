@@ -176,14 +176,15 @@ class QuickSaleMarketEstimator:
     def _evidence_weight(self, sample: MarketComparable) -> float:
         quality = sample.evidence_quality
         hardware = sample.hardware
+        gpu_evidenced = hardware.gpu is not None or hardware.gpu_kind == "integrated"
         if quality == "detail_confirmed":
             key = "detail_or_ocr_confirmed_hardware"
         elif quality == "exact_summary" and (
-            hardware.exact_model_key and hardware.cpu and hardware.gpu
+            hardware.exact_model_key and hardware.cpu and gpu_evidenced
         ):
             key = "summary_exact_model_plus_cpu_gpu"
         elif quality == "partial_summary" and (
-            hardware.brand and hardware.family and hardware.cpu and hardware.gpu
+            hardware.brand and hardware.family and hardware.cpu and gpu_evidenced
         ):
             key = "summary_partial_compatible_family_hardware"
         else:
@@ -195,12 +196,21 @@ class QuickSaleMarketEstimator:
     ) -> ComparatorLevel | None:
         candidate_gpu = self._catalog.gpu_for(candidate.gpu) if candidate.gpu else None
         comparable_gpu = self._catalog.gpu_for(comparable.gpu) if comparable.gpu else None
-        if (
-            candidate_gpu is None
-            or comparable_gpu is None
-            or candidate_gpu.kind != comparable_gpu.kind
-            or candidate.gpu_kind != candidate_gpu.kind
-            or comparable.gpu_kind != comparable_gpu.kind
+        if candidate.gpu_kind != comparable.gpu_kind or candidate.gpu_kind not in {
+            "integrated",
+            "discrete",
+        }:
+            return None
+        if candidate.gpu is None and candidate.gpu_kind != "integrated":
+            return None
+        if comparable.gpu is None and comparable.gpu_kind != "integrated":
+            return None
+        if candidate.gpu is not None and (
+            candidate_gpu is None or candidate_gpu.kind != candidate.gpu_kind
+        ):
+            return None
+        if comparable.gpu is not None and (
+            comparable_gpu is None or comparable_gpu.kind != comparable.gpu_kind
         ):
             return None
         for level in _LEVELS:

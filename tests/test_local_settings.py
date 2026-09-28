@@ -11,6 +11,20 @@ from ai_laptop_hunter.config.loader import load_settings
 from ai_laptop_hunter.domain.errors import ConfigurationError
 
 
+def test_fresh_default_city_is_ekibastuz_and_saved_geography_is_preserved(
+    tmp_path: Path,
+) -> None:
+    default = Path("config/default.toml")
+    assert load_settings(default, data_root=tmp_path).search.cities == ("Экибастуз",)
+
+    local = tmp_path / "local.toml"
+    local.write_text('[search]\ncities = ["Астана"]\n', encoding="utf-8")
+    assert load_settings(default, local, tmp_path).search.cities == ("Астана",)
+
+    local.write_text("[search]\ncities = []\n", encoding="utf-8")
+    assert load_settings(default, local, tmp_path).search.cities == ()
+
+
 def test_search_settings_are_validated_and_preserve_other_overrides(tmp_path: Path) -> None:
     local = tmp_path / "config" / "local.toml"
     local.parent.mkdir()

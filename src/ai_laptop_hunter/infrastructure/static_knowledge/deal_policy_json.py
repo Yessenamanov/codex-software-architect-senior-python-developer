@@ -255,8 +255,15 @@ def _validate_semantics(data: dict[str, Any]) -> None:
         raise ValueError("confidence quantiles must increase within zero and one")
     if market["high_confidence_max_spread_ratio"] <= 0:
         raise ValueError("high-confidence spread limit must be positive")
-    if market["evidence_weights"]["ambiguous_hardware"] != 0:
-        raise ValueError("ambiguous hardware cannot receive numeric market weight")
+    evidence = market["evidence_weights"]
+    if not (
+        evidence["detail_or_ocr_confirmed_hardware"]
+        > evidence["summary_exact_model_plus_cpu_gpu"]
+        > evidence["summary_partial_compatible_family_hardware"]
+        > evidence["ambiguous_hardware"]
+        == 0
+    ) or any(weight < 0 for weight in evidence.values()):
+        raise ValueError("evidence weights must be non-negative and strictly ordered")
     for key, weight in market["source_weights"].items():
         if weight <= 0:
             raise ValueError(f"source_weights.{key} must be positive")

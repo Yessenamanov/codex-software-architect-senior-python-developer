@@ -50,7 +50,9 @@ def _coordinator(connection: sqlite3.Connection, times: list[datetime]) -> Colle
     )
 
 
-def _start(coordinator: CollectorRunCoordinator, run_id: str) -> None:
+def _start(
+    coordinator: CollectorRunCoordinator, run_id: str, *, max_detail_pages: int = 10
+) -> None:
     coordinator.create_run_request(
         (
             SearchDefinition(
@@ -63,7 +65,7 @@ def _start(coordinator: CollectorRunCoordinator, run_id: str) -> None:
             ),
         ),
         NOW + timedelta(days=1),
-        max_detail_pages=10,
+        max_detail_pages=max_detail_pages,
         navigation_timeout_ms=30_000,
         minimum_delay_ms=1_000,
         run_id=run_id,
@@ -207,13 +209,12 @@ def test_unknown_hardware_is_not_guessed_and_disappearance_is_not_sale(tmp_path:
     coordinator = _coordinator(connection, [NOW])
     _start(coordinator, "first")
     disposition = coordinator.handle(
-        _summary("first", title="Laptop 3050 16 GB RAM", city="Астана - Сегодня")
+        _summary("first", title="Laptop 3050 16 GB RAM")
     )
     assert isinstance(disposition, ListingDispositionMessage)
-    assert disposition.needs_detail is False
     assert connection.execute(
         "SELECT city_key, cpu, gpu, family, evidence_quality FROM market_summaries"
-    ).fetchone() == ("астана", None, None, None, "ambiguous")
+    ).fetchone() == ("экибастуз", None, None, None, "ambiguous")
     assert connection.execute("SELECT COUNT(*) FROM advertisements").fetchone() == (0,)
 
     next_run = _coordinator(connection, [NOW + timedelta(days=1)])
@@ -225,6 +226,45 @@ def test_unknown_hardware_is_not_guessed_and_disappearance_is_not_sale(tmp_path:
     assert "status" not in {
         item[1] for item in connection.execute("PRAGMA table_info(market_summaries)")
     }
+    connection.close()
+
+
+def test_only_enabled_city_summaries_enter_market_evidence(tmp_path: Path) -> None:
+    connection = initialize_database(tmp_path / "market.sqlite3")
+    coordinator = _coordinator(connection, [NOW])
+    _start(coordinator, "geography")
+
+    outside = coordinator.handle(
+        _summary("geography", listing_id="outside", city="Астана - Сегодня")
+    )
+    assert isinstance(outside, ListingDispositionMessage)
+    assert outside.needs_detail is False
+    assert connection.execute("SELECT COUNT(*) FROM market_summaries").fetchone() == (0,)
+
+    inside = coordinator.handle(_summary("geography", listing_id="inside"))
+    assert isinstance(inside, ListingDispositionMessage)
+    assert inside.needs_detail is True
+    assert connection.execute("SELECT listing_id, city_key FROM market_summaries").fetchall() == [
+        ("inside", "экибастуз")
+    ]
+    connection.close()
+
+
+def test_in_city_summary_updates_market_after_detail_target_is_exhausted(tmp_path: Path) -> None:
+    connection = initialize_database(tmp_path / "market.sqlite3")
+    coordinator = _coordinator(connection, [NOW])
+    _start(coordinator, "bounded", max_detail_pages=1)
+    first = coordinator.handle(_summary("bounded"))
+    assert isinstance(first, ListingDispositionMessage)
+    assert first.needs_detail is True
+    coordinator.handle(_detail("bounded"))
+
+    later = coordinator.handle(_summary("bounded", listing_id="later"))
+    assert isinstance(later, ListingDispositionMessage)
+    assert later.needs_detail is False
+    assert connection.execute(
+        "SELECT listing_id FROM market_summaries ORDER BY listing_id"
+    ).fetchall() == [("fixture1",), ("later",)]
     connection.close()
 
 

@@ -104,6 +104,66 @@ def test_comparator_levels_expand_to_first_supported_level(
     assert estimate.market_confidence == ("low" if expected == "D" else "medium")
 
 
+@pytest.mark.parametrize(
+    "comparable_hardware,quality,expected",
+    [
+        (_hardware(gpu=None, gpu_kind="integrated"), "exact_summary", "A"),
+        (
+            _hardware(gpu=None, gpu_kind="integrated", exact_model_key="other"),
+            "partial_summary",
+            "B",
+        ),
+    ],
+)
+def test_explicit_integrated_only_evidence_matches_a_or_b_without_canonical_igpu(
+    comparable_hardware: MarketHardware, quality: EvidenceQuality, expected: str
+) -> None:
+    candidate = _candidate(gpu=None, gpu_kind="integrated")
+    samples = tuple(
+        _sample(f"integrated-{index}", hardware=comparable_hardware, evidence_quality=quality)
+        for index in range(4)
+    )
+
+    estimate = _estimator().estimate(candidate, samples, as_of=NOW)
+
+    assert estimate is not None
+    assert estimate.comparator_level == expected
+    assert estimate.physical_comparable_count == 4
+
+
+def test_integrated_only_c_and_d_still_require_catalog_gpu_tiers() -> None:
+    candidate = _candidate(gpu=None, gpu_kind="integrated")
+    hardware = _hardware(gpu=None, gpu_kind="integrated", family="Other", exact_model_key=None)
+    samples = tuple(
+        _sample(f"broad-{index}", hardware=hardware, evidence_quality="detail_confirmed")
+        for index in range(4)
+    )
+
+    assert _estimator().estimate(candidate, samples, as_of=NOW) is None
+
+
+@pytest.mark.parametrize(
+    "candidate_gpu,sample_gpu,sample_kind",
+    [
+        (None, "GPU 4", "discrete"),
+        ("GPU 4", None, "discrete"),
+        ("GPU 4", "unknown GPU", "discrete"),
+        ("GPU 4", "iGPU", "discrete"),
+    ],
+)
+def test_discrete_comparisons_require_matching_catalog_gpu_evidence(
+    candidate_gpu: str | None, sample_gpu: str | None, sample_kind: str
+) -> None:
+    candidate = _candidate(gpu=candidate_gpu)
+    hardware = _hardware(gpu=sample_gpu, gpu_kind=sample_kind)
+    samples = tuple(
+        _sample(f"discrete-{index}", hardware=hardware, evidence_quality="detail_confirmed")
+        for index in range(4)
+    )
+
+    assert _estimator().estimate(candidate, samples, as_of=NOW) is None
+
+
 def test_each_listing_has_one_best_level_and_one_weight() -> None:
     samples = (_sample("best"),) + tuple(
         _sample(

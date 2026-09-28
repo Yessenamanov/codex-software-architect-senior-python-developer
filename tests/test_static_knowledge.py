@@ -115,6 +115,30 @@ def test_invalid_runtime_asset_is_rejected(
         loader(path)
 
 
+@pytest.mark.parametrize(
+    "key,value",
+    [
+        ("detail_or_ocr_confirmed_hardware", -1),
+        ("summary_exact_model_plus_cpu_gpu", -0.1),
+        ("summary_partial_compatible_family_hardware", -0.1),
+        ("ambiguous_hardware", -1),
+        ("detail_or_ocr_confirmed_hardware", 0),
+        ("summary_exact_model_plus_cpu_gpu", 1.0),
+        ("summary_partial_compatible_family_hardware", 0.75),
+        ("ambiguous_hardware", 1),
+    ],
+)
+def test_deal_policy_rejects_negative_or_unordered_evidence_weights(
+    tmp_path: Path, key: str, value: int | float
+) -> None:
+    def change(payload: dict[str, Any]) -> None:
+        payload["market_learning"]["evidence_weights"][key] = value
+
+    path = _modified(tmp_path, "deal_policy.v1.json", change)
+    with pytest.raises(ConfigurationError, match="Invalid deal policy"):
+        load_deal_policy(path)
+
+
 def test_hardware_catalog_rejects_duplicate_json_keys(tmp_path: Path) -> None:
     path = tmp_path / "catalog.json"
     path.write_text('{"schema_version":"1","schema_version":"2"}', encoding="utf-8")

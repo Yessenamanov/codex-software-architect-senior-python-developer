@@ -279,7 +279,9 @@ class CollectorRunCoordinator:
                 raise SourceContractError("One listing ID was associated with multiple URLs")
             needs_detail = False
         else:
-            if self._market_observer is not None:
+            if self._market_observer is not None and self._city_allowed(
+                summary.location_date_text
+            ):
                 minimum, maximum, known = self._search_bounds.get(
                     message.search_id, (None, None, False)
                 )
