@@ -96,10 +96,11 @@ until the external operating-policy and packaged-OCR gates are closed.
 
 Structured Analyzer output can already be stored against the exact immutable listing snapshot.
 The record includes analyzer/rating-policy versions, fact sources, conflicts, curated knowledge
-citations, and OCR character count. Rating and analysis confidence remain empty in the current
-runtime until a reviewed rating policy is implemented. The approved next design uses static
-hardware/deal knowledge plus same-city market evidence so bootstrap usefulness does not wait for
-manual labels.
+citations, and OCR character count. The legacy numeric rating/confidence fields remain independent
+and may be empty. Deal-intelligence Stages 1–3 now provide runtime hardware normalization,
+same-city quick-sale estimation, and a separate pure deterministic deal evaluator with explainable
+Hot/Potential/Ordinary/Bad bands. Those Stage 3 evaluations are not persisted or wired into the
+Hot/Potential screens until Stage 4A; bootstrap usefulness does not depend on manual labels.
 
 The OLX adapter is disabled by default. Its provisional ceiling is one cycle every 15 minutes,
 at most 10 detail pages per cycle, and at least 10 seconds between navigations. These values
@@ -207,9 +208,10 @@ Every record requires at least one secure authoritative source URL. The initial 
 contains the three known Lenovo IdeaPad S340-14IIL, Acer Swift 3 SF314-54, and Dell
 Latitude 7420 model families. The legacy exact-model file does not assign market liquidity.
 The v1 hardware catalog and deal policy are separate validated and packaged runtime resources.
-The catalog supports CPU/GPU normalization; the policy is loaded but does not score deals yet.
-Planned market pricing is same-city and evidence-weighted; manual labels are reserved for later
-preference calibration.
+The catalog supports CPU/GPU normalization. Stage 2 implements same-city evidence-weighted market
+pricing, and Stage 3 consumes the validated policy in a pure deterministic deal evaluator. Stage 4A
+still must persist those evaluations and replace the legacy numeric Hot/Potential UI queries.
+Manual labels are reserved for later preference calibration.
 
 ## Quality gates
 
@@ -266,14 +268,19 @@ Installation, pairing, repair, emergency-disable, backup, and uninstall procedur
 with `python scripts/load_test_sqlite.py`; it defaults to 100,000 synthetic listings and
 verifies rollback after a forced process interruption.
 
-## Deal-intelligence v1 design status
+## Deal-intelligence v1 status
 
 The validated runtime knowledge assets are `resources/deal_policy.v1.json` and
-`resources/hardware_catalog.v1.json`. The Analyzer now extracts GPU evidence and canonicalizes
-known CPU/GPU models with catalog metadata. Deal scoring remains inactive. Summary-market
-persistence, same-city comparables, deal-evaluation persistence, and collector protocol 2.0 are
-later stages. The complete logical audit is in
-[docs/LOGIC_AUDIT_2026-09-28.md](docs/LOGIC_AUDIT_2026-09-28.md).
+`resources/hardware_catalog.v1.json`. Stage 1 provides CPU/GPU normalization and extraction.
+Stage 2 persists summary-market evidence and implements same-city comparables/quick-sale ranges.
+Stage 3 is implemented and CI-accepted as a pure deterministic evaluator for reserves, all-in cost,
+margin range, liquidity/confidence, hard rejects, batch scarcity, and explainable
+Hot/Potential/Ordinary/Bad bands. The accepted corrective commit is
+`47538936e27a0d4862bb9f1619aa10cfb885d929`.
 
-Current Hot/Potential screens still use the existing numeric rating columns/bands. Do not describe
-the draft deal bands as implemented until that wiring is complete.
+Stage 4A is next: append-only/versioned deal-evaluation persistence with policy/catalog content
+identity and real Hot/Potential UI queries. Current Hot/Potential screens still use the legacy
+numeric rating columns/bands until that wiring lands. Stage 4B then adds verified structured
+condition/seller-risk evidence and notification wiring. Protocol 2.0 and summary-first selection
+remain later stages. The complete logical audit is in
+[docs/LOGIC_AUDIT_2026-09-28.md](docs/LOGIC_AUDIT_2026-09-28.md).

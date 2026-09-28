@@ -118,11 +118,14 @@ The existing generic Rating Engine accepts named, policy-supplied adjustments ra
 embedding unexplained coefficients in code. Its output includes the starting score, each
 adjustment and unknown factors.
 
-The approved next product direction does **not** require hundreds of labels before usefulness.
-A deterministic bootstrap policy combines hardware normalization, same-city market evidence,
-cost reserves, liquidity priors and evidence confidence to produce explainable deal bands.
-Human labels later calibrate/personalize that policy and may never be replaced by the system's
-own predictions. Any learned policy requires an untouched identity/time holdout before activation.
+The bootstrap product direction does **not** require hundreds of labels before usefulness.
+Stages 1–3 now implement hardware normalization, same-city market evidence/quick-sale ranges, and
+a pure deterministic evaluator combining cost reserves, liquidity priors, evidence confidence,
+seller eligibility, hard rejects, scarcity and explainable deal bands. Stage 3 deliberately does
+not persist evaluations or mutate the legacy numeric rating projection; Stage 4A owns versioned
+batch/history persistence and Hot/Potential UI wiring. Human labels later calibrate/personalize
+the policy and may never be replaced by the system's own predictions. Any learned policy requires
+an untouched identity/time holdout before activation.
 
 Manual rating feedback is append-only. Each decision stores the listing, one of four product
 labels, a structured main reason, optional notes, and its creation time. The current label is
@@ -256,4 +259,6 @@ that distinction.
 
 The `deal_policy.v1` and `hardware_catalog.v1` resources are validated runtime assets and are
 included in wheel and PyInstaller distribution checks. Hardware catalog data feeds CPU/GPU
-normalization; policy data is loaded without activating market pricing or deal scoring.
+normalization; Stage 2 activates same-city market estimation and Stage 3 activates pure
+policy-driven deal evaluation. Versioned evaluation persistence and Hot/Potential UI projection
+remain Stage 4A responsibilities.

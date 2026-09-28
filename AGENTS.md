@@ -40,8 +40,10 @@ These instructions are for any Codex session continuing the project, especially 
   sufficient hardware, city, and actual sale-time metadata. They remain calibration evidence.
 - Hardware/defect parsing must be boundary/context aware: no bare numeric GPU aliases, no raw
   substring hard rejects, and no defect hard reject from a negated phrase.
-- Draft deal-policy/hardware resources are not runtime inputs until loaders, packaging, build
-  checks, persistence and tests are implemented together.
+- `resources/deal_policy.v1.json` and `resources/hardware_catalog.v1.json` are validated runtime
+  inputs as of Stage 1. Preserve strict loaders, package/build checks and tests whenever they
+  change. A schema version alone is not enough to identify historical evaluation semantics:
+  Stage 4 persistence must also record exact policy/catalog content identity (for example SHA-256).
 
 ## Development tool routing
 
@@ -87,5 +89,7 @@ implemented. Read `docs/CHROME_EXTENSION_SPEC.md` and `docs/RATING_TRAINING_HAND
 changing them. Repository defaults remain disabled until the user records OLX's written access, rate, scope,
 and retention terms and the final bounded live soak passes. Do not infer the user's private local
 enablement state from source defaults. Rating feedback is stored but does not retrain the policy
-automatically; bootstrap deal intelligence is now designed to work before labels exist. Do not fabricate page fields,
+automatically. Deal-intelligence Stages 1–3 are implemented; Stage 3 is a pure evaluator and does
+not yet persist bands or replace the legacy Hot/Potential numeric-rating UI. Stage 4A is the next
+stage. Bootstrap deal intelligence works independently of labels. Do not fabricate page fields,
 seller identities, permissions, access behavior, model quality, or approved limits.

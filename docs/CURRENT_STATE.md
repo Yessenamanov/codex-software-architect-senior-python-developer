@@ -14,12 +14,15 @@ The currently installed Windows test build that passed the live Chrome collectio
 
 `b1bfc319febd1d4db89131245f16afe1b9010fc1`
 
-The deal-intelligence design package began as documentation/draft resources. Stage 1 loads
-validated runtime catalog/policy assets and extracts CPU/GPU evidence. Stage 2 records received
-summary-card market evidence and provides a same-city quick-sale estimator; deal scoring remains
-inactive. The first design commit is:
+The deal-intelligence design package began as documentation/draft resources at
+`c4faa4f667be5fc554c57b4c543348655edb7e45`. Stages 1–3 are now implemented. The accepted
+Stage 3 corrective commit is:
 
-`c4faa4f667be5fc554c57b4c543348655edb7e45`
+`47538936e27a0d4862bb9f1619aa10cfb885d929`
+
+Its GitHub Actions run `36421163991` completed successfully on 2026-09-28: Windows/Python,
+Chrome extension, and Windows packaging all passed. Stage 3 is therefore closed; the next runtime
+work is Stage 4A persistence/UI wiring.
 
 Do not infer the user's current local configuration from repository defaults. Source defaults
 remain conservative/disabled where documented; a user's installed configuration is private local
@@ -53,10 +56,17 @@ Implemented now:
 - transactional SQLite listing/snapshot/price history;
 - durable background photo/OCR analysis queue;
 - evidence-first CPU/GPU/RAM/SSD extraction with catalog normalization and source conflicts;
-- validated runtime hardware catalog and deal-policy assets (policy evaluation is not active);
+- validated runtime hardware catalog and deal-policy assets;
 - one current, minimal market-summary record per received listing, independent of detail ingestion;
 - same-city A/B/C/D comparables and policy-weighted quick-sale ranges with effective sample,
   confidence, and bounded-coverage metadata, available as an application use case;
+- a pure deterministic Stage 3 deal evaluator with baseline/repair/charger reserves, all-in cost,
+  margin low/base/high, family-prior liquidity, evidence/market/condition confidence, seller
+  eligibility gating, hard rejects, batch scarcity, and explainable Hot/Potential/Ordinary/Bad
+  bands;
+- explicit unknown gaming/non-gaming state: class-dependent battery/charger economics remain
+  unknown rather than being guessed, and hard-reject candidates cannot count as stronger
+  alternatives;
 - exact-model curated knowledge base for three preserved model families;
 - seller eligibility gating;
 - Windows/Telegram notification infrastructure;
@@ -65,16 +75,17 @@ Implemented now:
 
 Not implemented yet:
 
-- cost, margin, and deal-band evaluation using the quick-sale range;
-- bootstrap Hot/Potential/Ordinary/Bad deal policy;
+- Stage 4A versioned deal-evaluation batch/history persistence and Hot/Potential UI wiring;
+- Stage 4B structured condition/seller-risk evidence adapters and band-driven notification wiring;
 - summary-first ranking before detail navigation;
 - collector protocol `2.0`;
 - automatic/personalized retraining from human labels.
 
-The current analysis persistence therefore still permits `rating=NULL` and
-`analysis_confidence=NULL`. The new design is specifically intended to make Hunter useful with
-zero manual labels; labels become later personalization/calibration evidence rather than a
-prerequisite for basic usefulness.
+Stage 3 is deliberately a pure domain engine. It does not write `advertisements.rating`, and
+the current Hot/Potential screens still read the legacy numeric rating columns until Stage 4A.
+The existing analysis persistence may therefore still contain `rating=NULL` and
+`analysis_confidence=NULL`. Human labels remain later personalization/calibration evidence,
+not a prerequisite for bootstrap usefulness.
 
 ## Approved product direction for deal intelligence
 
@@ -124,9 +135,10 @@ The 2026-09-28 audit found and closed the following design traps in the document
    a multi-city implementation must rotate one selected city/search per run.
 8. **Breaking transport semantics require a protocol bump.** No future semantic change may remain
    under `1.0` merely because the JSON shape still parses.
-9. **Stage 1 resources are validated runtime assets.** Their loaders, package inclusion and build
-   checks are implemented. Stage 2 adds separate summary-market persistence and tests; deal-band
-   evaluation still requires its own implementation.
+9. **Stages 1–3 are implemented but remain separated by responsibility.** Stage 1 owns validated
+   runtime hardware/policy assets and normalization, Stage 2 owns summary-market evidence and
+   same-city quick-sale estimation, and Stage 3 owns pure deterministic deal economics/bands.
+   Versioned evaluation persistence and Hot/Potential UI wiring remain Stage 4A.
 
 See `docs/LOGIC_AUDIT_2026-09-28.md` for the full audit record.
 
@@ -142,18 +154,22 @@ authorized/configured navigation budget; it must not use ranking as a reason to 
 
 ## Next implementation order
 
-1. Done in Stage 1: strict loaders for deal policy and hardware catalog, wheel/PyInstaller assets,
-   packaged-asset validation, safe hardware normalization, and GPU extraction.
-2. Done in Stage 2: lightweight summary-market persistence, same-city comparator selection,
+The deal-intelligence roadmap has seven major stages. Stages 1–3 are closed.
+
+1. **Done — Stage 1:** strict loaders for deal policy and hardware catalog, wheel/PyInstaller
+   assets, packaged-asset validation, safe hardware normalization, and GPU extraction.
+2. **Done — Stage 2:** lightweight summary-market persistence, same-city comparator selection,
    weighted robust quick-sale ranges, confidence, and limited-coverage reporting.
-3. Add cost reserves and explainable deal bands without treating an asking price as a confirmed sale.
-4. Add versioned deal-evaluation persistence and surface the explanation in Hot/Potential views.
-5. Implement protocol `2.0`: summary phase -> desktop ordered detail plan -> detail phase, with
-   explicit handshake capability/build identity.
-6. Preserve the approved navigation envelope and add 80/20 exploitation/exploration selection
-   inside the configured detail budget.
-7. Only after bootstrap behavior is validated, add export/holdout-based personalized calibration
-   from human labels.
+3. **Done — Stage 3:** pure deterministic cost reserves, all-in economics, confidence,
+   hard-reject handling, batch scarcity, and explainable Hot/Potential/Ordinary/Bad bands.
+4. **Next — Stage 4:** 4A versioned evaluation persistence + real Hot/Potential UI; then 4B
+   structured condition/seller-risk evidence and notification wiring. Do not collapse 4A and 4B.
+5. **Stage 5:** collector protocol `2.0`: summary phase -> desktop ordered detail plan -> detail
+   phase, with explicit handshake capability/build identity and stale-client rejection.
+6. **Stage 6:** preserve the approved navigation envelope and add 80/20
+   exploitation/exploration selection inside the configured detail budget.
+7. **Stage 7:** only after bootstrap behavior is validated, add export/holdout-based personalized
+   calibration from human labels; never train on system-generated labels.
 
 Do not rebuild/release merely because documentation changed. A runtime implementation stage needs
 its own tests and a deliberate Windows build/live acceptance cycle.
