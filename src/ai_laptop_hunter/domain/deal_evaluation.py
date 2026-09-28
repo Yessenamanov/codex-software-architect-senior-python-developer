@@ -29,7 +29,7 @@ class DealCandidate:
     seller_eligibility: SellerEligibility
     condition_confidence: Confidence
     seller_risk: Risk
-    is_gaming: bool
+    is_gaming: bool | None = None
     condition_signals: tuple[str, ...] = ()
     known_charger_cost_minor: int | None = None
     known_extra_costs_minor: int = 0
@@ -61,6 +61,7 @@ class DealEvaluation:
     final_confidence: Confidence | None
     condition_risk: Risk
     seller_risk: Risk
+    is_gaming: bool | None
     hard_reject_reasons: tuple[str, ...]
     applied_reserve_reason_codes: tuple[str, ...]
     stronger_candidate_count: int | None
@@ -80,6 +81,7 @@ def evaluate_deal_batch(
     guidance = policy.decision_policy.margin_guidance
     stronger = tuple(
         item.eligible
+        and not item.hard_reject_reasons
         and item.margin_base_minor is not None
         and item.margin_base_minor >= guidance.clearly_attractive_kzt
         and item.liquidity in {"fast", "normal"}
@@ -102,14 +104,8 @@ def evaluate_deal_batch(
 def _economics(
     candidate: DealCandidate, policy: DealPolicy, catalog: HardwareCatalog
 ) -> DealEvaluation:
-    _validate_candidate(candidate, policy)
+    _validate_structural_candidate(candidate)
     version = f"deal_policy.v{policy.schema_version}"
-    estimate = candidate.quick_sale_estimate
-    quick_sale = (
-        (None, None, None)
-        if estimate is None
-        else (estimate.quick_sale_low, estimate.quick_sale_base, estimate.quick_sale_high)
-    )
     if candidate.seller_eligibility in {
         SellerEligibility.FILTERED_BLACKLIST,
         SellerEligibility.FILTERED_COMMERCIAL,
@@ -119,10 +115,10 @@ def _economics(
             eligible=False,
             exclusion_reason=candidate.seller_eligibility.value,
             band=None,
-            asking_price_minor=candidate.asking_price_minor,
-            quick_sale_low_minor=quick_sale[0],
-            quick_sale_base_minor=quick_sale[1],
-            quick_sale_high_minor=quick_sale[2],
+            asking_price_minor=None,
+            quick_sale_low_minor=None,
+            quick_sale_base_minor=None,
+            quick_sale_high_minor=None,
             baseline_reserve_minor=None,
             unit_repair_reserve_minor=None,
             charger_accessory_reserve_minor=None,
@@ -139,6 +135,7 @@ def _economics(
             final_confidence=None,
             condition_risk="unknown",
             seller_risk=candidate.seller_risk,
+            is_gaming=None,
             hard_reject_reasons=(),
             applied_reserve_reason_codes=(),
             stronger_candidate_count=None,
@@ -146,6 +143,15 @@ def _economics(
             policy_schema_version=version,
         )
 
+    _validate_economics_candidate(candidate, policy)
+    estimate = candidate.quick_sale_estimate
+    quick_sale = (
+        (None, None, None)
+        if estimate is None
+        else (estimate.quick_sale_low, estimate.quick_sale_base, estimate.quick_sale_high)
+    )
+    family = _family(candidate.hardware, catalog)
+    gaming = _gaming_state(candidate, family, catalog)
     signals = set(candidate.condition_signals)
     condition = policy.condition_policy
     hard_reject = [name for name in condition.hard_reject if name in signals]
@@ -154,13 +160,20 @@ def _economics(
     }:
         hard_reject.append("explicit_no_name_brand")
     reserve_codes: list[str] = []
+    cost_unknown_reasons: list[str] = []
     repair_units = 0
     condition_risk: Risk = "high" if hard_reject else "low"
     for name, trigger in condition.reserve_triggers.items():
         if name not in signals or name.startswith("missing_charger_"):
             continue
-        if name == "weak_battery_non_gaming" and candidate.is_gaming:
-            continue
+        if name == "weak_battery_non_gaming":
+            if gaming is None:
+                cost_unknown_reasons.append("gaming_status_unknown_for_weak_battery")
+                if condition_risk == "low":
+                    condition_risk = "unknown"
+                continue
+            if gaming:
+                continue
         if trigger.units is None:
             continue
         repair_units += trigger.units
@@ -168,25 +181,37 @@ def _economics(
         if _RISK_ORDER.index(trigger.risk) > _RISK_ORDER.index(condition_risk):
             condition_risk = cast(Risk, trigger.risk)
     costs = policy.profile.costs
-    repair_reserve = min(repair_units * costs.minor_repair_unit_kzt, costs.minor_repair_cap_kzt)
-    charger_reserve = 0
+    repair_reserve: int | None = (
+        None
+        if "gaming_status_unknown_for_weak_battery" in cost_unknown_reasons
+        else min(repair_units * costs.minor_repair_unit_kzt, costs.minor_repair_cap_kzt)
+    )
+    charger_reserve: int | None = 0
     if signals & {"missing_charger_non_gaming", "missing_charger_gaming"}:
-        charger_code = (
-            "missing_charger_gaming" if candidate.is_gaming else "missing_charger_non_gaming"
+        charger_triggers = (
+            condition.reserve_triggers["missing_charger_non_gaming"],
+            condition.reserve_triggers["missing_charger_gaming"],
         )
-        trigger = condition.reserve_triggers[charger_code]
-        charger_cost = (
-            candidate.known_charger_cost_minor
-            if candidate.known_charger_cost_minor is not None
-            else trigger.fallback_kzt
-        )
-        if charger_cost is None:
-            raise ValueError("Charger reserve is missing from the policy")
-        charger_reserve = charger_cost
-        reserve_codes.append(charger_code)
-        if _RISK_ORDER.index(trigger.risk) > _RISK_ORDER.index(condition_risk):
-            condition_risk = cast(Risk, trigger.risk)
-    family = _family(candidate.hardware, catalog)
+        charger_risk = max((trigger.risk for trigger in charger_triggers), key=_RISK_ORDER.index)
+        if _RISK_ORDER.index(charger_risk) > _RISK_ORDER.index(condition_risk):
+            condition_risk = cast(Risk, charger_risk)
+        if gaming is None:
+            charger_reserve = candidate.known_charger_cost_minor
+            if charger_reserve is None:
+                cost_unknown_reasons.append("gaming_status_unknown_for_missing_charger")
+            else:
+                reserve_codes.append("missing_charger_known_cost_class_unknown")
+        else:
+            charger_code = "missing_charger_gaming" if gaming else "missing_charger_non_gaming"
+            trigger = condition.reserve_triggers[charger_code]
+            charger_reserve = (
+                candidate.known_charger_cost_minor
+                if candidate.known_charger_cost_minor is not None
+                else trigger.fallback_kzt
+            )
+            if charger_reserve is None:
+                raise ValueError("Charger reserve is missing from the policy")
+            reserve_codes.append(charger_code)
     liquidity: Liquidity = "unknown" if family is None else cast(Liquidity, family.liquidity_prior)
     evidence_confidence = _evidence_confidence(candidate.hardware, family)
     market_confidence: Confidence | None = None if estimate is None else estimate.market_confidence
@@ -201,7 +226,7 @@ def _economics(
     baseline = costs.baseline_refurbishment_kzt
     all_in = (
         None
-        if candidate.asking_price_minor is None
+        if candidate.asking_price_minor is None or repair_reserve is None or charger_reserve is None
         else candidate.asking_price_minor
         + baseline
         + repair_reserve
@@ -217,7 +242,7 @@ def _economics(
             estimate.quick_sale_high - all_in,
         )
     )
-    unknown = []
+    unknown = cost_unknown_reasons.copy()
     if candidate.asking_price_minor is None:
         unknown.append("asking_price_unknown")
     if estimate is None:
@@ -259,6 +284,7 @@ def _economics(
         final_confidence=final_confidence,
         condition_risk=condition_risk,
         seller_risk=candidate.seller_risk,
+        is_gaming=gaming,
         hard_reject_reasons=tuple(hard_reject),
         applied_reserve_reason_codes=tuple(reserve_codes),
         stronger_candidate_count=None,
@@ -277,6 +303,26 @@ def _family(hardware: MarketHardware, catalog: HardwareCatalog) -> LaptopFamily 
         and (not hardware.brand or item.brand.casefold() == hardware.brand.casefold())
     ]
     return matches[0] if len(matches) == 1 else None
+
+
+def _gaming_state(
+    candidate: DealCandidate, family: LaptopFamily | None, catalog: HardwareCatalog
+) -> bool | None:
+    known_classes = {item.device_class for item in catalog.laptop_families}
+    known_classes.add("gaming")
+    device_class = candidate.hardware.device_class
+    device_state = (device_class == "gaming") if device_class in known_classes else None
+    family_state = None if family is None else family.device_class == "gaming"
+    if device_state is not None and family_state is not None and device_state != family_state:
+        raise ValueError("Hardware device class conflicts with catalog family")
+    confirmed_state = device_state if device_state is not None else family_state
+    if (
+        confirmed_state is not None
+        and candidate.is_gaming is not None
+        and candidate.is_gaming != confirmed_state
+    ):
+        raise ValueError("Gaming status conflicts with known device class")
+    return confirmed_state if confirmed_state is not None else candidate.is_gaming
 
 
 def _evidence_confidence(hardware: MarketHardware, family: LaptopFamily | None) -> Confidence:
@@ -344,16 +390,11 @@ def _band(result: DealEvaluation, stronger_count: int, policy: DealPolicy) -> De
     return "ordinary"
 
 
-def _validate_candidate(candidate: DealCandidate, policy: DealPolicy) -> None:
-    if not candidate.listing_id:
+def _validate_structural_candidate(candidate: DealCandidate) -> None:
+    if type(candidate.listing_id) is not str or not candidate.listing_id.strip():
         raise ValueError("Listing ID is required")
-    for value in (
-        candidate.asking_price_minor,
-        candidate.known_charger_cost_minor,
-        candidate.known_extra_costs_minor,
-    ):
-        if value is not None and (type(value) is not int or value < 0):
-            raise ValueError("Known deal costs must be non-negative integers")
+    if not isinstance(candidate.seller_eligibility, SellerEligibility):
+        raise ValueError("Invalid seller eligibility")
     if candidate.condition_confidence not in _CONFIDENCE_ORDER or candidate.seller_risk not in (
         "low",
         "medium",
@@ -361,12 +402,28 @@ def _validate_candidate(candidate: DealCandidate, policy: DealPolicy) -> None:
         "unknown",
     ):
         raise ValueError("Invalid confidence or seller risk")
-    if type(candidate.is_gaming) is not bool:
-        raise ValueError("Gaming status must be explicit")
-    if candidate.hardware.device_class and (
-        (candidate.hardware.device_class == "gaming") != candidate.is_gaming
+
+
+def _validate_economics_candidate(candidate: DealCandidate, policy: DealPolicy) -> None:
+    if not isinstance(candidate.hardware, MarketHardware):
+        raise ValueError("Hardware evidence must be structured")
+    if candidate.quick_sale_estimate is not None and not isinstance(
+        candidate.quick_sale_estimate, QuickSaleEstimate
     ):
-        raise ValueError("Gaming status conflicts with known device class")
+        raise ValueError("Quick-sale estimate must be structured or unknown")
+    for value in (
+        candidate.asking_price_minor,
+        candidate.known_charger_cost_minor,
+        candidate.known_extra_costs_minor,
+    ):
+        if value is not None and (type(value) is not int or value < 0):
+            raise ValueError("Known deal costs must be non-negative integers")
+    if candidate.is_gaming is not None and type(candidate.is_gaming) is not bool:
+        raise ValueError("Gaming status must be boolean or unknown")
+    if not isinstance(candidate.condition_signals, tuple) or any(
+        not isinstance(signal, str) for signal in candidate.condition_signals
+    ):
+        raise ValueError("Condition signals must be structured codes")
     allowed = (
         set(policy.condition_policy.hard_reject)
         | set(policy.condition_policy.reserve_triggers)

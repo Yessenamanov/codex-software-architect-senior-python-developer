@@ -85,6 +85,8 @@ def _candidate(
         seller_risk="low",
         is_gaming=False,
     )
+    if changes.get("is_gaming") is True and "hardware" not in changes:
+        changes["hardware"] = replace(candidate.hardware, family=None, device_class="gaming")
     return replace(candidate, **changes)
 
 
@@ -206,6 +208,92 @@ def test_known_non_gaming_charger_cost_is_used_once() -> None:
     assert result.all_in_cost_minor == 117_000
 
 
+@pytest.mark.parametrize("device_class", [None, "unknown"])
+def test_unknown_class_does_not_guess_weak_battery_reserve(device_class: str | None) -> None:
+    hardware = replace(_candidate().hardware, family=None, device_class=device_class)
+    result = _evaluate(
+        _candidate(
+            hardware=hardware,
+            is_gaming=None,
+            condition_signals=("weak_battery_non_gaming",),
+        )
+    )
+    assert result.is_gaming is None
+    assert result.unit_repair_reserve_minor is None
+    assert result.all_in_cost_minor is None
+    assert result.margin_base_minor is None and result.band == "ordinary"
+    assert "gaming_status_unknown_for_weak_battery" in result.unknown_reasons
+
+
+@pytest.mark.parametrize("device_class", [None, "unknown"])
+def test_unknown_class_does_not_guess_charger_fallback(device_class: str | None) -> None:
+    hardware = replace(_candidate().hardware, family=None, device_class=device_class)
+    result = _evaluate(
+        _candidate(
+            hardware=hardware,
+            is_gaming=None,
+            condition_signals=("missing_charger_gaming",),
+        )
+    )
+    assert result.is_gaming is None
+    assert result.charger_accessory_reserve_minor is None
+    assert result.all_in_cost_minor is None and result.margin_base_minor is None
+    assert "gaming_status_unknown_for_missing_charger" in result.unknown_reasons
+
+
+def test_known_charger_cost_can_be_used_with_unknown_class() -> None:
+    hardware = replace(_candidate().hardware, family=None)
+    result = _evaluate(
+        _candidate(
+            hardware=hardware,
+            is_gaming=None,
+            condition_signals=("missing_charger_non_gaming",),
+            known_charger_cost_minor=7_000,
+        )
+    )
+    assert result.is_gaming is None
+    assert result.charger_accessory_reserve_minor == 7_000
+    assert result.all_in_cost_minor == 117_000
+    assert result.applied_reserve_reason_codes == ("missing_charger_known_cost_class_unknown",)
+
+
+def test_confirmed_device_class_or_family_resolves_gaming_status() -> None:
+    gaming_hardware = replace(_candidate().hardware, family=None, device_class="gaming")
+    gaming = _evaluate(
+        _candidate(
+            hardware=gaming_hardware,
+            is_gaming=None,
+            condition_signals=("missing_charger_gaming",),
+        )
+    )
+    non_gaming = _evaluate(
+        _candidate(
+            is_gaming=None,
+            condition_signals=("weak_battery_non_gaming",),
+        )
+    )
+    assert gaming.is_gaming is True and gaming.charger_accessory_reserve_minor == 10_000
+    assert non_gaming.is_gaming is False and non_gaming.unit_repair_reserve_minor == 5_000
+
+
+def test_explicit_gaming_state_cannot_override_confirmed_family() -> None:
+    with pytest.raises(ValueError, match="conflicts"):
+        _evaluate(_candidate(is_gaming=True, hardware=_candidate().hardware))
+
+
+def test_hard_reject_remains_bad_when_class_dependent_cost_is_unknown() -> None:
+    hardware = replace(_candidate().hardware, family=None)
+    result = _evaluate(
+        _candidate(
+            hardware=hardware,
+            is_gaming=None,
+            condition_signals=("liquid_damage", "missing_charger_gaming"),
+        )
+    )
+    assert result.margin_base_minor is None
+    assert result.band == "bad"
+
+
 @pytest.mark.parametrize("signal", POLICY.condition_policy.hard_reject)
 def test_all_hard_reject_categories_beat_large_margin(signal: str) -> None:
     result = _evaluate(
@@ -238,6 +326,25 @@ def test_filtered_seller_is_ineligible_before_economics(eligibility: SellerEligi
     assert result.exclusion_reason == eligibility.value
     assert result.all_in_cost_minor is None and result.hard_reject_reasons == ()
     assert result.stronger_candidate_count is None
+
+
+def test_filtered_seller_skips_condition_and_economics_validation() -> None:
+    base = _candidate()
+    candidate = replace(
+        base,
+        seller_eligibility=SellerEligibility.FILTERED_BLACKLIST,
+        asking_price_minor=-1,
+        quick_sale_estimate=cast(QuickSaleEstimate, object()),
+        known_extra_costs_minor=-1,
+        known_charger_cost_minor=-1,
+        condition_signals=("unrecognized_condition",),
+        is_gaming=cast(bool | None, "invalid"),
+        hardware=replace(base.hardware, device_class="gaming"),
+    )
+    result = _evaluate(candidate)
+    assert result.eligible is False and result.band is None
+    assert result.all_in_cost_minor is None and result.hard_reject_reasons == ()
+    assert result.asking_price_minor is None and result.quick_sale_base_minor is None
 
 
 def test_missing_market_or_asking_price_propagates_unknown() -> None:
@@ -411,6 +518,24 @@ def test_filtered_candidates_do_not_count_as_stronger() -> None:
     filtered = _candidate("filtered", seller_eligibility=SellerEligibility.FILTERED_BLACKLIST)
     result = evaluate_deal_batch((marginal, filtered), POLICY, _catalog())
     assert result[0].stronger_candidate_count == 0 and result[0].band == "potential"
+
+
+def test_hard_rejects_do_not_count_as_stronger_alternatives() -> None:
+    marginal = _candidate("marginal", margin_low=0, margin_base=8_000, margin_high=10_000)
+    rejected = tuple(
+        _candidate(
+            f"rejected-{index}",
+            margin_low=100_000,
+            margin_base=110_000,
+            margin_high=120_000,
+            condition_signals=("cracked_display",),
+        )
+        for index in range(3)
+    )
+    results = evaluate_deal_batch((marginal, *rejected), POLICY, _catalog())
+    assert results[0].stronger_candidate_count == 0
+    assert results[0].band == "potential"
+    assert all(result.band == "bad" for result in results[1:])
 
 
 def test_labels_and_previous_bands_are_not_evaluator_inputs() -> None:
