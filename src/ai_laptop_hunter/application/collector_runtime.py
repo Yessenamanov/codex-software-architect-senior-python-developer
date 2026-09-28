@@ -22,7 +22,9 @@ from ai_laptop_hunter.application.collector_run import (
 )
 from ai_laptop_hunter.application.collector_service import ChromeCollectorRunService
 from ai_laptop_hunter.application.ingestion import IngestOlxListing
+from ai_laptop_hunter.application.market_summary import ObserveMarketSummary
 from ai_laptop_hunter.config.models import ApplicationSettings, SearchSettings
+from ai_laptop_hunter.config.runtime_paths import resolve_runtime_paths
 from ai_laptop_hunter.domain.errors import PersistenceError
 from ai_laptop_hunter.domain.observations import ObservationResult
 from ai_laptop_hunter.infrastructure.collector.loopback import ChromeCollectorLoopbackServer
@@ -32,8 +34,13 @@ from ai_laptop_hunter.infrastructure.collector.protocol import (
     SearchDefinition,
     ServerMessage,
 )
+from ai_laptop_hunter.infrastructure.knowledge_base.json_file import load_knowledge_base
 from ai_laptop_hunter.infrastructure.repositories.listings import SQLiteListingRepository
+from ai_laptop_hunter.infrastructure.repositories.market_summaries import (
+    SQLiteMarketSummaryRepository,
+)
 from ai_laptop_hunter.infrastructure.sqlite import initialize_database
+from ai_laptop_hunter.infrastructure.static_knowledge.hardware_json import load_hardware_catalog
 
 LOGGER = logging.getLogger(__name__)
 _UNSET = object()
@@ -230,6 +237,12 @@ class ChromeCollectorRuntime:
         settings = self._current_settings()
         connection = initialize_database(settings.storage.database_path)
         repository = SQLiteListingRepository(connection)
+        assets = resolve_runtime_paths()
+        market_observer = ObserveMarketSummary(
+            SQLiteMarketSummaryRepository(connection),
+            load_hardware_catalog(assets.hardware_catalog),
+            load_knowledge_base(assets.knowledge_base),
+        )
         coordinator = CollectorRunCoordinator(
             repository,
             IngestOlxListing(repository),
@@ -237,6 +250,7 @@ class ChromeCollectorRuntime:
             allowed_cities=settings.search.cities,
             minimum_price=settings.search.minimum_price,
             maximum_price=settings.search.maximum_price,
+            market_observer=market_observer,
         )
 
         async def handle(message: ClientMessage) -> ServerMessage | None:

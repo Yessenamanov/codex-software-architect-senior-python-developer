@@ -69,7 +69,9 @@ POLICY_SHAPE: dict[str, Any] = {
             "high_confidence_min": "integer",
             "medium_confidence_min": "integer",
         },
+        "high_confidence_max_spread_ratio": "number",
         "quick_sale_quantiles": {"low": "number", "base": "number", "high": "number"},
+        "confidence_quantiles": {"median": "number", "upper": "number"},
         "insufficient_evidence": "text",
         "disappearance_proxy": {
             "enabled": "boolean",

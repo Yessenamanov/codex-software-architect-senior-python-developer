@@ -1,0 +1,165 @@
+"""Current-only SQLite market summary projection, separate from detail listings."""
+
+from __future__ import annotations
+
+import sqlite3
+from datetime import UTC, datetime
+
+from ai_laptop_hunter.domain.errors import PersistenceError
+from ai_laptop_hunter.domain.market_evidence import (
+    MarketCandidate,
+    MarketComparable,
+    MarketHardware,
+    SummaryMarketObservation,
+)
+
+
+class SQLiteMarketSummaryRepository:
+    def __init__(self, connection: sqlite3.Connection) -> None:
+        self._connection = connection
+
+    def upsert(self, observation: SummaryMarketObservation) -> None:
+        if observation.observed_at.tzinfo is None:
+            raise ValueError("Market observation timestamp must include a timezone")
+        seen_at = observation.observed_at.astimezone(UTC).isoformat(timespec="seconds")
+        hardware = observation.hardware
+        try:
+            with self._connection:
+                self._connection.execute(
+                    """
+                    INSERT INTO market_summaries (
+                        listing_id, city_key, asking_price_minor, currency_code,
+                        first_seen_at, last_seen_at, title_sha256, cpu, gpu, gpu_kind,
+                        ram_gb, ssd_gb, brand, family, device_class, exact_model_key,
+                        evidence_quality, parser_version, catalog_version,
+                        knowledge_version, last_run_id, search_minimum_price_minor,
+                        search_maximum_price_minor, search_bounds_known, bounded_newest_first
+                    ) VALUES (
+                        ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+                    )
+                    ON CONFLICT(listing_id) DO UPDATE SET
+                        city_key = excluded.city_key,
+                        asking_price_minor = excluded.asking_price_minor,
+                        currency_code = excluded.currency_code,
+                        last_seen_at = excluded.last_seen_at,
+                        title_sha256 = excluded.title_sha256,
+                        cpu = excluded.cpu,
+                        gpu = excluded.gpu,
+                        gpu_kind = excluded.gpu_kind,
+                        ram_gb = excluded.ram_gb,
+                        ssd_gb = excluded.ssd_gb,
+                        brand = excluded.brand,
+                        family = excluded.family,
+                        device_class = excluded.device_class,
+                        exact_model_key = excluded.exact_model_key,
+                        evidence_quality = excluded.evidence_quality,
+                        parser_version = excluded.parser_version,
+                        catalog_version = excluded.catalog_version,
+                        knowledge_version = excluded.knowledge_version,
+                        last_run_id = excluded.last_run_id,
+                        search_minimum_price_minor = excluded.search_minimum_price_minor,
+                        search_maximum_price_minor = excluded.search_maximum_price_minor,
+                        search_bounds_known = excluded.search_bounds_known,
+                        bounded_newest_first = excluded.bounded_newest_first
+                    """,
+                    (
+                        observation.listing_id,
+                        observation.city_key,
+                        observation.asking_price_minor,
+                        observation.currency_code,
+                        seen_at,
+                        seen_at,
+                        observation.title_sha256,
+                        hardware.cpu,
+                        hardware.gpu,
+                        hardware.gpu_kind,
+                        hardware.ram_gb,
+                        hardware.ssd_gb,
+                        hardware.brand,
+                        hardware.family,
+                        hardware.device_class,
+                        hardware.exact_model_key,
+                        observation.evidence_quality,
+                        observation.parser_version,
+                        observation.catalog_version,
+                        observation.knowledge_version,
+                        observation.run_id,
+                        observation.search_minimum_price_minor,
+                        observation.search_maximum_price_minor,
+                        int(observation.search_bounds_known),
+                        int(observation.bounded_newest_first),
+                    ),
+                )
+        except sqlite3.Error as error:
+            raise PersistenceError("Unable to persist market summary") from error
+
+    def candidate(self, listing_id: str) -> MarketCandidate | None:
+        row = self._connection.execute(
+            """
+            SELECT city_key, cpu, gpu, gpu_kind, ram_gb, ssd_gb, brand, family,
+                   device_class, exact_model_key
+            FROM market_summaries WHERE listing_id = ?
+            """,
+            (listing_id,),
+        ).fetchone()
+        if row is None:
+            return None
+        return MarketCandidate(
+            listing_id=listing_id,
+            city_key=str(row[0]),
+            hardware=MarketHardware(
+                cpu=row[1],
+                gpu=row[2],
+                gpu_kind=row[3],
+                ram_gb=row[4],
+                ssd_gb=row[5],
+                brand=row[6],
+                family=row[7],
+                device_class=row[8],
+                exact_model_key=row[9],
+            ),
+        )
+
+    def comparables_in_city(self, city_key: str) -> tuple[MarketComparable, ...]:
+        rows = self._connection.execute(
+            """
+            SELECT m.listing_id, m.city_key, m.asking_price_minor, m.currency_code,
+                   m.last_seen_at, m.cpu, m.gpu, m.gpu_kind, m.ram_gb, m.ssd_gb,
+                   m.brand, m.family, m.device_class, m.exact_model_key,
+                   m.evidence_quality, a.eligibility_status,
+                   m.bounded_newest_first, m.search_minimum_price_minor,
+                   m.search_maximum_price_minor, m.search_bounds_known
+            FROM market_summaries AS m
+            LEFT JOIN advertisements AS a ON a.listing_id = m.listing_id
+            WHERE m.city_key = ?
+            ORDER BY m.listing_id
+            """,
+            (city_key,),
+        ).fetchall()
+        return tuple(
+            MarketComparable(
+                listing_id=str(row[0]),
+                city_key=str(row[1]),
+                price_minor=None if row[2] is None else int(row[2]),
+                currency_code=None if row[3] is None else str(row[3]),
+                observed_at=datetime.fromisoformat(str(row[4])),
+                hardware=MarketHardware(
+                    cpu=row[5],
+                    gpu=row[6],
+                    gpu_kind=row[7],
+                    ram_gb=row[8],
+                    ssd_gb=row[9],
+                    brand=row[10],
+                    family=row[11],
+                    device_class=row[12],
+                    exact_model_key=row[13],
+                ),
+                evidence_quality=row[14],
+                eligibility_status=row[15],
+                bounded_newest_first=bool(row[16]),
+                search_minimum_price_minor=row[17],
+                search_maximum_price_minor=row[18],
+                search_bounds_known=bool(row[19]),
+            )
+            for row in rows
+        )

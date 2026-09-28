@@ -54,6 +54,8 @@ class HardwareCatalog:
     cpu_models: tuple[CpuModel, ...]
     gpu_models: tuple[GpuModel, ...]
     laptop_families: tuple[LaptopFamily, ...]
+    ram_buckets_gb: tuple[int, ...]
+    ssd_buckets_gb: tuple[int, ...]
     metadata: FrozenObject
 
     def cpu_for(self, canonical: str) -> CpuModel | None:

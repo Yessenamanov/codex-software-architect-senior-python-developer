@@ -5,12 +5,15 @@ from __future__ import annotations
 from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Literal
+from urllib.parse import parse_qs, urlsplit
 from uuid import uuid4
 
 from ai_laptop_hunter.application.ingestion import IngestOlxListing
+from ai_laptop_hunter.application.market_summary import ObserveMarketSummary
 from ai_laptop_hunter.domain.errors import SourceContractError
+from ai_laptop_hunter.domain.geography import normalize_city
 from ai_laptop_hunter.domain.listings import ListingDetails, ListingSummary
 from ai_laptop_hunter.domain.money import parse_olx_kzt_price
 from ai_laptop_hunter.domain.observations import ObservationResult
@@ -62,13 +65,18 @@ class CollectorRunCoordinator:
         allowed_cities: tuple[str, ...] = (),
         minimum_price: int | None = None,
         maximum_price: int | None = None,
+        market_observer: ObserveMarketSummary | None = None,
+        clock: Callable[[], datetime] | None = None,
     ) -> None:
         self._repository = repository
         self._ingestion = ingestion
         self._observation_recorded = observation_recorded
-        self._allowed_cities = frozenset(_normalize_city(city) for city in allowed_cities)
+        self._allowed_cities = frozenset(normalize_city(city) for city in allowed_cities)
         self._minimum_price = minimum_price
         self._maximum_price = maximum_price
+        self._market_observer = market_observer
+        self._clock = clock or (lambda: datetime.now(UTC))
+        self._search_bounds: dict[str, tuple[int | None, int | None, bool]] = {}
         self._run_id: str | None = None
         self._recent_run_ids: deque[str] = deque(maxlen=_MAX_RECENT_RUN_IDS)
         self._state: RunState = "idle"
@@ -120,6 +128,7 @@ class CollectorRunCoordinator:
         self._error_code = None
         self._error_detail = None
         self._target_count = message.max_detail_pages
+        self._search_bounds = {search.search_id: _price_bounds(search.url) for search in searches}
         self._summaries.clear()
         self._detail_requested.clear()
         self._detail_ingested.clear()
@@ -136,7 +145,7 @@ class CollectorRunCoordinator:
         """Apply persisted search filters before the next run without replacing state."""
         if self._state in {"requested", "running"}:
             raise SourceContractError("Cannot change collector filters during an active run")
-        self._allowed_cities = frozenset(_normalize_city(city) for city in allowed_cities)
+        self._allowed_cities = frozenset(normalize_city(city) for city in allowed_cities)
         self._minimum_price = minimum_price
         self._maximum_price = maximum_price
 
@@ -270,6 +279,19 @@ class CollectorRunCoordinator:
                 raise SourceContractError("One listing ID was associated with multiple URLs")
             needs_detail = False
         else:
+            if self._market_observer is not None:
+                minimum, maximum, known = self._search_bounds.get(
+                    message.search_id, (None, None, False)
+                )
+                self._market_observer.execute(
+                    summary,
+                    observed_at=self._clock(),
+                    run_id=message.run_id,
+                    source_parser_version=message.parser_contract_version,
+                    search_minimum_price_minor=minimum,
+                    search_maximum_price_minor=maximum,
+                    search_bounds_known=known,
+                )
             self._summaries[summary.source_id] = summary
             needs_detail = (
                 len(self._processed_ids) < self._target_count
@@ -337,7 +359,7 @@ class CollectorRunCoordinator:
     def _city_allowed(self, location_text: str | None) -> bool:
         if not self._allowed_cities:
             return True
-        return _normalize_city(location_text) in self._allowed_cities
+        return normalize_city(location_text) in self._allowed_cities
 
     def _price_allowed(self, price_text: str | None) -> bool:
         parsed = parse_olx_kzt_price(price_text)
@@ -358,7 +380,7 @@ class CollectorRunCoordinator:
             stored.source_url != summary.source_url
             or stored.title != summary.title
             or stored.current_price_minor != price_minor
-            or _normalize_city(stored.location_text) != _normalize_city(summary.location_date_text)
+            or normalize_city(stored.location_text) != normalize_city(summary.location_date_text)
         )
 
     def _require_active_run(self, run_id: str) -> None:
@@ -375,8 +397,15 @@ def _request_id() -> str:
     return uuid4().hex
 
 
-def _normalize_city(location_text: str | None) -> str:
-    if not location_text:
-        return ""
-    city = location_text.split(" - ", 1)[0].split(",", 1)[0]
-    return " ".join(city.casefold().split())
+def _price_bounds(url: str) -> tuple[int | None, int | None, bool]:
+    query = parse_qs(urlsplit(url).query, keep_blank_values=True)
+    bounds: list[int | None] = []
+    for key in ("search[filter_float_price:from]", "search[filter_float_price:to]"):
+        values = query.get(key)
+        if values is None:
+            bounds.append(None)
+        elif len(values) == 1 and values[0].isdecimal():
+            bounds.append(int(values[0]))
+        else:
+            return None, None, False
+    return bounds[0], bounds[1], True

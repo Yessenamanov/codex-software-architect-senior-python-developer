@@ -92,10 +92,15 @@
       "high_confidence_min": 8,
       "medium_confidence_min": 4
     },
+    "high_confidence_max_spread_ratio": 0.35,
     "quick_sale_quantiles": {
       "low": 0.2,
       "base": 0.3,
       "high": 0.4
+    },
+    "confidence_quantiles": {
+      "median": 0.5,
+      "upper": 0.8
     },
     "insufficient_evidence": "expand comparator level A->B->C->D within the same city; if effective sample size remains <4, quick-sale price is unknown and candidate may only enter exploration",
     "disappearance_proxy": {

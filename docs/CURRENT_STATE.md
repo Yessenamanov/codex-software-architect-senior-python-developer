@@ -14,9 +14,10 @@ The currently installed Windows test build that passed the live Chrome collectio
 
 `b1bfc319febd1d4db89131245f16afe1b9010fc1`
 
-The deal-intelligence design package began as documentation/draft resources. Stage 1 now loads
-validated runtime catalog/policy assets and extracts CPU/GPU evidence, without activating pricing
-or scoring. The first design commit is:
+The deal-intelligence design package began as documentation/draft resources. Stage 1 loads
+validated runtime catalog/policy assets and extracts CPU/GPU evidence. Stage 2 records received
+summary-card market evidence and provides a same-city quick-sale estimator; deal scoring remains
+inactive. The first design commit is:
 
 `c4faa4f667be5fc554c57b4c543348655edb7e45`
 
@@ -53,6 +54,9 @@ Implemented now:
 - durable background photo/OCR analysis queue;
 - evidence-first CPU/GPU/RAM/SSD extraction with catalog normalization and source conflicts;
 - validated runtime hardware catalog and deal-policy assets (policy evaluation is not active);
+- one current, minimal market-summary record per received listing, independent of detail ingestion;
+- same-city A/B/C/D comparables and policy-weighted quick-sale ranges with effective sample,
+  confidence, and bounded-coverage metadata, available as an application use case;
 - exact-model curated knowledge base for three preserved model families;
 - seller eligibility gating;
 - Windows/Telegram notification infrastructure;
@@ -61,8 +65,7 @@ Implemented now:
 
 Not implemented yet:
 
-- automatic local market comparables from summary-card observations;
-- conservative quick-sale price/margin ranges;
+- cost, margin, and deal-band evaluation using the quick-sale range;
 - bootstrap Hot/Potential/Ordinary/Bad deal policy;
 - summary-first ranking before detail navigation;
 - collector protocol `2.0`;
@@ -122,7 +125,8 @@ The 2026-09-28 audit found and closed the following design traps in the document
 8. **Breaking transport semantics require a protocol bump.** No future semantic change may remain
    under `1.0` merely because the JSON shape still parses.
 9. **Stage 1 resources are validated runtime assets.** Their loaders, package inclusion and build
-   checks are implemented. Later market/deal stages still require their own persistence and tests.
+   checks are implemented. Stage 2 adds separate summary-market persistence and tests; deal-band
+   evaluation still requires its own implementation.
 
 See `docs/LOGIC_AUDIT_2026-09-28.md` for the full audit record.
 
@@ -140,9 +144,9 @@ authorized/configured navigation budget; it must not use ranking as a reason to 
 
 1. Done in Stage 1: strict loaders for deal policy and hardware catalog, wheel/PyInstaller assets,
    packaged-asset validation, safe hardware normalization, and GPU extraction.
-2. Add lightweight, retention-aware summary-market persistence.
-3. Implement same-city comparator selection, weighted robust quick-sale ranges, confidence, cost
-   reserves, and explainable deal bands.
+2. Done in Stage 2: lightweight summary-market persistence, same-city comparator selection,
+   weighted robust quick-sale ranges, confidence, and limited-coverage reporting.
+3. Add cost reserves and explainable deal bands without treating an asking price as a confirmed sale.
 4. Add versioned deal-evaluation persistence and surface the explanation in Hot/Potential views.
 5. Implement protocol `2.0`: summary phase -> desktop ordered detail plan -> detail phase, with
    explicit handshake capability/build identity.

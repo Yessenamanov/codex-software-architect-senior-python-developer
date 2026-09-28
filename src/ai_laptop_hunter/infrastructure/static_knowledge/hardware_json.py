@@ -82,6 +82,8 @@ def load_hardware_catalog(path: Path) -> HardwareCatalog:
             cpu_models=cpus,
             gpu_models=gpus,
             laptop_families=families,
+            ram_buckets_gb=tuple(data["memory"]["capacity_buckets_gb"]),
+            ssd_buckets_gb=tuple(data["storage"]["ssd_capacity_buckets_gb"]),
             metadata=frozen_object(
                 {
                     key: value

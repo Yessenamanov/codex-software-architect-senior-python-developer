@@ -25,6 +25,7 @@ def test_initial_migration_creates_core_tables(tmp_path: Path) -> None:
         "deal_events",
         "listing_label_events",
         "source_retention_runs",
+        "market_summaries",
     } <= tables
     assert applied_versions == [
         ("0001_initial.sql",),
@@ -36,6 +37,7 @@ def test_initial_migration_creates_core_tables(tmp_path: Path) -> None:
         ("0007_nullable_analysis_confidence.sql",),
         ("0008_analysis_jobs.sql",),
         ("0009_rating_feedback_and_retention.sql",),
+        ("0010_market_summaries.sql",),
     ]
 
 
@@ -51,7 +53,46 @@ def test_migrations_are_idempotent(tmp_path: Path) -> None:
     finally:
         second_connection.close()
 
-    assert migration_count == 9
+    assert migration_count == 10
+
+
+def test_market_summary_upgrade_from_0009_preserves_existing_data(tmp_path: Path) -> None:
+    connection = sqlite3.connect(tmp_path / "stage-one.sqlite3")
+    connection.execute("PRAGMA foreign_keys = ON")
+    migrations = files("ai_laptop_hunter.infrastructure.migrations")
+    connection.execute("CREATE TABLE schema_migrations (version TEXT PRIMARY KEY)")
+    try:
+        for index in range(1, 10):
+            candidates = tuple(
+                item for item in migrations.iterdir() if item.name.startswith(f"{index:04d}_")
+            )
+            assert len(candidates) == 1
+            connection.executescript(candidates[0].read_text(encoding="utf-8"))
+            connection.execute(
+                "INSERT INTO schema_migrations(version) VALUES (?)", (candidates[0].name,)
+            )
+        connection.execute(
+            """
+            INSERT INTO advertisements (
+                listing_id, source_url, title, first_seen_at, last_seen_at, status
+            ) VALUES ('kept', 'https://www.olx.kz/d/obyavlenie/x-IDkept.html', 'Old title',
+                      '2026-09-01T00:00:00Z', '2026-09-01T00:00:00Z', 'active')
+            """
+        )
+        connection.commit()
+
+        apply_migrations(connection)
+
+        assert connection.execute(
+            "SELECT title FROM advertisements WHERE listing_id = 'kept'"
+        ).fetchone() == ("Old title",)
+        assert connection.execute("SELECT COUNT(*) FROM market_summaries").fetchone() == (0,)
+        assert connection.execute("PRAGMA integrity_check").fetchone() == ("ok",)
+        assert connection.execute(
+            "SELECT version FROM schema_migrations ORDER BY version DESC LIMIT 1"
+        ).fetchone() == ("0010_market_summaries.sql",)
+    finally:
+        connection.close()
 
 
 def test_deals_can_retain_unknown_historical_values(tmp_path: Path) -> None:

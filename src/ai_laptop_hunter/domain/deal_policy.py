@@ -41,10 +41,15 @@ class DealProfile:
 class MarketLearningPolicy:
     recency_half_life_days: int
     maximum_observation_age_days: int
+    outlier_iqr_multiplier: float
+    medium_effective_sample_min: int
+    high_effective_sample_min: int
+    high_confidence_max_spread_ratio: float
     source_weights: Mapping[str, float]
     similarity_weights: Mapping[str, float]
     evidence_weights: Mapping[str, float]
     quick_sale_quantiles: Mapping[str, float]
+    confidence_quantiles: Mapping[str, float]
     same_city_only: bool
     disappearance_proxy_enabled: bool
 
@@ -69,5 +74,6 @@ class DealPolicy:
     schema_version: str
     profile: DealProfile
     market_learning: MarketLearningPolicy
+    comparator_levels: Mapping[str, tuple[str, ...]]
     condition_policy: ConditionPolicy
     sections: FrozenObject

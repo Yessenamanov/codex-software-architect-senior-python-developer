@@ -68,6 +68,12 @@ def load_deal_policy(path: Path) -> DealPolicy:
             schema_version="1",
             profile=_profile(data["profile"]),
             market_learning=_market_learning(data["market_learning"]),
+            comparator_levels=MappingProxyType(
+                {
+                    level: tuple(item["requirements"])
+                    for level, item in data["comparator_levels"].items()
+                }
+            ),
             condition_policy=_condition_policy(data["condition_policy"]),
             sections=sections,
         )
@@ -104,6 +110,10 @@ def _market_learning(data: dict[str, Any]) -> MarketLearningPolicy:
     return MarketLearningPolicy(
         recency_half_life_days=data["recency_half_life_days"],
         maximum_observation_age_days=data["maximum_observation_age_days"],
+        outlier_iqr_multiplier=float(data["outlier_filter"]["multiplier"]),
+        medium_effective_sample_min=data["effective_sample_size"]["medium_confidence_min"],
+        high_effective_sample_min=data["effective_sample_size"]["high_confidence_min"],
+        high_confidence_max_spread_ratio=float(data["high_confidence_max_spread_ratio"]),
         source_weights=MappingProxyType(
             {key: float(value) for key, value in data["source_weights"].items()}
         ),
@@ -115,6 +125,9 @@ def _market_learning(data: dict[str, Any]) -> MarketLearningPolicy:
         ),
         quick_sale_quantiles=MappingProxyType(
             {key: float(value) for key, value in data["quick_sale_quantiles"].items()}
+        ),
+        confidence_quantiles=MappingProxyType(
+            {key: float(value) for key, value in data["confidence_quantiles"].items()}
         ),
         same_city_only=data["same_city_only"],
         disappearance_proxy_enabled=data["disappearance_proxy"]["enabled"],
@@ -237,6 +250,11 @@ def _validate_semantics(data: dict[str, Any]) -> None:
     quantiles = market["quick_sale_quantiles"]
     if not 0 < quantiles["low"] < quantiles["base"] < quantiles["high"] < 1:
         raise ValueError("quick-sale quantiles must increase within zero and one")
+    confidence_quantiles = market["confidence_quantiles"]
+    if not 0 < confidence_quantiles["median"] < confidence_quantiles["upper"] < 1:
+        raise ValueError("confidence quantiles must increase within zero and one")
+    if market["high_confidence_max_spread_ratio"] <= 0:
+        raise ValueError("high-confidence spread limit must be positive")
     if market["evidence_weights"]["ambiguous_hardware"] != 0:
         raise ValueError("ambiguous hardware cannot receive numeric market weight")
     for key, weight in market["source_weights"].items():

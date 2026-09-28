@@ -1,0 +1,300 @@
+import sqlite3
+from datetime import UTC, datetime, timedelta
+from hashlib import sha256
+from pathlib import Path
+
+from ai_laptop_hunter.application.collector_run import CollectorRunCoordinator
+from ai_laptop_hunter.application.ingestion import IngestOlxListing
+from ai_laptop_hunter.application.market_summary import ObserveMarketSummary
+from ai_laptop_hunter.application.quick_sale_market import EstimateQuickSaleForListing
+from ai_laptop_hunter.domain.geography import normalize_city
+from ai_laptop_hunter.domain.quick_sale import QuickSaleMarketEstimator
+from ai_laptop_hunter.infrastructure.collector.protocol import (
+    PROTOCOL_VERSION,
+    ListingDetailMessage,
+    ListingDetailPayload,
+    ListingDispositionMessage,
+    ListingSummaryMessage,
+    ListingSummaryPayload,
+    RunStartedMessage,
+    SearchDefinition,
+)
+from ai_laptop_hunter.infrastructure.knowledge_base.json_file import load_knowledge_base
+from ai_laptop_hunter.infrastructure.repositories.listings import SQLiteListingRepository
+from ai_laptop_hunter.infrastructure.repositories.market_summaries import (
+    SQLiteMarketSummaryRepository,
+)
+from ai_laptop_hunter.infrastructure.sqlite import initialize_database
+from ai_laptop_hunter.infrastructure.static_knowledge.deal_policy_json import load_deal_policy
+from ai_laptop_hunter.infrastructure.static_knowledge.hardware_json import load_hardware_catalog
+
+NOW = datetime(2026, 9, 28, 9, 0, tzinfo=UTC)
+ROOT = Path(__file__).parents[1]
+TITLE = "Dell Latitude 7420 Intel Core i5-1135G7 Intel Iris Xe 16 GB RAM 512 GB SSD"
+
+
+def _coordinator(connection: sqlite3.Connection, times: list[datetime]) -> CollectorRunCoordinator:
+    listings = SQLiteListingRepository(connection)
+    market = SQLiteMarketSummaryRepository(connection)
+    observer = ObserveMarketSummary(
+        market,
+        load_hardware_catalog(ROOT / "resources" / "hardware_catalog.v1.json"),
+        load_knowledge_base(ROOT / "resources" / "knowledge_base.json"),
+    )
+    return CollectorRunCoordinator(
+        listings,
+        IngestOlxListing(listings),
+        allowed_cities=("Экибастуз",),
+        market_observer=observer,
+        clock=lambda: times[0],
+    )
+
+
+def _start(coordinator: CollectorRunCoordinator, run_id: str) -> None:
+    coordinator.create_run_request(
+        (
+            SearchDefinition(
+                search_id="notebooks",
+                url=(
+                    "https://www.olx.kz/list/q-notebook/?search%5Border%5D=created_at%3Adesc"
+                    "&search%5Bfilter_float_price%3Afrom%5D=50000"
+                    "&search%5Bfilter_float_price%3Ato%5D=250000"
+                ),
+            ),
+        ),
+        NOW + timedelta(days=1),
+        max_detail_pages=10,
+        navigation_timeout_ms=30_000,
+        minimum_delay_ms=1_000,
+        run_id=run_id,
+    )
+    coordinator.handle(
+        RunStartedMessage(
+            type="run_started",
+            protocol_version=PROTOCOL_VERSION,
+            request_id=f"started-{run_id}",
+            run_id=run_id,
+        )
+    )
+
+
+def _summary(
+    run_id: str,
+    *,
+    listing_id: str = "fixture1",
+    price: str = "175 000 тг.",
+    title: str = TITLE,
+    city: str = "Экибастуз - Сегодня",
+) -> ListingSummaryMessage:
+    return ListingSummaryMessage(
+        type="listing_summary",
+        protocol_version=PROTOCOL_VERSION,
+        request_id=f"summary-{run_id}-{listing_id}",
+        run_id=run_id,
+        search_id="notebooks",
+        parser_contract_version="olx.kz-2026-09-08.1",
+        observed_at=NOW,
+        listing=ListingSummaryPayload(
+            listing_id=listing_id,
+            listing_url=f"https://www.olx.kz/d/obyavlenie/example-ID{listing_id}.html",
+            title=title,
+            price_text=price,
+            location_date_text=city,
+            preview_image_url="https://fixture.apollo.olxcdn.com/preview.jpg",
+        ),
+    )
+
+
+def _detail(run_id: str) -> ListingDetailMessage:
+    return ListingDetailMessage(
+        type="listing_detail",
+        protocol_version=PROTOCOL_VERSION,
+        request_id=f"detail-{run_id}",
+        run_id=run_id,
+        parser_contract_version="olx.kz-2026-09-08.1",
+        observed_at=NOW,
+        listing=ListingDetailPayload(
+            listing_id="fixture1",
+            listing_url="https://www.olx.kz/d/obyavlenie/example-IDfixture1.html",
+            title=TITLE,
+            price_text="175 000 тг.",
+            description="Private description",
+            published_at_text="Today",
+            photo_urls=("https://fixture.apollo.olxcdn.com/private.jpg",),
+        ),
+    )
+
+
+def test_first_summary_and_repeated_unchanged_summary_update_one_market_row(
+    tmp_path: Path,
+) -> None:
+    connection = initialize_database(tmp_path / "market.sqlite3")
+    times = [NOW]
+    first = _coordinator(connection, times)
+    _start(first, "first")
+    disposition = first.handle(_summary("first"))
+    assert isinstance(disposition, ListingDispositionMessage)
+    assert disposition.needs_detail is True
+    first.handle(_detail("first"))
+
+    times[0] = NOW + timedelta(hours=1)
+    second = _coordinator(connection, times)
+    _start(second, "second")
+    unchanged = second.handle(_summary("second"))
+    assert isinstance(unchanged, ListingDispositionMessage)
+    assert unchanged.needs_detail is False
+    row = connection.execute(
+        """SELECT city_key, asking_price_minor, currency_code, first_seen_at,
+                  last_seen_at, title_sha256, cpu, gpu, gpu_kind, ram_gb, ssd_gb,
+                  brand, family, device_class, exact_model_key, evidence_quality,
+                  last_run_id, search_minimum_price_minor, search_maximum_price_minor,
+                  search_bounds_known, bounded_newest_first FROM market_summaries"""
+    ).fetchone()
+
+    assert connection.execute("SELECT COUNT(*) FROM market_summaries").fetchone() == (1,)
+    assert row[:6] == (
+        "экибастуз",
+        175_000,
+        "KZT",
+        NOW.isoformat(timespec="seconds"),
+        times[0].isoformat(timespec="seconds"),
+        sha256(TITLE.encode()).hexdigest(),
+    )
+    assert row[6:14] == (
+        "Intel Core i5-1135G7",
+        "Intel Iris Xe Graphics",
+        "integrated",
+        16,
+        512,
+        "Dell",
+        "Latitude",
+        "business",
+    )
+    assert row[14] is not None and row[15:] == (
+        "exact_summary",
+        "second",
+        50_000,
+        250_000,
+        1,
+        1,
+    )
+    columns = {item[1] for item in connection.execute("PRAGMA table_info(market_summaries)")}
+    assert not columns & {"title", "source_url", "description", "photo_urls_json", "seller_data"}
+    assert connection.execute("SELECT COUNT(*) FROM listing_snapshots").fetchone() == (1,)
+    connection.close()
+
+
+def test_price_change_updates_current_ask_without_new_comparable(tmp_path: Path) -> None:
+    connection = initialize_database(tmp_path / "market.sqlite3")
+    times = [NOW]
+    coordinator = _coordinator(connection, times)
+    _start(coordinator, "first")
+    coordinator.handle(_summary("first"))
+    times[0] += timedelta(minutes=15)
+    second = _coordinator(connection, times)
+    _start(second, "second")
+    second.handle(_summary("second", price="160 000 тг."))
+
+    assert connection.execute(
+        "SELECT asking_price_minor, last_run_id FROM market_summaries"
+    ).fetchone() == (160_000, "second")
+    assert len(SQLiteMarketSummaryRepository(connection).comparables_in_city("экибастуз")) == 1
+    connection.close()
+
+
+def test_unknown_hardware_is_not_guessed_and_disappearance_is_not_sale(tmp_path: Path) -> None:
+    connection = initialize_database(tmp_path / "market.sqlite3")
+    coordinator = _coordinator(connection, [NOW])
+    _start(coordinator, "first")
+    disposition = coordinator.handle(
+        _summary("first", title="Laptop 3050 16 GB RAM", city="Астана - Сегодня")
+    )
+    assert isinstance(disposition, ListingDispositionMessage)
+    assert disposition.needs_detail is False
+    assert connection.execute(
+        "SELECT city_key, cpu, gpu, family, evidence_quality FROM market_summaries"
+    ).fetchone() == ("астана", None, None, None, "ambiguous")
+    assert connection.execute("SELECT COUNT(*) FROM advertisements").fetchone() == (0,)
+
+    next_run = _coordinator(connection, [NOW + timedelta(days=1)])
+    _start(next_run, "later")
+    next_run.handle(_summary("later", listing_id="fixture2"))
+    assert connection.execute(
+        "SELECT last_run_id FROM market_summaries WHERE listing_id = 'fixture1'"
+    ).fetchone() == ("first",)
+    assert "status" not in {
+        item[1] for item in connection.execute("PRAGMA table_info(market_summaries)")
+    }
+    connection.close()
+
+
+def test_city_normalization_and_known_filtered_seller_are_reused(tmp_path: Path) -> None:
+    assert normalize_city("  Экибастуз, район - Сегодня  ") == "экибастуз"
+    assert (
+        len(
+            {normalize_city(city) for city in ("Экибастуз", "Павлодар", "Аксу", "Астана", "Алматы")}
+        )
+        == 5
+    )
+    connection = initialize_database(tmp_path / "market.sqlite3")
+    coordinator = _coordinator(connection, [NOW])
+    _start(coordinator, "first")
+    coordinator.handle(_summary("first"))
+    coordinator.handle(_detail("first"))
+    connection.execute(
+        "UPDATE advertisements SET eligibility_status = 'filtered_commercial' "
+        "WHERE listing_id = 'fixture1'"
+    )
+    connection.commit()
+
+    comparables = SQLiteMarketSummaryRepository(connection).comparables_in_city("экибастуз")
+    assert len(comparables) == 1
+    assert comparables[0].eligibility_status == "filtered_commercial"
+    connection.close()
+
+
+def test_ambiguous_title_keeps_cpu_and_gpu_unknown(tmp_path: Path) -> None:
+    connection = initialize_database(tmp_path / "market.sqlite3")
+    coordinator = _coordinator(connection, [NOW])
+    _start(coordinator, "ambiguous")
+    coordinator.handle(
+        _summary(
+            "ambiguous",
+            title=(
+                "Dell Latitude 7420 Intel Core i5-1135G7 i7-1165G7 "
+                "NVIDIA RTX3050Ti RTX3060 16 GB RAM 512 GB SSD"
+            ),
+        )
+    )
+    assert connection.execute(
+        "SELECT cpu, gpu, exact_model_key, evidence_quality FROM market_summaries"
+    ).fetchone() == (None, None, None, "ambiguous")
+    connection.close()
+
+
+def test_persisted_same_city_estimate_never_reads_seed_deals(tmp_path: Path) -> None:
+    connection = initialize_database(tmp_path / "market.sqlite3")
+    coordinator = _coordinator(connection, [NOW])
+    _start(coordinator, "market")
+    for listing_id in ("candidate", "a", "b", "c", "d"):
+        coordinator.handle(_summary("market", listing_id=listing_id))
+    connection.execute(
+        """INSERT INTO deals (model, currency_code, status, created_at, updated_at)
+           VALUES ('Seed', 'KZT', 'closed_sold', '2026-09-01', '2026-09-01')"""
+    )
+    connection.commit()
+    catalog = load_hardware_catalog(ROOT / "resources" / "hardware_catalog.v1.json")
+    estimator = QuickSaleMarketEstimator(
+        load_deal_policy(ROOT / "resources" / "deal_policy.v1.json"), catalog
+    )
+    market = SQLiteMarketSummaryRepository(connection)
+
+    estimate = EstimateQuickSaleForListing(market, estimator).execute("candidate", as_of=NOW)
+
+    assert estimate is not None
+    assert estimate.comparator_level == "A"
+    assert estimate.physical_comparable_count == 4
+    assert estimate.comparable_listing_ids == ("a", "b", "c", "d")
+    assert estimate.coverage_limited is True
+    assert market.candidate("missing") is None
+    connection.close()

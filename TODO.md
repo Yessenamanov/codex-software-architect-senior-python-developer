@@ -14,10 +14,10 @@ collector disabled until its acceptance gates pass:
    loopback were both restarted between accepted runs and reconnected with the persisted
    pairing. Complete a longer bounded soak only after OLX supplies the authorized request
    limit; scheduled collection remains disabled until then.
-4. **Deal-intelligence v1 (next implementation priority):** make Hunter useful at zero labels.
-   Implement the versioned hardware/deal resources, context-safe GPU/hardware parsing,
-   retention-aware summary-market observations, same-city comparables, quick-sale/margin ranges,
-   explainable deal bands, then collector protocol 2.0 summary-first ranking.
+4. **Deal-intelligence v1 (in progress):** Stage 1 provides versioned hardware/deal resources and
+   context-safe parsing. Stage 2 records summary-market observations and estimates same-city
+   quick-sale ranges. Next add costs/margins and explainable deal bands, then collector protocol
+   2.0 summary-first ranking.
 5. **Personal calibration (after bootstrap acceptance):** export human labels and evaluate any
    learned policy on an untouched identity/time holdout. Labels improve personalization; they do
    not block the bootstrap policy.
@@ -108,10 +108,11 @@ must not be enabled until those gates and the relevant stage acceptance tests pa
   runtime JSON names and include them in wheel/PyInstaller/installer asset checks.
 - [x] Implement longest/specific, token-boundary CPU/GPU normalization and GPU extraction; reject
   bare numeric GPU aliases. Defect signals remain data, without an automatic hard-reject parser.
-- [ ] Add retention-aware summary-market observations. Summary-only hardware evidence must be
-  lower-weight than detail/OCR-confirmed evidence.
-- [ ] Implement same-city A→D comparator selection, IQR filtering, weighted quantiles/effective
-  sample size, quick-sale ranges, costs, confidence, and explainable Hot/Potential/Ordinary/Bad.
+- [x] Add retention-aware summary-market observations with weaker summary-only hardware evidence
+  than detail/OCR-confirmed synthetic evidence.
+- [x] Implement same-city A→D comparator selection, IQR filtering, weighted quantiles/effective
+  sample size, quick-sale ranges, confidence, and bounded-coverage metadata.
+- [ ] Add costs and explainable Hot/Potential/Ordinary/Bad deal bands.
 - [ ] Keep current historical seed deals out of live price samples until each record has sufficient
   city, actual sale-time, and comparable hardware metadata.
 - [ ] Keep disappearance-based sale/liquidity inference disabled until an explicit coverage or

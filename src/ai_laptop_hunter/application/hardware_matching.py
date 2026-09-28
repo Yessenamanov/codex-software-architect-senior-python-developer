@@ -53,8 +53,22 @@ class HardwareMatcher:
     def family(self, text: str) -> HardwareMatch | None:
         return self._first(text, self.catalog.laptop_families, "family")
 
+    def cpu_matches(self, text: str) -> tuple[HardwareMatch, ...]:
+        return self._matches(text, self.catalog.cpu_models, "cpu")
+
+    def gpu_matches(self, text: str) -> tuple[HardwareMatch, ...]:
+        return self._matches(text, self.catalog.gpu_models, "gpu")
+
+    def family_matches(self, text: str) -> tuple[HardwareMatch, ...]:
+        return self._matches(text, self.catalog.laptop_families, "family")
+
     @staticmethod
     def _first(text: str, models: Iterable[_Model], kind: str) -> HardwareMatch | None:
+        matches = HardwareMatcher._matches(text, models, kind)
+        return matches[0] if matches else None
+
+    @staticmethod
+    def _matches(text: str, models: Iterable[_Model], kind: str) -> tuple[HardwareMatch, ...]:
         words = (
             _gpu_words(text)
             if kind == "gpu"
@@ -109,8 +123,19 @@ class HardwareMatcher:
                             HardwareMatch(model, alias, start, end),
                         )
                     )
-        best = min(candidates, key=lambda item: item[:4]) if candidates else None
-        return best[4] if best else None
+        matches: list[HardwareMatch] = []
+        identities: set[str | tuple[str, str]] = set()
+        for _, _, _, _, match in sorted(candidates, key=lambda item: item[:4]):
+            model = match.model
+            identity = (
+                (model.brand.casefold(), model.family.casefold())
+                if isinstance(model, LaptopFamily)
+                else model.canonical
+            )
+            if identity not in identities:
+                identities.add(identity)
+                matches.append(match)
+        return tuple(matches)
 
 
 def _gpu_words(text: str) -> tuple[tuple[str, int, int], ...]:
