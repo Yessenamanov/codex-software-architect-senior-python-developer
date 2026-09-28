@@ -1,0 +1,2661 @@
+{
+  "schema_version": "1",
+  "status": "draft",
+  "purpose": "Bootstrap parsing/comparator priors for used-laptop deal selection. Tiers are ordinal matching aids, not benchmark scores or deal verdicts.",
+  "coverage": {
+    "cpu_models": 98,
+    "gpu_models": 74,
+    "laptop_families": 39
+  },
+  "comparison_tier_scale": {
+    "cpu": {
+      "min": 1,
+      "max": 7,
+      "rule": "Compare tier only inside compatible power/use segments; a segment mismatch reduces comparator quality."
+    },
+    "gpu": {
+      "min": 1,
+      "max": 10,
+      "rule": "Dedicated and integrated GPUs are separate classes. Laptop TGP can materially change value."
+    }
+  },
+  "normalization": {
+    "casefold": true,
+    "collapse_whitespace": true,
+    "preserve_suffixes": [
+      "U",
+      "P",
+      "H",
+      "HS",
+      "HX",
+      "HK",
+      "G1",
+      "G4",
+      "G7",
+      "Ti",
+      "Super"
+    ],
+    "amd_7000_rule": "Use exact model/architecture mapping; the first digit alone must never determine performance.",
+    "gpu_rule": "Never treat a desktop GPU name as equivalent to a laptop GPU without laptop evidence."
+  },
+  "cpu_models": [
+    {
+      "canonical": "Intel Processor N95",
+      "vendor": "intel",
+      "architecture": "Alder Lake-N",
+      "segment": "entry",
+      "market_bucket": "entry",
+      "comparison_tier": 1,
+      "aliases": [
+        "N95",
+        "Intel N95"
+      ]
+    },
+    {
+      "canonical": "Intel Processor N100",
+      "vendor": "intel",
+      "architecture": "Alder Lake-N",
+      "segment": "entry",
+      "market_bucket": "entry",
+      "comparison_tier": 1,
+      "aliases": [
+        "N100",
+        "Intel N100"
+      ]
+    },
+    {
+      "canonical": "Intel Processor N200",
+      "vendor": "intel",
+      "architecture": "Alder Lake-N",
+      "segment": "entry",
+      "market_bucket": "entry",
+      "comparison_tier": 1,
+      "aliases": [
+        "N200",
+        "Intel N200"
+      ]
+    },
+    {
+      "canonical": "Intel Core i3-6006U",
+      "vendor": "intel",
+      "architecture": "Skylake",
+      "segment": "U",
+      "market_bucket": "legacy",
+      "comparison_tier": 1,
+      "aliases": [
+        "i3-6006U",
+        "6006U"
+      ]
+    },
+    {
+      "canonical": "Intel Core i3-7020U",
+      "vendor": "intel",
+      "architecture": "Kaby Lake",
+      "segment": "U",
+      "market_bucket": "legacy",
+      "comparison_tier": 1,
+      "aliases": [
+        "i3-7020U",
+        "7020U"
+      ]
+    },
+    {
+      "canonical": "Intel Core i5-7200U",
+      "vendor": "intel",
+      "architecture": "Kaby Lake",
+      "segment": "U",
+      "market_bucket": "legacy",
+      "comparison_tier": 2,
+      "aliases": [
+        "i5-7200U",
+        "7200U"
+      ]
+    },
+    {
+      "canonical": "Intel Core i7-7500U",
+      "vendor": "intel",
+      "architecture": "Kaby Lake",
+      "segment": "U",
+      "market_bucket": "legacy",
+      "comparison_tier": 2,
+      "aliases": [
+        "i7-7500U",
+        "7500U"
+      ]
+    },
+    {
+      "canonical": "Intel Core i3-8130U",
+      "vendor": "intel",
+      "architecture": "Kaby Lake Refresh",
+      "segment": "U",
+      "market_bucket": "budget",
+      "comparison_tier": 2,
+      "aliases": [
+        "i3-8130U",
+        "8130U"
+      ]
+    },
+    {
+      "canonical": "Intel Core i5-8250U",
+      "vendor": "intel",
+      "architecture": "Kaby Lake Refresh",
+      "segment": "U",
+      "market_bucket": "mainstream_old",
+      "comparison_tier": 3,
+      "aliases": [
+        "i5-8250U",
+        "8250U"
+      ]
+    },
+    {
+      "canonical": "Intel Core i5-8265U",
+      "vendor": "intel",
+      "architecture": "Whiskey Lake",
+      "segment": "U",
+      "market_bucket": "mainstream_old",
+      "comparison_tier": 3,
+      "aliases": [
+        "i5-8265U",
+        "8265U"
+      ]
+    },
+    {
+      "canonical": "Intel Core i5-8350U",
+      "vendor": "intel",
+      "architecture": "Kaby Lake Refresh",
+      "segment": "U",
+      "market_bucket": "mainstream_old",
+      "comparison_tier": 3,
+      "aliases": [
+        "i5-8350U",
+        "8350U"
+      ]
+    },
+    {
+      "canonical": "Intel Core i7-8550U",
+      "vendor": "intel",
+      "architecture": "Kaby Lake Refresh",
+      "segment": "U",
+      "market_bucket": "mainstream_old",
+      "comparison_tier": 3,
+      "aliases": [
+        "i7-8550U",
+        "8550U"
+      ]
+    },
+    {
+      "canonical": "Intel Core i7-8565U",
+      "vendor": "intel",
+      "architecture": "Whiskey Lake",
+      "segment": "U",
+      "market_bucket": "mainstream_old",
+      "comparison_tier": 3,
+      "aliases": [
+        "i7-8565U",
+        "8565U"
+      ]
+    },
+    {
+      "canonical": "Intel Core i7-8650U",
+      "vendor": "intel",
+      "architecture": "Kaby Lake Refresh",
+      "segment": "U",
+      "market_bucket": "mainstream_old",
+      "comparison_tier": 3,
+      "aliases": [
+        "i7-8650U",
+        "8650U"
+      ]
+    },
+    {
+      "canonical": "Intel Core i5-8300H",
+      "vendor": "intel",
+      "architecture": "Coffee Lake",
+      "segment": "H",
+      "market_bucket": "performance_value",
+      "comparison_tier": 4,
+      "aliases": [
+        "i5-8300H",
+        "8300H"
+      ]
+    },
+    {
+      "canonical": "Intel Core i7-8750H",
+      "vendor": "intel",
+      "architecture": "Coffee Lake",
+      "segment": "H",
+      "market_bucket": "performance_value",
+      "comparison_tier": 5,
+      "aliases": [
+        "i7-8750H",
+        "8750H"
+      ]
+    },
+    {
+      "canonical": "Intel Core i5-9300H",
+      "vendor": "intel",
+      "architecture": "Coffee Lake Refresh",
+      "segment": "H",
+      "market_bucket": "performance_value",
+      "comparison_tier": 4,
+      "aliases": [
+        "i5-9300H",
+        "9300H"
+      ]
+    },
+    {
+      "canonical": "Intel Core i7-9750H",
+      "vendor": "intel",
+      "architecture": "Coffee Lake Refresh",
+      "segment": "H",
+      "market_bucket": "performance_value",
+      "comparison_tier": 5,
+      "aliases": [
+        "i7-9750H",
+        "9750H"
+      ]
+    },
+    {
+      "canonical": "Intel Core i3-10110U",
+      "vendor": "intel",
+      "architecture": "Comet Lake",
+      "segment": "U",
+      "market_bucket": "budget",
+      "comparison_tier": 2,
+      "aliases": [
+        "i3-10110U",
+        "10110U"
+      ]
+    },
+    {
+      "canonical": "Intel Core i5-10210U",
+      "vendor": "intel",
+      "architecture": "Comet Lake",
+      "segment": "U",
+      "market_bucket": "mainstream_old",
+      "comparison_tier": 3,
+      "aliases": [
+        "i5-10210U",
+        "10210U"
+      ]
+    },
+    {
+      "canonical": "Intel Core i7-10510U",
+      "vendor": "intel",
+      "architecture": "Comet Lake",
+      "segment": "U",
+      "market_bucket": "mainstream_old",
+      "comparison_tier": 3,
+      "aliases": [
+        "i7-10510U",
+        "10510U"
+      ]
+    },
+    {
+      "canonical": "Intel Core i3-1005G1",
+      "vendor": "intel",
+      "architecture": "Ice Lake",
+      "segment": "U",
+      "market_bucket": "budget",
+      "comparison_tier": 2,
+      "aliases": [
+        "i3-1005G1",
+        "1005G1"
+      ]
+    },
+    {
+      "canonical": "Intel Core i5-1035G1",
+      "vendor": "intel",
+      "architecture": "Ice Lake",
+      "segment": "U",
+      "market_bucket": "mainstream_old",
+      "comparison_tier": 3,
+      "aliases": [
+        "i5-1035G1",
+        "1035G1"
+      ]
+    },
+    {
+      "canonical": "Intel Core i5-1035G4",
+      "vendor": "intel",
+      "architecture": "Ice Lake",
+      "segment": "U",
+      "market_bucket": "mainstream_old",
+      "comparison_tier": 3,
+      "aliases": [
+        "i5-1035G4",
+        "1035G4"
+      ]
+    },
+    {
+      "canonical": "Intel Core i5-1035G7",
+      "vendor": "intel",
+      "architecture": "Ice Lake",
+      "segment": "U",
+      "market_bucket": "mainstream_old",
+      "comparison_tier": 3,
+      "aliases": [
+        "i5-1035G7",
+        "1035G7"
+      ]
+    },
+    {
+      "canonical": "Intel Core i7-1065G7",
+      "vendor": "intel",
+      "architecture": "Ice Lake",
+      "segment": "U",
+      "market_bucket": "mainstream_old",
+      "comparison_tier": 4,
+      "aliases": [
+        "i7-1065G7",
+        "1065G7"
+      ]
+    },
+    {
+      "canonical": "Intel Core i5-10300H",
+      "vendor": "intel",
+      "architecture": "Comet Lake",
+      "segment": "H",
+      "market_bucket": "performance_value",
+      "comparison_tier": 4,
+      "aliases": [
+        "i5-10300H",
+        "10300H"
+      ]
+    },
+    {
+      "canonical": "Intel Core i7-10750H",
+      "vendor": "intel",
+      "architecture": "Comet Lake",
+      "segment": "H",
+      "market_bucket": "performance_value",
+      "comparison_tier": 5,
+      "aliases": [
+        "i7-10750H",
+        "10750H"
+      ]
+    },
+    {
+      "canonical": "Intel Core i3-1115G4",
+      "vendor": "intel",
+      "architecture": "Tiger Lake",
+      "segment": "U",
+      "market_bucket": "budget",
+      "comparison_tier": 3,
+      "aliases": [
+        "i3-1115G4",
+        "1115G4"
+      ]
+    },
+    {
+      "canonical": "Intel Core i5-1135G7",
+      "vendor": "intel",
+      "architecture": "Tiger Lake",
+      "segment": "U",
+      "market_bucket": "mainstream",
+      "comparison_tier": 4,
+      "aliases": [
+        "i5-1135G7",
+        "1135G7"
+      ]
+    },
+    {
+      "canonical": "Intel Core i5-1145G7",
+      "vendor": "intel",
+      "architecture": "Tiger Lake",
+      "segment": "U",
+      "market_bucket": "mainstream",
+      "comparison_tier": 4,
+      "aliases": [
+        "i5-1145G7",
+        "1145G7"
+      ]
+    },
+    {
+      "canonical": "Intel Core i7-1165G7",
+      "vendor": "intel",
+      "architecture": "Tiger Lake",
+      "segment": "U",
+      "market_bucket": "mainstream",
+      "comparison_tier": 4,
+      "aliases": [
+        "i7-1165G7",
+        "1165G7"
+      ]
+    },
+    {
+      "canonical": "Intel Core i7-1185G7",
+      "vendor": "intel",
+      "architecture": "Tiger Lake",
+      "segment": "U",
+      "market_bucket": "mainstream",
+      "comparison_tier": 4,
+      "aliases": [
+        "i7-1185G7",
+        "1185G7"
+      ]
+    },
+    {
+      "canonical": "Intel Core i5-11300H",
+      "vendor": "intel",
+      "architecture": "Tiger Lake",
+      "segment": "H",
+      "market_bucket": "performance_value",
+      "comparison_tier": 4,
+      "aliases": [
+        "i5-11300H",
+        "11300H"
+      ]
+    },
+    {
+      "canonical": "Intel Core i5-11400H",
+      "vendor": "intel",
+      "architecture": "Tiger Lake",
+      "segment": "H",
+      "market_bucket": "performance_value",
+      "comparison_tier": 5,
+      "aliases": [
+        "i5-11400H",
+        "11400H"
+      ]
+    },
+    {
+      "canonical": "Intel Core i7-11800H",
+      "vendor": "intel",
+      "architecture": "Tiger Lake",
+      "segment": "H",
+      "market_bucket": "performance",
+      "comparison_tier": 6,
+      "aliases": [
+        "i7-11800H",
+        "11800H"
+      ]
+    },
+    {
+      "canonical": "Intel Core i3-1215U",
+      "vendor": "intel",
+      "architecture": "Alder Lake",
+      "segment": "U",
+      "market_bucket": "budget",
+      "comparison_tier": 3,
+      "aliases": [
+        "i3-1215U",
+        "1215U"
+      ]
+    },
+    {
+      "canonical": "Intel Core i5-1235U",
+      "vendor": "intel",
+      "architecture": "Alder Lake",
+      "segment": "U",
+      "market_bucket": "mainstream",
+      "comparison_tier": 4,
+      "aliases": [
+        "i5-1235U",
+        "1235U"
+      ]
+    },
+    {
+      "canonical": "Intel Core i7-1255U",
+      "vendor": "intel",
+      "architecture": "Alder Lake",
+      "segment": "U",
+      "market_bucket": "mainstream",
+      "comparison_tier": 5,
+      "aliases": [
+        "i7-1255U",
+        "1255U"
+      ]
+    },
+    {
+      "canonical": "Intel Core i5-1240P",
+      "vendor": "intel",
+      "architecture": "Alder Lake",
+      "segment": "P",
+      "market_bucket": "mainstream",
+      "comparison_tier": 5,
+      "aliases": [
+        "i5-1240P",
+        "1240P"
+      ]
+    },
+    {
+      "canonical": "Intel Core i7-1260P",
+      "vendor": "intel",
+      "architecture": "Alder Lake",
+      "segment": "P",
+      "market_bucket": "upper_mainstream",
+      "comparison_tier": 5,
+      "aliases": [
+        "i7-1260P",
+        "1260P"
+      ]
+    },
+    {
+      "canonical": "Intel Core i5-12450H",
+      "vendor": "intel",
+      "architecture": "Alder Lake",
+      "segment": "H",
+      "market_bucket": "performance_value",
+      "comparison_tier": 5,
+      "aliases": [
+        "i5-12450H",
+        "12450H"
+      ]
+    },
+    {
+      "canonical": "Intel Core i5-12500H",
+      "vendor": "intel",
+      "architecture": "Alder Lake",
+      "segment": "H",
+      "market_bucket": "performance",
+      "comparison_tier": 6,
+      "aliases": [
+        "i5-12500H",
+        "12500H"
+      ]
+    },
+    {
+      "canonical": "Intel Core i7-12650H",
+      "vendor": "intel",
+      "architecture": "Alder Lake",
+      "segment": "H",
+      "market_bucket": "performance",
+      "comparison_tier": 6,
+      "aliases": [
+        "i7-12650H",
+        "12650H"
+      ]
+    },
+    {
+      "canonical": "Intel Core i7-12700H",
+      "vendor": "intel",
+      "architecture": "Alder Lake",
+      "segment": "H",
+      "market_bucket": "performance",
+      "comparison_tier": 6,
+      "aliases": [
+        "i7-12700H",
+        "12700H"
+      ]
+    },
+    {
+      "canonical": "Intel Core i3-1315U",
+      "vendor": "intel",
+      "architecture": "Raptor Lake",
+      "segment": "U",
+      "market_bucket": "budget",
+      "comparison_tier": 3,
+      "aliases": [
+        "i3-1315U",
+        "1315U"
+      ]
+    },
+    {
+      "canonical": "Intel Core i5-1335U",
+      "vendor": "intel",
+      "architecture": "Raptor Lake",
+      "segment": "U",
+      "market_bucket": "mainstream",
+      "comparison_tier": 5,
+      "aliases": [
+        "i5-1335U",
+        "1335U"
+      ]
+    },
+    {
+      "canonical": "Intel Core i7-1355U",
+      "vendor": "intel",
+      "architecture": "Raptor Lake",
+      "segment": "U",
+      "market_bucket": "upper_mainstream",
+      "comparison_tier": 5,
+      "aliases": [
+        "i7-1355U",
+        "1355U"
+      ]
+    },
+    {
+      "canonical": "Intel Core i5-1340P",
+      "vendor": "intel",
+      "architecture": "Raptor Lake",
+      "segment": "P",
+      "market_bucket": "upper_mainstream",
+      "comparison_tier": 5,
+      "aliases": [
+        "i5-1340P",
+        "1340P"
+      ]
+    },
+    {
+      "canonical": "Intel Core i5-13420H",
+      "vendor": "intel",
+      "architecture": "Raptor Lake",
+      "segment": "H",
+      "market_bucket": "performance_value",
+      "comparison_tier": 5,
+      "aliases": [
+        "i5-13420H",
+        "13420H"
+      ]
+    },
+    {
+      "canonical": "Intel Core i5-13500H",
+      "vendor": "intel",
+      "architecture": "Raptor Lake",
+      "segment": "H",
+      "market_bucket": "performance",
+      "comparison_tier": 6,
+      "aliases": [
+        "i5-13500H",
+        "13500H"
+      ]
+    },
+    {
+      "canonical": "Intel Core i7-13620H",
+      "vendor": "intel",
+      "architecture": "Raptor Lake",
+      "segment": "H",
+      "market_bucket": "performance",
+      "comparison_tier": 6,
+      "aliases": [
+        "i7-13620H",
+        "13620H"
+      ]
+    },
+    {
+      "canonical": "Intel Core i7-13700H",
+      "vendor": "intel",
+      "architecture": "Raptor Lake",
+      "segment": "H",
+      "market_bucket": "high_performance",
+      "comparison_tier": 7,
+      "aliases": [
+        "i7-13700H",
+        "13700H"
+      ]
+    },
+    {
+      "canonical": "Intel Core i5-14450HX",
+      "vendor": "intel",
+      "architecture": "Raptor Lake Refresh",
+      "segment": "HX",
+      "market_bucket": "high_performance",
+      "comparison_tier": 7,
+      "aliases": [
+        "i5-14450HX",
+        "14450HX"
+      ]
+    },
+    {
+      "canonical": "Intel Core i7-14650HX",
+      "vendor": "intel",
+      "architecture": "Raptor Lake Refresh",
+      "segment": "HX",
+      "market_bucket": "high_performance",
+      "comparison_tier": 7,
+      "aliases": [
+        "i7-14650HX",
+        "14650HX"
+      ]
+    },
+    {
+      "canonical": "Intel Core Ultra 5 125H",
+      "vendor": "intel",
+      "architecture": "Meteor Lake",
+      "segment": "H",
+      "market_bucket": "upper_mainstream",
+      "comparison_tier": 6,
+      "aliases": [
+        "Core Ultra 5 125H",
+        "Ultra 5 125H",
+        "125H"
+      ]
+    },
+    {
+      "canonical": "Intel Core Ultra 7 155H",
+      "vendor": "intel",
+      "architecture": "Meteor Lake",
+      "segment": "H",
+      "market_bucket": "high_performance",
+      "comparison_tier": 7,
+      "aliases": [
+        "Core Ultra 7 155H",
+        "Ultra 7 155H",
+        "155H"
+      ]
+    },
+    {
+      "canonical": "Intel Core 5 120U",
+      "vendor": "intel",
+      "architecture": "Series 1",
+      "segment": "U",
+      "market_bucket": "mainstream",
+      "comparison_tier": 5,
+      "aliases": [
+        "Core 5 120U",
+        "120U"
+      ]
+    },
+    {
+      "canonical": "Intel Core 7 150U",
+      "vendor": "intel",
+      "architecture": "Series 1",
+      "segment": "U",
+      "market_bucket": "upper_mainstream",
+      "comparison_tier": 5,
+      "aliases": [
+        "Core 7 150U",
+        "150U"
+      ]
+    },
+    {
+      "canonical": "AMD Ryzen 3 2200U",
+      "vendor": "amd",
+      "architecture": "Zen",
+      "segment": "U",
+      "market_bucket": "legacy",
+      "comparison_tier": 1,
+      "aliases": [
+        "Ryzen 3 2200U",
+        "R3 2200U",
+        "2200U"
+      ]
+    },
+    {
+      "canonical": "AMD Ryzen 5 2500U",
+      "vendor": "amd",
+      "architecture": "Zen",
+      "segment": "U",
+      "market_bucket": "budget",
+      "comparison_tier": 2,
+      "aliases": [
+        "Ryzen 5 2500U",
+        "R5 2500U",
+        "2500U"
+      ]
+    },
+    {
+      "canonical": "AMD Ryzen 7 2700U",
+      "vendor": "amd",
+      "architecture": "Zen",
+      "segment": "U",
+      "market_bucket": "budget",
+      "comparison_tier": 2,
+      "aliases": [
+        "Ryzen 7 2700U",
+        "R7 2700U",
+        "2700U"
+      ]
+    },
+    {
+      "canonical": "AMD Ryzen 3 3200U",
+      "vendor": "amd",
+      "architecture": "Zen+",
+      "segment": "U",
+      "market_bucket": "budget",
+      "comparison_tier": 2,
+      "aliases": [
+        "Ryzen 3 3200U",
+        "R3 3200U",
+        "3200U"
+      ]
+    },
+    {
+      "canonical": "AMD Ryzen 3 3250U",
+      "vendor": "amd",
+      "architecture": "Zen+",
+      "segment": "U",
+      "market_bucket": "budget",
+      "comparison_tier": 2,
+      "aliases": [
+        "Ryzen 3 3250U",
+        "R3 3250U",
+        "3250U"
+      ]
+    },
+    {
+      "canonical": "AMD Ryzen 5 3500U",
+      "vendor": "amd",
+      "architecture": "Zen+",
+      "segment": "U",
+      "market_bucket": "budget",
+      "comparison_tier": 2,
+      "aliases": [
+        "Ryzen 5 3500U",
+        "R5 3500U",
+        "3500U"
+      ]
+    },
+    {
+      "canonical": "AMD Ryzen 7 3700U",
+      "vendor": "amd",
+      "architecture": "Zen+",
+      "segment": "U",
+      "market_bucket": "mainstream_old",
+      "comparison_tier": 3,
+      "aliases": [
+        "Ryzen 7 3700U",
+        "R7 3700U",
+        "3700U"
+      ]
+    },
+    {
+      "canonical": "AMD Ryzen 3 4300U",
+      "vendor": "amd",
+      "architecture": "Zen 2",
+      "segment": "U",
+      "market_bucket": "budget",
+      "comparison_tier": 3,
+      "aliases": [
+        "Ryzen 3 4300U",
+        "R3 4300U",
+        "4300U"
+      ]
+    },
+    {
+      "canonical": "AMD Ryzen 5 4500U",
+      "vendor": "amd",
+      "architecture": "Zen 2",
+      "segment": "U",
+      "market_bucket": "mainstream_old",
+      "comparison_tier": 4,
+      "aliases": [
+        "Ryzen 5 4500U",
+        "R5 4500U",
+        "4500U"
+      ]
+    },
+    {
+      "canonical": "AMD Ryzen 5 4600U",
+      "vendor": "amd",
+      "architecture": "Zen 2",
+      "segment": "U",
+      "market_bucket": "mainstream_old",
+      "comparison_tier": 4,
+      "aliases": [
+        "Ryzen 5 4600U",
+        "R5 4600U",
+        "4600U"
+      ]
+    },
+    {
+      "canonical": "AMD Ryzen 7 4700U",
+      "vendor": "amd",
+      "architecture": "Zen 2",
+      "segment": "U",
+      "market_bucket": "mainstream_old",
+      "comparison_tier": 4,
+      "aliases": [
+        "Ryzen 7 4700U",
+        "R7 4700U",
+        "4700U"
+      ]
+    },
+    {
+      "canonical": "AMD Ryzen 7 4800U",
+      "vendor": "amd",
+      "architecture": "Zen 2",
+      "segment": "U",
+      "market_bucket": "mainstream",
+      "comparison_tier": 5,
+      "aliases": [
+        "Ryzen 7 4800U",
+        "R7 4800U",
+        "4800U"
+      ]
+    },
+    {
+      "canonical": "AMD Ryzen 5 4600H",
+      "vendor": "amd",
+      "architecture": "Zen 2",
+      "segment": "H",
+      "market_bucket": "performance_value",
+      "comparison_tier": 5,
+      "aliases": [
+        "Ryzen 5 4600H",
+        "R5 4600H",
+        "4600H"
+      ]
+    },
+    {
+      "canonical": "AMD Ryzen 7 4800H",
+      "vendor": "amd",
+      "architecture": "Zen 2",
+      "segment": "H",
+      "market_bucket": "performance",
+      "comparison_tier": 6,
+      "aliases": [
+        "Ryzen 7 4800H",
+        "R7 4800H",
+        "4800H"
+      ]
+    },
+    {
+      "canonical": "AMD Ryzen 3 5300U",
+      "vendor": "amd",
+      "architecture": "Zen 2",
+      "segment": "U",
+      "market_bucket": "budget",
+      "comparison_tier": 3,
+      "aliases": [
+        "Ryzen 3 5300U",
+        "R3 5300U",
+        "5300U"
+      ]
+    },
+    {
+      "canonical": "AMD Ryzen 5 5500U",
+      "vendor": "amd",
+      "architecture": "Zen 2",
+      "segment": "U",
+      "market_bucket": "mainstream_old",
+      "comparison_tier": 4,
+      "aliases": [
+        "Ryzen 5 5500U",
+        "R5 5500U",
+        "5500U"
+      ]
+    },
+    {
+      "canonical": "AMD Ryzen 5 5600U",
+      "vendor": "amd",
+      "architecture": "Zen 3",
+      "segment": "U",
+      "market_bucket": "mainstream",
+      "comparison_tier": 5,
+      "aliases": [
+        "Ryzen 5 5600U",
+        "R5 5600U",
+        "5600U"
+      ]
+    },
+    {
+      "canonical": "AMD Ryzen 7 5700U",
+      "vendor": "amd",
+      "architecture": "Zen 2",
+      "segment": "U",
+      "market_bucket": "mainstream",
+      "comparison_tier": 5,
+      "aliases": [
+        "Ryzen 7 5700U",
+        "R7 5700U",
+        "5700U"
+      ]
+    },
+    {
+      "canonical": "AMD Ryzen 7 5800U",
+      "vendor": "amd",
+      "architecture": "Zen 3",
+      "segment": "U",
+      "market_bucket": "upper_mainstream",
+      "comparison_tier": 5,
+      "aliases": [
+        "Ryzen 7 5800U",
+        "R7 5800U",
+        "5800U"
+      ]
+    },
+    {
+      "canonical": "AMD Ryzen 5 5600H",
+      "vendor": "amd",
+      "architecture": "Zen 3",
+      "segment": "H",
+      "market_bucket": "performance_value",
+      "comparison_tier": 5,
+      "aliases": [
+        "Ryzen 5 5600H",
+        "R5 5600H",
+        "5600H"
+      ]
+    },
+    {
+      "canonical": "AMD Ryzen 7 5800H",
+      "vendor": "amd",
+      "architecture": "Zen 3",
+      "segment": "H",
+      "market_bucket": "performance",
+      "comparison_tier": 6,
+      "aliases": [
+        "Ryzen 7 5800H",
+        "R7 5800H",
+        "5800H"
+      ]
+    },
+    {
+      "canonical": "AMD Ryzen 9 5900HX",
+      "vendor": "amd",
+      "architecture": "Zen 3",
+      "segment": "HX",
+      "market_bucket": "high_performance",
+      "comparison_tier": 7,
+      "aliases": [
+        "Ryzen 9 5900HX",
+        "R9 5900HX",
+        "5900HX"
+      ]
+    },
+    {
+      "canonical": "AMD Ryzen 5 6600U",
+      "vendor": "amd",
+      "architecture": "Zen 3+",
+      "segment": "U",
+      "market_bucket": "mainstream",
+      "comparison_tier": 5,
+      "aliases": [
+        "Ryzen 5 6600U",
+        "R5 6600U",
+        "6600U"
+      ]
+    },
+    {
+      "canonical": "AMD Ryzen 7 6800U",
+      "vendor": "amd",
+      "architecture": "Zen 3+",
+      "segment": "U",
+      "market_bucket": "upper_mainstream",
+      "comparison_tier": 6,
+      "aliases": [
+        "Ryzen 7 6800U",
+        "R7 6800U",
+        "6800U"
+      ]
+    },
+    {
+      "canonical": "AMD Ryzen 5 6600H",
+      "vendor": "amd",
+      "architecture": "Zen 3+",
+      "segment": "H",
+      "market_bucket": "performance_value",
+      "comparison_tier": 6,
+      "aliases": [
+        "Ryzen 5 6600H",
+        "R5 6600H",
+        "6600H"
+      ]
+    },
+    {
+      "canonical": "AMD Ryzen 7 6800H",
+      "vendor": "amd",
+      "architecture": "Zen 3+",
+      "segment": "H",
+      "market_bucket": "performance",
+      "comparison_tier": 6,
+      "aliases": [
+        "Ryzen 7 6800H",
+        "R7 6800H",
+        "6800H"
+      ]
+    },
+    {
+      "canonical": "AMD Ryzen 9 6900HX",
+      "vendor": "amd",
+      "architecture": "Zen 3+",
+      "segment": "HX",
+      "market_bucket": "high_performance",
+      "comparison_tier": 7,
+      "aliases": [
+        "Ryzen 9 6900HX",
+        "R9 6900HX",
+        "6900HX"
+      ]
+    },
+    {
+      "canonical": "AMD Ryzen 3 7320U",
+      "vendor": "amd",
+      "architecture": "Zen 2",
+      "segment": "U",
+      "market_bucket": "budget",
+      "comparison_tier": 2,
+      "aliases": [
+        "Ryzen 3 7320U",
+        "R3 7320U",
+        "7320U"
+      ]
+    },
+    {
+      "canonical": "AMD Ryzen 5 7520U",
+      "vendor": "amd",
+      "architecture": "Zen 2",
+      "segment": "U",
+      "market_bucket": "budget",
+      "comparison_tier": 3,
+      "aliases": [
+        "Ryzen 5 7520U",
+        "R5 7520U",
+        "7520U"
+      ]
+    },
+    {
+      "canonical": "AMD Ryzen 3 7330U",
+      "vendor": "amd",
+      "architecture": "Zen 3",
+      "segment": "U",
+      "market_bucket": "mainstream_old",
+      "comparison_tier": 4,
+      "aliases": [
+        "Ryzen 3 7330U",
+        "R3 7330U",
+        "7330U"
+      ]
+    },
+    {
+      "canonical": "AMD Ryzen 5 7530U",
+      "vendor": "amd",
+      "architecture": "Zen 3",
+      "segment": "U",
+      "market_bucket": "mainstream",
+      "comparison_tier": 5,
+      "aliases": [
+        "Ryzen 5 7530U",
+        "R5 7530U",
+        "7530U"
+      ]
+    },
+    {
+      "canonical": "AMD Ryzen 7 7730U",
+      "vendor": "amd",
+      "architecture": "Zen 3",
+      "segment": "U",
+      "market_bucket": "upper_mainstream",
+      "comparison_tier": 5,
+      "aliases": [
+        "Ryzen 7 7730U",
+        "R7 7730U",
+        "7730U"
+      ]
+    },
+    {
+      "canonical": "AMD Ryzen 5 7535HS",
+      "vendor": "amd",
+      "architecture": "Zen 3+",
+      "segment": "HS",
+      "market_bucket": "performance_value",
+      "comparison_tier": 6,
+      "aliases": [
+        "Ryzen 5 7535HS",
+        "R5 7535HS",
+        "7535HS"
+      ]
+    },
+    {
+      "canonical": "AMD Ryzen 7 7735HS",
+      "vendor": "amd",
+      "architecture": "Zen 3+",
+      "segment": "HS",
+      "market_bucket": "performance",
+      "comparison_tier": 6,
+      "aliases": [
+        "Ryzen 7 7735HS",
+        "R7 7735HS",
+        "7735HS"
+      ]
+    },
+    {
+      "canonical": "AMD Ryzen 5 7640HS",
+      "vendor": "amd",
+      "architecture": "Zen 4",
+      "segment": "HS",
+      "market_bucket": "performance",
+      "comparison_tier": 6,
+      "aliases": [
+        "Ryzen 5 7640HS",
+        "R5 7640HS",
+        "7640HS"
+      ]
+    },
+    {
+      "canonical": "AMD Ryzen 7 7840HS",
+      "vendor": "amd",
+      "architecture": "Zen 4",
+      "segment": "HS",
+      "market_bucket": "high_performance",
+      "comparison_tier": 7,
+      "aliases": [
+        "Ryzen 7 7840HS",
+        "R7 7840HS",
+        "7840HS"
+      ]
+    },
+    {
+      "canonical": "AMD Ryzen 9 7940HS",
+      "vendor": "amd",
+      "architecture": "Zen 4",
+      "segment": "HS",
+      "market_bucket": "high_performance",
+      "comparison_tier": 7,
+      "aliases": [
+        "Ryzen 9 7940HS",
+        "R9 7940HS",
+        "7940HS"
+      ]
+    },
+    {
+      "canonical": "AMD Ryzen 5 8645HS",
+      "vendor": "amd",
+      "architecture": "Zen 4",
+      "segment": "HS",
+      "market_bucket": "performance",
+      "comparison_tier": 6,
+      "aliases": [
+        "Ryzen 5 8645HS",
+        "R5 8645HS",
+        "8645HS"
+      ]
+    },
+    {
+      "canonical": "AMD Ryzen 7 8845HS",
+      "vendor": "amd",
+      "architecture": "Zen 4",
+      "segment": "HS",
+      "market_bucket": "high_performance",
+      "comparison_tier": 7,
+      "aliases": [
+        "Ryzen 7 8845HS",
+        "R7 8845HS",
+        "8845HS"
+      ]
+    }
+  ],
+  "gpu_models": [
+    {
+      "canonical": "Intel HD Graphics 520",
+      "vendor": "intel",
+      "kind": "integrated",
+      "comparison_tier": 1,
+      "aliases": [
+        "HD 520",
+        "Intel HD 520"
+      ],
+      "tgp_sensitive": false
+    },
+    {
+      "canonical": "Intel HD Graphics 620",
+      "vendor": "intel",
+      "kind": "integrated",
+      "comparison_tier": 1,
+      "aliases": [
+        "HD 620",
+        "Intel HD 620"
+      ],
+      "tgp_sensitive": false
+    },
+    {
+      "canonical": "Intel UHD Graphics 600",
+      "vendor": "intel",
+      "kind": "integrated",
+      "comparison_tier": 1,
+      "aliases": [
+        "UHD 600",
+        "Intel UHD 600"
+      ],
+      "tgp_sensitive": false
+    },
+    {
+      "canonical": "Intel UHD Graphics 605",
+      "vendor": "intel",
+      "kind": "integrated",
+      "comparison_tier": 1,
+      "aliases": [
+        "UHD 605",
+        "Intel UHD 605"
+      ],
+      "tgp_sensitive": false
+    },
+    {
+      "canonical": "Intel UHD Graphics 620",
+      "vendor": "intel",
+      "kind": "integrated",
+      "comparison_tier": 2,
+      "aliases": [
+        "UHD 620",
+        "Intel UHD 620"
+      ],
+      "tgp_sensitive": false
+    },
+    {
+      "canonical": "Intel UHD Graphics Xe G4",
+      "vendor": "intel",
+      "kind": "integrated",
+      "comparison_tier": 2,
+      "aliases": [
+        "UHD Xe G4",
+        "Xe G4"
+      ],
+      "tgp_sensitive": false
+    },
+    {
+      "canonical": "Intel Iris Plus G7",
+      "vendor": "intel",
+      "kind": "integrated",
+      "comparison_tier": 3,
+      "aliases": [
+        "Iris Plus G7",
+        "Intel Iris Plus"
+      ],
+      "tgp_sensitive": false
+    },
+    {
+      "canonical": "Intel Iris Xe Graphics",
+      "vendor": "intel",
+      "kind": "integrated",
+      "comparison_tier": 3,
+      "aliases": [
+        "Iris Xe",
+        "Intel Iris Xe"
+      ],
+      "tgp_sensitive": false
+    },
+    {
+      "canonical": "Intel Arc integrated",
+      "vendor": "intel",
+      "kind": "integrated",
+      "comparison_tier": 4,
+      "aliases": [
+        "Intel Arc Graphics",
+        "Arc Graphics"
+      ],
+      "tgp_sensitive": false
+    },
+    {
+      "canonical": "AMD Radeon Vega 3",
+      "vendor": "amd",
+      "kind": "integrated",
+      "comparison_tier": 1,
+      "aliases": [
+        "Vega 3",
+        "Radeon Vega 3"
+      ],
+      "tgp_sensitive": false
+    },
+    {
+      "canonical": "AMD Radeon Vega 6",
+      "vendor": "amd",
+      "kind": "integrated",
+      "comparison_tier": 2,
+      "aliases": [
+        "Vega 6",
+        "Radeon Vega 6"
+      ],
+      "tgp_sensitive": false
+    },
+    {
+      "canonical": "AMD Radeon Vega 7",
+      "vendor": "amd",
+      "kind": "integrated",
+      "comparison_tier": 2,
+      "aliases": [
+        "Vega 7",
+        "Radeon Vega 7"
+      ],
+      "tgp_sensitive": false
+    },
+    {
+      "canonical": "AMD Radeon Vega 8",
+      "vendor": "amd",
+      "kind": "integrated",
+      "comparison_tier": 2,
+      "aliases": [
+        "Vega 8",
+        "Radeon Vega 8"
+      ],
+      "tgp_sensitive": false
+    },
+    {
+      "canonical": "AMD Radeon 610M",
+      "vendor": "amd",
+      "kind": "integrated",
+      "comparison_tier": 2,
+      "aliases": [
+        "Radeon 610M",
+        "610M"
+      ],
+      "tgp_sensitive": false
+    },
+    {
+      "canonical": "AMD Radeon 660M",
+      "vendor": "amd",
+      "kind": "integrated",
+      "comparison_tier": 3,
+      "aliases": [
+        "Radeon 660M",
+        "660M"
+      ],
+      "tgp_sensitive": false
+    },
+    {
+      "canonical": "AMD Radeon 680M",
+      "vendor": "amd",
+      "kind": "integrated",
+      "comparison_tier": 4,
+      "aliases": [
+        "Radeon 680M",
+        "680M"
+      ],
+      "tgp_sensitive": false
+    },
+    {
+      "canonical": "AMD Radeon 740M",
+      "vendor": "amd",
+      "kind": "integrated",
+      "comparison_tier": 3,
+      "aliases": [
+        "Radeon 740M",
+        "740M"
+      ],
+      "tgp_sensitive": false
+    },
+    {
+      "canonical": "AMD Radeon 760M",
+      "vendor": "amd",
+      "kind": "integrated",
+      "comparison_tier": 4,
+      "aliases": [
+        "Radeon 760M",
+        "760M"
+      ],
+      "tgp_sensitive": false
+    },
+    {
+      "canonical": "AMD Radeon 780M",
+      "vendor": "amd",
+      "kind": "integrated",
+      "comparison_tier": 4,
+      "aliases": [
+        "Radeon 780M",
+        "780M"
+      ],
+      "tgp_sensitive": false
+    },
+    {
+      "canonical": "NVIDIA GeForce 920M",
+      "vendor": "nvidia",
+      "kind": "discrete",
+      "comparison_tier": 1,
+      "aliases": [
+        "920M",
+        "GeForce 920M"
+      ],
+      "tgp_sensitive": false
+    },
+    {
+      "canonical": "NVIDIA GeForce 930M",
+      "vendor": "nvidia",
+      "kind": "discrete",
+      "comparison_tier": 1,
+      "aliases": [
+        "930M",
+        "GeForce 930M"
+      ],
+      "tgp_sensitive": false
+    },
+    {
+      "canonical": "NVIDIA GeForce 940M",
+      "vendor": "nvidia",
+      "kind": "discrete",
+      "comparison_tier": 1,
+      "aliases": [
+        "940M",
+        "GeForce 940M"
+      ],
+      "tgp_sensitive": false
+    },
+    {
+      "canonical": "NVIDIA GeForce 940MX",
+      "vendor": "nvidia",
+      "kind": "discrete",
+      "comparison_tier": 2,
+      "aliases": [
+        "940MX",
+        "GeForce 940MX"
+      ],
+      "tgp_sensitive": false
+    },
+    {
+      "canonical": "NVIDIA GeForce MX110",
+      "vendor": "nvidia",
+      "kind": "discrete",
+      "comparison_tier": 1,
+      "aliases": [
+        "MX110",
+        "GeForce MX110"
+      ],
+      "tgp_sensitive": false
+    },
+    {
+      "canonical": "NVIDIA GeForce MX130",
+      "vendor": "nvidia",
+      "kind": "discrete",
+      "comparison_tier": 2,
+      "aliases": [
+        "MX130",
+        "GeForce MX130"
+      ],
+      "tgp_sensitive": false
+    },
+    {
+      "canonical": "NVIDIA GeForce MX150",
+      "vendor": "nvidia",
+      "kind": "discrete",
+      "comparison_tier": 2,
+      "aliases": [
+        "MX150",
+        "GeForce MX150"
+      ],
+      "tgp_sensitive": false
+    },
+    {
+      "canonical": "NVIDIA GeForce MX230",
+      "vendor": "nvidia",
+      "kind": "discrete",
+      "comparison_tier": 2,
+      "aliases": [
+        "MX230",
+        "GeForce MX230"
+      ],
+      "tgp_sensitive": false
+    },
+    {
+      "canonical": "NVIDIA GeForce MX250",
+      "vendor": "nvidia",
+      "kind": "discrete",
+      "comparison_tier": 2,
+      "aliases": [
+        "MX250",
+        "GeForce MX250"
+      ],
+      "tgp_sensitive": false
+    },
+    {
+      "canonical": "NVIDIA GeForce MX330",
+      "vendor": "nvidia",
+      "kind": "discrete",
+      "comparison_tier": 2,
+      "aliases": [
+        "MX330",
+        "GeForce MX330"
+      ],
+      "tgp_sensitive": false
+    },
+    {
+      "canonical": "NVIDIA GeForce MX350",
+      "vendor": "nvidia",
+      "kind": "discrete",
+      "comparison_tier": 3,
+      "aliases": [
+        "MX350",
+        "GeForce MX350"
+      ],
+      "tgp_sensitive": false
+    },
+    {
+      "canonical": "NVIDIA GeForce MX450",
+      "vendor": "nvidia",
+      "kind": "discrete",
+      "comparison_tier": 3,
+      "aliases": [
+        "MX450",
+        "GeForce MX450"
+      ],
+      "tgp_sensitive": false
+    },
+    {
+      "canonical": "NVIDIA GeForce MX550",
+      "vendor": "nvidia",
+      "kind": "discrete",
+      "comparison_tier": 3,
+      "aliases": [
+        "MX550",
+        "GeForce MX550"
+      ],
+      "tgp_sensitive": false
+    },
+    {
+      "canonical": "NVIDIA GeForce MX570",
+      "vendor": "nvidia",
+      "kind": "discrete",
+      "comparison_tier": 4,
+      "aliases": [
+        "MX570",
+        "GeForce MX570"
+      ],
+      "tgp_sensitive": false
+    },
+    {
+      "canonical": "NVIDIA GeForce GTX 950M",
+      "vendor": "nvidia",
+      "kind": "discrete",
+      "comparison_tier": 2,
+      "aliases": [
+        "GTX 950M",
+        "950M"
+      ],
+      "tgp_sensitive": true
+    },
+    {
+      "canonical": "NVIDIA GeForce GTX 960M",
+      "vendor": "nvidia",
+      "kind": "discrete",
+      "comparison_tier": 3,
+      "aliases": [
+        "GTX 960M",
+        "960M"
+      ],
+      "tgp_sensitive": true
+    },
+    {
+      "canonical": "NVIDIA GeForce GTX 965M",
+      "vendor": "nvidia",
+      "kind": "discrete",
+      "comparison_tier": 3,
+      "aliases": [
+        "GTX 965M",
+        "965M"
+      ],
+      "tgp_sensitive": true
+    },
+    {
+      "canonical": "NVIDIA GeForce GTX 970M",
+      "vendor": "nvidia",
+      "kind": "discrete",
+      "comparison_tier": 4,
+      "aliases": [
+        "GTX 970M",
+        "970M"
+      ],
+      "tgp_sensitive": true
+    },
+    {
+      "canonical": "NVIDIA GeForce GTX 980M",
+      "vendor": "nvidia",
+      "kind": "discrete",
+      "comparison_tier": 4,
+      "aliases": [
+        "GTX 980M",
+        "980M"
+      ],
+      "tgp_sensitive": true
+    },
+    {
+      "canonical": "NVIDIA GeForce GTX 1050 Laptop",
+      "vendor": "nvidia",
+      "kind": "discrete",
+      "comparison_tier": 4,
+      "aliases": [
+        "GTX 1050",
+        "1050"
+      ],
+      "tgp_sensitive": true
+    },
+    {
+      "canonical": "NVIDIA GeForce GTX 1050 Ti Laptop",
+      "vendor": "nvidia",
+      "kind": "discrete",
+      "comparison_tier": 4,
+      "aliases": [
+        "GTX 1050 Ti",
+        "1050 Ti"
+      ],
+      "tgp_sensitive": true
+    },
+    {
+      "canonical": "NVIDIA GeForce GTX 1060 Laptop",
+      "vendor": "nvidia",
+      "kind": "discrete",
+      "comparison_tier": 5,
+      "aliases": [
+        "GTX 1060",
+        "1060"
+      ],
+      "tgp_sensitive": true
+    },
+    {
+      "canonical": "NVIDIA GeForce GTX 1070 Laptop",
+      "vendor": "nvidia",
+      "kind": "discrete",
+      "comparison_tier": 6,
+      "aliases": [
+        "GTX 1070",
+        "1070"
+      ],
+      "tgp_sensitive": true
+    },
+    {
+      "canonical": "NVIDIA GeForce GTX 1650 Laptop",
+      "vendor": "nvidia",
+      "kind": "discrete",
+      "comparison_tier": 5,
+      "aliases": [
+        "GTX 1650",
+        "1650"
+      ],
+      "tgp_sensitive": true
+    },
+    {
+      "canonical": "NVIDIA GeForce GTX 1650 Ti Laptop",
+      "vendor": "nvidia",
+      "kind": "discrete",
+      "comparison_tier": 5,
+      "aliases": [
+        "GTX 1650 Ti",
+        "1650 Ti"
+      ],
+      "tgp_sensitive": true
+    },
+    {
+      "canonical": "NVIDIA GeForce GTX 1660 Ti Laptop",
+      "vendor": "nvidia",
+      "kind": "discrete",
+      "comparison_tier": 6,
+      "aliases": [
+        "GTX 1660 Ti",
+        "1660 Ti"
+      ],
+      "tgp_sensitive": true
+    },
+    {
+      "canonical": "NVIDIA GeForce RTX 2050 Laptop",
+      "vendor": "nvidia",
+      "kind": "discrete",
+      "comparison_tier": 5,
+      "aliases": [
+        "RTX 2050",
+        "2050"
+      ],
+      "tgp_sensitive": true
+    },
+    {
+      "canonical": "NVIDIA GeForce RTX 2060 Laptop",
+      "vendor": "nvidia",
+      "kind": "discrete",
+      "comparison_tier": 6,
+      "aliases": [
+        "RTX 2060",
+        "2060"
+      ],
+      "tgp_sensitive": true
+    },
+    {
+      "canonical": "NVIDIA GeForce RTX 2070 Laptop",
+      "vendor": "nvidia",
+      "kind": "discrete",
+      "comparison_tier": 7,
+      "aliases": [
+        "RTX 2070",
+        "2070"
+      ],
+      "tgp_sensitive": true
+    },
+    {
+      "canonical": "NVIDIA GeForce RTX 2070 Super Laptop",
+      "vendor": "nvidia",
+      "kind": "discrete",
+      "comparison_tier": 7,
+      "aliases": [
+        "RTX 2070 Super",
+        "2070 Super"
+      ],
+      "tgp_sensitive": true
+    },
+    {
+      "canonical": "NVIDIA GeForce RTX 3050 Laptop",
+      "vendor": "nvidia",
+      "kind": "discrete",
+      "comparison_tier": 6,
+      "aliases": [
+        "RTX 3050",
+        "3050"
+      ],
+      "tgp_sensitive": true
+    },
+    {
+      "canonical": "NVIDIA GeForce RTX 3050 Ti Laptop",
+      "vendor": "nvidia",
+      "kind": "discrete",
+      "comparison_tier": 6,
+      "aliases": [
+        "RTX 3050 Ti",
+        "3050 Ti"
+      ],
+      "tgp_sensitive": true
+    },
+    {
+      "canonical": "NVIDIA GeForce RTX 3060 Laptop",
+      "vendor": "nvidia",
+      "kind": "discrete",
+      "comparison_tier": 7,
+      "aliases": [
+        "RTX 3060",
+        "3060"
+      ],
+      "tgp_sensitive": true
+    },
+    {
+      "canonical": "NVIDIA GeForce RTX 3070 Laptop",
+      "vendor": "nvidia",
+      "kind": "discrete",
+      "comparison_tier": 8,
+      "aliases": [
+        "RTX 3070",
+        "3070"
+      ],
+      "tgp_sensitive": true
+    },
+    {
+      "canonical": "NVIDIA GeForce RTX 3070 Ti Laptop",
+      "vendor": "nvidia",
+      "kind": "discrete",
+      "comparison_tier": 8,
+      "aliases": [
+        "RTX 3070 Ti",
+        "3070 Ti"
+      ],
+      "tgp_sensitive": true
+    },
+    {
+      "canonical": "NVIDIA GeForce RTX 3080 Laptop",
+      "vendor": "nvidia",
+      "kind": "discrete",
+      "comparison_tier": 9,
+      "aliases": [
+        "RTX 3080",
+        "3080"
+      ],
+      "tgp_sensitive": true
+    },
+    {
+      "canonical": "NVIDIA GeForce RTX 4050 Laptop",
+      "vendor": "nvidia",
+      "kind": "discrete",
+      "comparison_tier": 7,
+      "aliases": [
+        "RTX 4050",
+        "4050"
+      ],
+      "tgp_sensitive": true
+    },
+    {
+      "canonical": "NVIDIA GeForce RTX 4060 Laptop",
+      "vendor": "nvidia",
+      "kind": "discrete",
+      "comparison_tier": 8,
+      "aliases": [
+        "RTX 4060",
+        "4060"
+      ],
+      "tgp_sensitive": true
+    },
+    {
+      "canonical": "NVIDIA GeForce RTX 4070 Laptop",
+      "vendor": "nvidia",
+      "kind": "discrete",
+      "comparison_tier": 9,
+      "aliases": [
+        "RTX 4070",
+        "4070"
+      ],
+      "tgp_sensitive": true
+    },
+    {
+      "canonical": "NVIDIA GeForce RTX 4080 Laptop",
+      "vendor": "nvidia",
+      "kind": "discrete",
+      "comparison_tier": 10,
+      "aliases": [
+        "RTX 4080",
+        "4080"
+      ],
+      "tgp_sensitive": true
+    },
+    {
+      "canonical": "NVIDIA GeForce RTX 4090 Laptop",
+      "vendor": "nvidia",
+      "kind": "discrete",
+      "comparison_tier": 10,
+      "aliases": [
+        "RTX 4090",
+        "4090"
+      ],
+      "tgp_sensitive": true
+    },
+    {
+      "canonical": "NVIDIA GeForce RTX 5050 Laptop",
+      "vendor": "nvidia",
+      "kind": "discrete",
+      "comparison_tier": 7,
+      "aliases": [
+        "RTX 5050",
+        "5050"
+      ],
+      "tgp_sensitive": true
+    },
+    {
+      "canonical": "NVIDIA GeForce RTX 5060 Laptop",
+      "vendor": "nvidia",
+      "kind": "discrete",
+      "comparison_tier": 8,
+      "aliases": [
+        "RTX 5060",
+        "5060"
+      ],
+      "tgp_sensitive": true
+    },
+    {
+      "canonical": "NVIDIA GeForce RTX 5070 Laptop",
+      "vendor": "nvidia",
+      "kind": "discrete",
+      "comparison_tier": 9,
+      "aliases": [
+        "RTX 5070",
+        "5070"
+      ],
+      "tgp_sensitive": true
+    },
+    {
+      "canonical": "NVIDIA GeForce RTX 5070 Ti Laptop",
+      "vendor": "nvidia",
+      "kind": "discrete",
+      "comparison_tier": 9,
+      "aliases": [
+        "RTX 5070 Ti",
+        "5070 Ti"
+      ],
+      "tgp_sensitive": true
+    },
+    {
+      "canonical": "NVIDIA GeForce RTX 5080 Laptop",
+      "vendor": "nvidia",
+      "kind": "discrete",
+      "comparison_tier": 10,
+      "aliases": [
+        "RTX 5080",
+        "5080"
+      ],
+      "tgp_sensitive": true
+    },
+    {
+      "canonical": "NVIDIA GeForce RTX 5090 Laptop",
+      "vendor": "nvidia",
+      "kind": "discrete",
+      "comparison_tier": 10,
+      "aliases": [
+        "RTX 5090",
+        "5090"
+      ],
+      "tgp_sensitive": true
+    },
+    {
+      "canonical": "AMD Radeon RX 560X",
+      "vendor": "amd",
+      "kind": "discrete",
+      "comparison_tier": 3,
+      "aliases": [
+        "RX 560X",
+        "Radeon RX 560X"
+      ],
+      "tgp_sensitive": true
+    },
+    {
+      "canonical": "AMD Radeon RX 5500M",
+      "vendor": "amd",
+      "kind": "discrete",
+      "comparison_tier": 5,
+      "aliases": [
+        "RX 5500M",
+        "Radeon RX 5500M"
+      ],
+      "tgp_sensitive": true
+    },
+    {
+      "canonical": "AMD Radeon RX 5600M",
+      "vendor": "amd",
+      "kind": "discrete",
+      "comparison_tier": 6,
+      "aliases": [
+        "RX 5600M",
+        "Radeon RX 5600M"
+      ],
+      "tgp_sensitive": true
+    },
+    {
+      "canonical": "AMD Radeon RX 6500M",
+      "vendor": "amd",
+      "kind": "discrete",
+      "comparison_tier": 5,
+      "aliases": [
+        "RX 6500M",
+        "Radeon RX 6500M"
+      ],
+      "tgp_sensitive": true
+    },
+    {
+      "canonical": "AMD Radeon RX 6600M",
+      "vendor": "amd",
+      "kind": "discrete",
+      "comparison_tier": 7,
+      "aliases": [
+        "RX 6600M",
+        "Radeon RX 6600M"
+      ],
+      "tgp_sensitive": true
+    },
+    {
+      "canonical": "AMD Radeon RX 6700M",
+      "vendor": "amd",
+      "kind": "discrete",
+      "comparison_tier": 8,
+      "aliases": [
+        "RX 6700M",
+        "Radeon RX 6700M"
+      ],
+      "tgp_sensitive": true
+    },
+    {
+      "canonical": "AMD Radeon RX 6800M",
+      "vendor": "amd",
+      "kind": "discrete",
+      "comparison_tier": 9,
+      "aliases": [
+        "RX 6800M",
+        "Radeon RX 6800M"
+      ],
+      "tgp_sensitive": true
+    },
+    {
+      "canonical": "AMD Radeon RX 7600S",
+      "vendor": "amd",
+      "kind": "discrete",
+      "comparison_tier": 7,
+      "aliases": [
+        "RX 7600S",
+        "Radeon RX 7600S"
+      ],
+      "tgp_sensitive": true
+    }
+  ],
+  "memory": {
+    "capacity_buckets_gb": [
+      4,
+      8,
+      16,
+      32,
+      64
+    ],
+    "priors": {
+      "4": "material_negative",
+      "8": "acceptable_budget_baseline",
+      "16": "preferred_mainstream",
+      "32": "positive_but_partly_monetized",
+      "64": "niche_do_not_overvalue"
+    },
+    "low_capacity_soldered": "liquidity_and_upgradeability_penalty",
+    "unknown_upgradeability": "unknown_not_negative"
+  },
+  "storage": {
+    "ssd_capacity_buckets_gb": [
+      128,
+      256,
+      512,
+      1024,
+      2048
+    ],
+    "priors": {
+      "emmc": "strong_negative",
+      "hdd_only": "negative_with_upgrade_cost",
+      "ssd_128": "weak",
+      "ssd_256": "acceptable_budget",
+      "ssd_512": "preferred_mainstream",
+      "ssd_1tb_plus": "positive_partly_monetized"
+    }
+  },
+  "laptop_families": [
+    {
+      "brand": "Dell",
+      "family": "Latitude",
+      "device_class": "business",
+      "liquidity_prior": "fast",
+      "trust_prior": "high",
+      "aliases": [
+        "Latitude"
+      ],
+      "note": "Business line; exact generation/model still matters."
+    },
+    {
+      "brand": "Dell",
+      "family": "Inspiron",
+      "device_class": "mainstream",
+      "liquidity_prior": "normal",
+      "trust_prior": "high",
+      "aliases": [
+        "Inspiron"
+      ],
+      "note": "Broad consumer family; configuration quality varies widely."
+    },
+    {
+      "brand": "Dell",
+      "family": "Vostro",
+      "device_class": "business_value",
+      "liquidity_prior": "normal",
+      "trust_prior": "high",
+      "aliases": [
+        "Vostro"
+      ],
+      "note": "SMB/business value line."
+    },
+    {
+      "brand": "Dell",
+      "family": "Precision",
+      "device_class": "workstation",
+      "liquidity_prior": "normal",
+      "trust_prior": "high",
+      "aliases": [
+        "Precision"
+      ],
+      "note": "Workstation; can be liquid but heavier/niche."
+    },
+    {
+      "brand": "Dell",
+      "family": "XPS",
+      "device_class": "premium_consumer",
+      "liquidity_prior": "normal",
+      "trust_prior": "high",
+      "aliases": [
+        "XPS"
+      ],
+      "note": "Premium; condition and battery materially affect resale."
+    },
+    {
+      "brand": "Dell",
+      "family": "G Series",
+      "device_class": "gaming",
+      "liquidity_prior": "normal",
+      "trust_prior": "high",
+      "aliases": [
+        "Dell G3",
+        "Dell G5",
+        "Dell G15",
+        "Dell G16",
+        "G3",
+        "G5",
+        "G15",
+        "G16"
+      ],
+      "note": "Gaming; compare by exact GPU/TGP class."
+    },
+    {
+      "brand": "Lenovo",
+      "family": "ThinkPad T",
+      "device_class": "business",
+      "liquidity_prior": "fast",
+      "trust_prior": "high",
+      "aliases": [
+        "ThinkPad T",
+        "T480",
+        "T490",
+        "T14"
+      ],
+      "note": "Strong business resale prior; exact condition and battery matter."
+    },
+    {
+      "brand": "Lenovo",
+      "family": "ThinkPad X",
+      "device_class": "business_ultraportable",
+      "liquidity_prior": "fast",
+      "trust_prior": "high",
+      "aliases": [
+        "ThinkPad X",
+        "X280",
+        "X390",
+        "X13"
+      ],
+      "note": "Portable business line."
+    },
+    {
+      "brand": "Lenovo",
+      "family": "ThinkPad L",
+      "device_class": "business_value",
+      "liquidity_prior": "normal",
+      "trust_prior": "high",
+      "aliases": [
+        "ThinkPad L",
+        "L480",
+        "L490",
+        "L14"
+      ],
+      "note": "Business value line."
+    },
+    {
+      "brand": "Lenovo",
+      "family": "ThinkPad E",
+      "device_class": "business_value",
+      "liquidity_prior": "normal",
+      "trust_prior": "high",
+      "aliases": [
+        "ThinkPad E",
+        "E480",
+        "E490",
+        "E14",
+        "E15"
+      ],
+      "note": "Entry business line."
+    },
+    {
+      "brand": "Lenovo",
+      "family": "IdeaPad",
+      "device_class": "mainstream",
+      "liquidity_prior": "normal",
+      "trust_prior": "high",
+      "aliases": [
+        "IdeaPad",
+        "Ideapad"
+      ],
+      "note": "Mass-market consumer family."
+    },
+    {
+      "brand": "Lenovo",
+      "family": "ThinkBook",
+      "device_class": "business_value",
+      "liquidity_prior": "normal",
+      "trust_prior": "high",
+      "aliases": [
+        "ThinkBook"
+      ],
+      "note": "SMB/mainstream crossover."
+    },
+    {
+      "brand": "Lenovo",
+      "family": "Yoga",
+      "device_class": "premium_consumer",
+      "liquidity_prior": "normal",
+      "trust_prior": "high",
+      "aliases": [
+        "Yoga"
+      ],
+      "note": "Convertible/premium; hinge and display condition matter."
+    },
+    {
+      "brand": "Lenovo",
+      "family": "Legion",
+      "device_class": "gaming",
+      "liquidity_prior": "fast",
+      "trust_prior": "high",
+      "aliases": [
+        "Legion"
+      ],
+      "note": "Gaming line with strong recognition."
+    },
+    {
+      "brand": "Lenovo",
+      "family": "LOQ",
+      "device_class": "gaming",
+      "liquidity_prior": "fast",
+      "trust_prior": "high",
+      "aliases": [
+        "LOQ"
+      ],
+      "note": "Value gaming line."
+    },
+    {
+      "brand": "Asus",
+      "family": "VivoBook",
+      "device_class": "mainstream",
+      "liquidity_prior": "normal",
+      "trust_prior": "high",
+      "aliases": [
+        "VivoBook",
+        "Vivobook"
+      ],
+      "note": "Mass-market consumer family."
+    },
+    {
+      "brand": "Asus",
+      "family": "ZenBook",
+      "device_class": "premium_consumer",
+      "liquidity_prior": "normal",
+      "trust_prior": "high",
+      "aliases": [
+        "ZenBook",
+        "Zenbook"
+      ],
+      "note": "Premium thin-and-light."
+    },
+    {
+      "brand": "Asus",
+      "family": "ExpertBook",
+      "device_class": "business",
+      "liquidity_prior": "normal",
+      "trust_prior": "high",
+      "aliases": [
+        "ExpertBook"
+      ],
+      "note": "Business family."
+    },
+    {
+      "brand": "Asus",
+      "family": "TUF Gaming",
+      "device_class": "gaming",
+      "liquidity_prior": "fast",
+      "trust_prior": "high",
+      "aliases": [
+        "TUF",
+        "TUF Gaming"
+      ],
+      "note": "Value gaming; exact GPU/TGP and thermals matter."
+    },
+    {
+      "brand": "Asus",
+      "family": "ROG",
+      "device_class": "gaming",
+      "liquidity_prior": "fast",
+      "trust_prior": "high",
+      "aliases": [
+        "ROG",
+        "Republic of Gamers",
+        "Strix",
+        "Zephyrus"
+      ],
+      "note": "Gaming/premium gaming."
+    },
+    {
+      "brand": "HP",
+      "family": "EliteBook",
+      "device_class": "business",
+      "liquidity_prior": "fast",
+      "trust_prior": "high",
+      "aliases": [
+        "EliteBook"
+      ],
+      "note": "Business line."
+    },
+    {
+      "brand": "HP",
+      "family": "ProBook",
+      "device_class": "business_value",
+      "liquidity_prior": "fast",
+      "trust_prior": "high",
+      "aliases": [
+        "ProBook"
+      ],
+      "note": "Business value line."
+    },
+    {
+      "brand": "HP",
+      "family": "Pavilion",
+      "device_class": "mainstream",
+      "liquidity_prior": "normal",
+      "trust_prior": "high",
+      "aliases": [
+        "Pavilion"
+      ],
+      "note": "Mass-market consumer family."
+    },
+    {
+      "brand": "HP",
+      "family": "250",
+      "device_class": "mainstream_value",
+      "liquidity_prior": "normal",
+      "trust_prior": "high",
+      "aliases": [
+        "HP 250"
+      ],
+      "note": "Budget/business-value family; configuration matters."
+    },
+    {
+      "brand": "HP",
+      "family": "15",
+      "device_class": "mainstream_value",
+      "liquidity_prior": "normal",
+      "trust_prior": "high",
+      "aliases": [
+        "HP 15"
+      ],
+      "note": "Very broad consumer label; low model certainty by name alone."
+    },
+    {
+      "brand": "HP",
+      "family": "Victus",
+      "device_class": "gaming",
+      "liquidity_prior": "fast",
+      "trust_prior": "high",
+      "aliases": [
+        "Victus"
+      ],
+      "note": "Value gaming."
+    },
+    {
+      "brand": "HP",
+      "family": "Omen",
+      "device_class": "gaming",
+      "liquidity_prior": "fast",
+      "trust_prior": "high",
+      "aliases": [
+        "OMEN",
+        "Omen"
+      ],
+      "note": "Gaming/premium gaming."
+    },
+    {
+      "brand": "Acer",
+      "family": "Aspire",
+      "device_class": "mainstream",
+      "liquidity_prior": "normal",
+      "trust_prior": "high",
+      "aliases": [
+        "Aspire"
+      ],
+      "note": "Mass-market family."
+    },
+    {
+      "brand": "Acer",
+      "family": "Swift",
+      "device_class": "premium_consumer",
+      "liquidity_prior": "normal",
+      "trust_prior": "high",
+      "aliases": [
+        "Swift"
+      ],
+      "note": "Thin-and-light; good condition matters."
+    },
+    {
+      "brand": "Acer",
+      "family": "TravelMate",
+      "device_class": "business",
+      "liquidity_prior": "normal",
+      "trust_prior": "high",
+      "aliases": [
+        "TravelMate"
+      ],
+      "note": "Business family."
+    },
+    {
+      "brand": "Acer",
+      "family": "Extensa",
+      "device_class": "mainstream_value",
+      "liquidity_prior": "normal",
+      "trust_prior": "high",
+      "aliases": [
+        "Extensa"
+      ],
+      "note": "Budget/business-value family."
+    },
+    {
+      "brand": "Acer",
+      "family": "Nitro",
+      "device_class": "gaming",
+      "liquidity_prior": "fast",
+      "trust_prior": "high",
+      "aliases": [
+        "Nitro",
+        "Nitro 5",
+        "Nitro V"
+      ],
+      "note": "Value gaming."
+    },
+    {
+      "brand": "Acer",
+      "family": "Predator",
+      "device_class": "gaming",
+      "liquidity_prior": "normal",
+      "trust_prior": "high",
+      "aliases": [
+        "Predator",
+        "Helios",
+        "Triton"
+      ],
+      "note": "Gaming/premium gaming."
+    },
+    {
+      "brand": "MSI",
+      "family": "Modern",
+      "device_class": "mainstream",
+      "liquidity_prior": "normal",
+      "trust_prior": "medium",
+      "aliases": [
+        "MSI Modern"
+      ],
+      "note": "Recognized brand but lower owner preference."
+    },
+    {
+      "brand": "MSI",
+      "family": "GF/Katana",
+      "device_class": "gaming",
+      "liquidity_prior": "normal",
+      "trust_prior": "medium",
+      "aliases": [
+        "MSI GF",
+        "GF63",
+        "GF65",
+        "Katana"
+      ],
+      "note": "Gaming value; chassis/TGP details matter."
+    },
+    {
+      "brand": "MSI",
+      "family": "GL/GP",
+      "device_class": "gaming",
+      "liquidity_prior": "normal",
+      "trust_prior": "medium",
+      "aliases": [
+        "MSI GL",
+        "MSI GP",
+        "Leopard"
+      ],
+      "note": "Gaming family."
+    },
+    {
+      "brand": "Huawei",
+      "family": "MateBook",
+      "device_class": "premium_consumer",
+      "liquidity_prior": "normal",
+      "trust_prior": "medium",
+      "aliases": [
+        "MateBook"
+      ],
+      "note": "Recognized but secondary preference."
+    },
+    {
+      "brand": "Honor",
+      "family": "MagicBook",
+      "device_class": "mainstream",
+      "liquidity_prior": "normal",
+      "trust_prior": "medium",
+      "aliases": [
+        "MagicBook"
+      ],
+      "note": "Recognized but secondary preference."
+    },
+    {
+      "brand": "Samsung",
+      "family": "Galaxy Book",
+      "device_class": "premium_consumer",
+      "liquidity_prior": "unknown",
+      "trust_prior": "medium",
+      "aliases": [
+        "Galaxy Book"
+      ],
+      "note": "Less common locally; keep confidence conservative."
+    }
+  ],
+  "brand_policy": {
+    "preferred_soft": [
+      "Dell",
+      "Lenovo",
+      "Asus",
+      "HP",
+      "Acer"
+    ],
+    "recognized_secondary": [
+      "MSI",
+      "Huawei",
+      "Honor",
+      "Samsung"
+    ],
+    "explicit_reject": [
+      "HYDRA"
+    ],
+    "unknown_brand": "trust_penalty_and_exploration_or_manual_review_not_automatic_reject"
+  },
+  "condition_tokens": {
+    "hard_reject": [
+      "трещина матрицы",
+      "разбита матрица",
+      "не включается",
+      "нет изображения",
+      "залит",
+      "после воды",
+      "на запчасти",
+      "неисправна плата",
+      "ремонт платы"
+    ],
+    "major_negative": [
+      "нет клавиши",
+      "отсутствует клавиша",
+      "без зарядки",
+      "нет зарядного",
+      "сломана петля",
+      "трещина корпуса",
+      "аккумулятор не держит"
+    ],
+    "minor_acceptable": [
+      "потертости",
+      "царапины",
+      "следы использования",
+      "слабая батарея"
+    ]
+  },
+  "source_references": [
+    {
+      "name": "Intel processor naming and mobile suffixes",
+      "url": "https://www.intel.com/content/www/us/en/support/articles/000058567/processors/intel-core-processors.html"
+    },
+    {
+      "name": "Intel laptop processor comparison reference",
+      "url": "https://www.intel.com/content/www/us/en/support/articles/000028083/processors.html"
+    },
+    {
+      "name": "AMD Ryzen 7000 mobile quick reference",
+      "url": "https://www.amd.com/content/dam/amd/en/documents/partner-hub/ryzen/amd-ryzen-7000-series-mobile-processors-quick-reference-guide.pdf"
+    },
+    {
+      "name": "AMD Ryzen 5000 mobile specifications",
+      "url": "https://www.amd.com/en/newsroom/press-releases/2021-1-12-amd-announces-world-s-best-mobile-processors-in-c.html"
+    },
+    {
+      "name": "NVIDIA RTX 30 laptop GPU comparison",
+      "url": "https://www.nvidia.com/en-us/geforce/laptops/compare/30-series/"
+    },
+    {
+      "name": "NVIDIA RTX 40 laptop GPU specifications",
+      "url": "https://www.nvidia.com/en-us/geforce/laptops/40-series/"
+    },
+    {
+      "name": "NVIDIA RTX 50 laptop GPU specifications",
+      "url": "https://www.nvidia.com/en-us/geforce/laptops/50-series/"
+    }
+  ],
+  "notes": [
+    "The catalog deliberately avoids hard-coded resale prices; market prices are learned from local observations and actual user deals.",
+    "Comparison tiers are deliberately coarse so the system does not pretend benchmark precision where chassis, cooling, TGP and configuration vary.",
+    "A low tier is not a rejection. Old hardware may still be profitable at a sufficiently low purchase price."
+  ]
+}

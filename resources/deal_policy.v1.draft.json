@@ -1,0 +1,298 @@
+{
+  "schema_version": "1",
+  "status": "draft",
+  "profile": {
+    "purchase_budget_kzt": {
+      "soft_min": 40000,
+      "soft_max": 180000,
+      "hard_filter": false,
+      "note": "Budget guides ranking/UI. A user-configured OLX search bound remains authoritative; the deal engine itself does not reject a bargain only because it is outside the soft band."
+    },
+    "default_cities": [
+      "Экибастуз"
+    ],
+    "optional_city_groups": [
+      [
+        "Павлодар",
+        "Аксу"
+      ],
+      [
+        "Астана"
+      ],
+      [
+        "Алматы"
+      ]
+    ],
+    "auto_expand_geography": false,
+    "preferred_brands_soft": [
+      "Dell",
+      "Lenovo",
+      "Asus",
+      "HP",
+      "Acer"
+    ],
+    "explicit_no_name_reject": [
+      "HYDRA"
+    ],
+    "target_resale_days": {
+      "excellent_max": 7,
+      "acceptable_max": 21
+    },
+    "costs_kzt": {
+      "baseline_refurbishment": 10000,
+      "conditional_minor_repair_unit": 5000,
+      "conditional_minor_repair_cap": 10000,
+      "missing_charger_non_gaming_fallback": 5000,
+      "missing_charger_gaming_fallback": 10000
+    }
+  },
+  "invariants": {
+    "no_invented_hardware": true,
+    "no_invented_sale_price": true,
+    "unknown_is_not_bad": true,
+    "self_predictions_may_train_model": false,
+    "human_decision_remains_final": true,
+    "seller_eligibility_gate_precedes_scoring": true
+  },
+  "collector_selection": {
+    "detail_target_default": 10,
+    "exploitation_fraction": 0.8,
+    "exploration_fraction": 0.2,
+    "minimum_exploration_slots": 1,
+    "open_first_n_without_ranking": false,
+    "summary_scan_scope": "all summaries obtainable inside the already-approved navigation/run budget",
+    "selection_rule": "rank_after_summary_phase_then_open_ordered_detail_plan"
+  },
+  "market_learning": {
+    "automatic": true,
+    "use_human_labels_for_market_price": false,
+    "confirmed_sale_inference_from_disappearance": false,
+    "same_enabled_geography_only": true,
+    "recency_half_life_days": 45,
+    "maximum_observation_age_days": 180,
+    "outlier_filter": {
+      "method": "iqr",
+      "multiplier": 1.5
+    },
+    "source_weights": {
+      "user_closed_sold_deal": 3,
+      "active_asking_price": 1,
+      "disappeared_last_ask": 0.5
+    },
+    "similarity_weights": {
+      "A": 1,
+      "B": 0.8,
+      "C": 0.6,
+      "D": 0.4
+    },
+    "effective_sample_size": {
+      "high_confidence_min": 8,
+      "medium_confidence_min": 4
+    },
+    "quick_sale_quantiles": {
+      "low": 0.2,
+      "base": 0.3,
+      "high": 0.4
+    },
+    "insufficient_evidence": "expand comparator level A->B->C->D; if effective sample size remains <4, quick-sale price is unknown and candidate may only enter exploration",
+    "disappearance_proxy": {
+      "enabled_only_after_coverage_tracking": true,
+      "minimum_consecutive_complete_absences": 2,
+      "minimum_hours_between_absences": 6,
+      "use_as": "weak_liquidity_signal_only"
+    }
+  },
+  "comparator_levels": {
+    "A": {
+      "description": "Exact normalized model/config neighborhood",
+      "requirements": [
+        "exact_model_match",
+        "same_gpu_or_both_integrated",
+        "cpu_tier_delta<=1",
+        "ram_bucket_delta<=1",
+        "ssd_bucket_delta<=1"
+      ]
+    },
+    "B": {
+      "description": "Same family and use class",
+      "requirements": [
+        "same_product_family",
+        "same_device_class",
+        "gpu_tier_delta<=1_or_both_integrated",
+        "cpu_tier_delta<=1"
+      ]
+    },
+    "C": {
+      "description": "Close hardware class",
+      "requirements": [
+        "same_device_class",
+        "gpu_kind_match",
+        "gpu_tier_delta<=1",
+        "cpu_tier_delta<=1",
+        "ram_bucket_delta<=1",
+        "ssd_bucket_delta<=1"
+      ]
+    },
+    "D": {
+      "description": "Broad fallback inside enabled geography",
+      "requirements": [
+        "same_device_class",
+        "gpu_kind_match",
+        "gpu_tier_delta<=2",
+        "cpu_tier_delta<=2"
+      ]
+    }
+  },
+  "condition_policy": {
+    "hard_reject": [
+      "cracked_display",
+      "severe_motherboard_or_power_fault",
+      "liquid_damage",
+      "no_boot_or_no_display",
+      "parts_only"
+    ],
+    "reserve_triggers": {
+      "missing_keyboard_key": {
+        "units": 1,
+        "risk": "high"
+      },
+      "structural_hinge_or_case_damage": {
+        "units": 2,
+        "risk": "high"
+      },
+      "weak_battery_non_gaming": {
+        "units": 1,
+        "risk": "medium"
+      },
+      "missing_charger_non_gaming": {
+        "known_cost_override": true,
+        "fallback_kzt": 5000,
+        "risk": "medium"
+      },
+      "missing_charger_gaming": {
+        "known_cost_override": true,
+        "fallback_kzt": 10000,
+        "risk": "medium"
+      },
+      "generic_minor_repair_uncertainty": {
+        "units": 1,
+        "risk": "medium"
+      }
+    },
+    "accepted_without_extra_reserve": [
+      "cosmetic_wear",
+      "ordinary_age_wear",
+      "weak_battery_gaming_unless_severe"
+    ]
+  },
+  "deal_economics": {
+    "formula": "quick_sale_price - asking_price - baseline_refurbishment - repair_reserve - known_extra_costs",
+    "store_range": [
+      "margin_low",
+      "margin_base",
+      "margin_high"
+    ],
+    "baseline_refurbishment_always_applied": true
+  },
+  "liquidity": {
+    "bands": [
+      "fast",
+      "normal",
+      "unknown",
+      "slow"
+    ],
+    "fast": "estimated or observed resale/disappearance <=7 days",
+    "normal": "8-21 days",
+    "slow": ">21 days",
+    "user_closed_deals_have_priority": true,
+    "disappearance_is_not_sale": true
+  },
+  "decision_policy": {
+    "priority_order": [
+      "hard_reject",
+      "deal_band",
+      "liquidity",
+      "net_margin_base",
+      "confidence",
+      "risk"
+    ],
+    "margin_guidance_kzt": {
+      "hot_typical": 25000,
+      "clearly_attractive": 15000,
+      "lower_valid_profit": 8000
+    },
+    "scarcity_rule": {
+      "stronger_candidate_definition": "margin_base>=15000 AND liquidity in {fast,normal} AND confidence in {medium,high}",
+      "stronger_candidate_count_threshold": 3,
+      "lower_margin_potential_range_kzt": {
+        "min": 8000,
+        "max_exclusive": 15000
+      }
+    },
+    "bands": {
+      "hot": {
+        "all": [
+          "no_hard_reject",
+          "margin_base>=25000",
+          "margin_low>=15000",
+          "confidence in {medium,high}",
+          "condition_risk not high",
+          "seller_risk not high"
+        ],
+        "liquidity_condition": "fast OR (normal AND margin_base>=30000)"
+      },
+      "potential": {
+        "any": [
+          "margin_base>=15000 AND margin_high>0 AND liquidity in {fast,normal,unknown}",
+          "8000<=margin_base<15000 AND liquidity==fast AND confidence in {medium,high} AND stronger_candidate_count<3",
+          "margin_base>=25000 AND confidence==low"
+        ],
+        "requires": "no_hard_reject"
+      },
+      "ordinary": {
+        "any": [
+          "margin_base>0 AND not hot AND not potential",
+          "numeric_margin_unknown AND no_hard_reject AND not bad"
+        ]
+      },
+      "bad": {
+        "any": [
+          "hard_reject",
+          "margin_high<0",
+          "margin_base<=0 AND confidence in {medium,high}",
+          "liquidity==slow AND margin_base<8000 AND confidence in {medium,high}"
+        ]
+      }
+    }
+  },
+  "confidence": {
+    "market": {
+      "high": "effective_sample_size>=8 AND comparator_level in {A,B} AND price_spread_ratio<=0.35",
+      "medium": "effective_sample_size>=4 AND comparator_level in {A,B,C}",
+      "low": "otherwise"
+    },
+    "evidence": {
+      "high": "model_or_family_known AND cpu_known AND gpu_state_known AND ram_known AND storage_known",
+      "medium": "cpu_known AND gpu_state_known AND (ram_known OR storage_known)",
+      "low": "otherwise"
+    },
+    "final": "minimum(market_confidence, evidence_confidence, condition_confidence)"
+  },
+  "human_feedback": {
+    "labels": [
+      "hot",
+      "potential",
+      "ordinary",
+      "bad"
+    ],
+    "purpose": "personal preference calibration after bootstrap policy already works",
+    "self_predictions_may_train_model": false,
+    "activation_requires_holdout_validation": true,
+    "minimum_initial_calibration_labels": 50,
+    "preferred_reliable_evaluation_target": 300
+  },
+  "historical_calibration_seeds": {
+    "note": "Existing user-entered sold deals are high-quality evidence but must not become permanent price norms or be overfit.",
+    "use_weight": "user_closed_sold_deal"
+  }
+}
