@@ -14,6 +14,8 @@ REQUIRED_FILES = frozenset(
         "Inter-Variable.ttf",
         "OFL.txt",
         "knowledge_base.json",
+        "hardware_catalog.v1.json",
+        "deal_policy.v1.json",
         "seed_deals.json",
         "build_manifest.json",
     }
@@ -43,7 +45,10 @@ def distribution_errors(distribution: Path) -> tuple[str, ...]:
     executable = distribution / "AI Laptop Hunter.exe"
     if not executable.is_file() or executable.stat().st_size == 0:
         errors.append("missing non-empty AI Laptop Hunter.exe")
-    found_assets = {path.name for path in distribution.rglob("*") if path.is_file()}
+    bundled = distribution / "_internal" / "ai_laptop_hunter" / "_bundled"
+    found_assets = (
+        {path.name for path in bundled.iterdir() if path.is_file()} if bundled.is_dir() else set()
+    )
     missing_assets = REQUIRED_FILES - found_assets
     if missing_assets:
         errors.append(f"missing runtime assets: {sorted(missing_assets)}")

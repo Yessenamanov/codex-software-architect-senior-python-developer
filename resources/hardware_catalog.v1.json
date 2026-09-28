@@ -1,6 +1,6 @@
 {
   "schema_version": "1",
-  "status": "draft",
+  "status": "runtime",
   "purpose": "Bootstrap parsing/comparator priors for used-laptop deal selection. Tiers are ordinal matching aids, not benchmark scores or deal verdicts.",
   "coverage": {
     "cpu_models": 98,
@@ -2215,8 +2215,7 @@
       "liquidity_prior": "normal",
       "trust_prior": "high",
       "aliases": [
-        "IdeaPad",
-        "Ideapad"
+        "IdeaPad"
       ],
       "note": "Mass-market consumer family."
     },
@@ -2271,8 +2270,7 @@
       "liquidity_prior": "normal",
       "trust_prior": "high",
       "aliases": [
-        "VivoBook",
-        "Vivobook"
+        "VivoBook"
       ],
       "note": "Mass-market consumer family."
     },
@@ -2283,8 +2281,7 @@
       "liquidity_prior": "normal",
       "trust_prior": "high",
       "aliases": [
-        "ZenBook",
-        "Zenbook"
+        "ZenBook"
       ],
       "note": "Premium thin-and-light."
     },
@@ -2398,7 +2395,6 @@
       "liquidity_prior": "fast",
       "trust_prior": "high",
       "aliases": [
-        "OMEN",
         "Omen"
       ],
       "note": "Gaming/premium gaming."

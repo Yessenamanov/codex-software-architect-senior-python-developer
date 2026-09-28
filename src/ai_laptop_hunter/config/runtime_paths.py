@@ -21,6 +21,8 @@ class RuntimePaths:
     local_config: Path
     seed_deals: Path
     knowledge_base: Path
+    hardware_catalog: Path
+    deal_policy: Path
     app_icon: Path
     app_font: Path
     ocr_models: Path
@@ -57,6 +59,14 @@ def resolve_runtime_paths(
         bundled / "knowledge_base.json",
         detected_source / "resources" / "knowledge_base.json",
     )
+    hardware_catalog = _asset(
+        bundled / "hardware_catalog.v1.json",
+        detected_source / "resources" / "hardware_catalog.v1.json",
+    )
+    deal_policy = _asset(
+        bundled / "deal_policy.v1.json",
+        detected_source / "resources" / "deal_policy.v1.json",
+    )
     app_icon = _asset(
         bundled / "app_icon.png",
         detected_source / "resources" / "icons" / "app_icon.png",
@@ -89,6 +99,8 @@ def resolve_runtime_paths(
         local_config=application_data / "config" / "local.toml",
         seed_deals=seed_deals,
         knowledge_base=knowledge_base,
+        hardware_catalog=hardware_catalog,
+        deal_policy=deal_policy,
         app_icon=app_icon,
         app_font=app_font,
         ocr_models=ocr_models,

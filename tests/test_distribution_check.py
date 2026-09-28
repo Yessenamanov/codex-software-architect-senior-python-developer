@@ -25,6 +25,8 @@ def test_distribution_check_requires_executable_assets_and_migrations(tmp_path: 
         "Inter-Variable.ttf",
         "OFL.txt",
         "knowledge_base.json",
+        "hardware_catalog.v1.json",
+        "deal_policy.v1.json",
         "seed_deals.json",
     ):
         (bundled / name).write_text("asset", encoding="utf-8")
@@ -52,6 +54,16 @@ def test_distribution_check_requires_executable_assets_and_migrations(tmp_path: 
     )
 
     assert distribution_errors(distribution) == ()
+
+    (bundled / "hardware_catalog.v1.json").unlink()
+    assert "missing runtime assets: ['hardware_catalog.v1.json']" in distribution_errors(
+        distribution
+    )
+    (distribution / "hardware_catalog.v1.json").write_text("wrong location", encoding="utf-8")
+    assert "missing runtime assets: ['hardware_catalog.v1.json']" in distribution_errors(
+        distribution
+    )
+    (bundled / "hardware_catalog.v1.json").write_text("asset", encoding="utf-8")
 
     (bundled / "default.toml").unlink()
     assert "missing runtime assets: ['default.toml']" in distribution_errors(distribution)

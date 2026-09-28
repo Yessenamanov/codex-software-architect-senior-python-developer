@@ -206,9 +206,10 @@ On the first run after this storage change, the application looks only in known 
 Every record requires at least one secure authoritative source URL. The initial catalogue
 contains the three known Lenovo IdeaPad S340-14IIL, Acer Swift 3 SF314-54, and Dell
 Latitude 7420 model families. The legacy exact-model file does not assign market liquidity.
-The draft v1 hardware catalog and deal policy are separate resources and are not active or
-packaged runtime inputs yet. Planned market pricing is same-city and evidence-weighted; manual
-labels are reserved for later preference calibration.
+The v1 hardware catalog and deal policy are separate validated and packaged runtime resources.
+The catalog supports CPU/GPU normalization; the policy is loaded but does not score deals yet.
+Planned market pricing is same-city and evidence-weighted; manual labels are reserved for later
+preference calibration.
 
 ## Quality gates
 
@@ -267,14 +268,12 @@ verifies rollback after a forced process interruption.
 
 ## Deal-intelligence v1 design status
 
-The repository contains draft, non-runtime resources:
-- `resources/deal_policy.v1.draft.json`
-- `resources/hardware_catalog.v1.draft.json`
-
-They define deterministic bootstrap rules, not a trained model. Before activation they require
-strict loaders, packaging/build validation, summary-market persistence, same-city comparables,
-deal-evaluation persistence, protocol 2.0 and regression/live acceptance. The complete logical
-audit is in [docs/LOGIC_AUDIT_2026-09-28.md](docs/LOGIC_AUDIT_2026-09-28.md).
+The validated runtime knowledge assets are `resources/deal_policy.v1.json` and
+`resources/hardware_catalog.v1.json`. The Analyzer now extracts GPU evidence and canonicalizes
+known CPU/GPU models with catalog metadata. Deal scoring remains inactive. Summary-market
+persistence, same-city comparables, deal-evaluation persistence, and collector protocol 2.0 are
+later stages. The complete logical audit is in
+[docs/LOGIC_AUDIT_2026-09-28.md](docs/LOGIC_AUDIT_2026-09-28.md).
 
 Current Hot/Potential screens still use the existing numeric rating columns/bands. Do not describe
 the draft deal bands as implemented until that wiring is complete.

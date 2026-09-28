@@ -48,6 +48,8 @@ datas = [
         str(PROJECT_ROOT / "resources" / "knowledge_base.json"),
         f"{PACKAGE_DESTINATION}/_bundled",
     ),
+    (str(PROJECT_ROOT / "resources" / "hardware_catalog.v1.json"), f"{PACKAGE_DESTINATION}/_bundled"),
+    (str(PROJECT_ROOT / "resources" / "deal_policy.v1.json"), f"{PACKAGE_DESTINATION}/_bundled"),
     (
         str(PROJECT_ROOT / "resources" / "icons" / "app_icon.png"),
         f"{PACKAGE_DESTINATION}/_bundled",

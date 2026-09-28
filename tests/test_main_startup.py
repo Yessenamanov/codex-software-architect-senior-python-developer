@@ -17,6 +17,8 @@ def _runtime_paths(tmp_path: Path, local_config: Path) -> RuntimePaths:
         local_config=local_config,
         seed_deals=placeholder,
         knowledge_base=placeholder,
+        hardware_catalog=placeholder,
+        deal_policy=placeholder,
         app_icon=placeholder,
         app_font=placeholder,
         ocr_models=placeholder,

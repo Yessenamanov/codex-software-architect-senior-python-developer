@@ -104,10 +104,10 @@ must not be enabled until those gates and the relevant stage acceptance tests pa
 - [x] Implement deterministic evidence-first extraction of explicit CPU/RAM/SSD values.
 - [x] Implement median/IQR market-price estimation with explicit insufficient-data handling.
 - [x] Implement transparent score aggregation without embedded policy coefficients.
-- [ ] Add strict loaders/validators for `deal_policy.v1` and `hardware_catalog.v1`; only then
-  promote the draft JSON names and include them in wheel/PyInstaller/installer asset checks.
-- [ ] Implement longest/specific, token-boundary hardware normalization and GPU extraction; no bare
-  numeric GPU aliases and no context-free defect keyword hard rejects.
+- [x] Add strict loaders/validators for `deal_policy.v1` and `hardware_catalog.v1`; promote the
+  runtime JSON names and include them in wheel/PyInstaller/installer asset checks.
+- [x] Implement longest/specific, token-boundary CPU/GPU normalization and GPU extraction; reject
+  bare numeric GPU aliases. Defect signals remain data, without an automatic hard-reject parser.
 - [ ] Add retention-aware summary-market observations. Summary-only hardware evidence must be
   lower-weight than detail/OCR-confirmed evidence.
 - [ ] Implement same-city A→D comparator selection, IQR filtering, weighted quantiles/effective

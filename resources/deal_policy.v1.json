@@ -1,6 +1,6 @@
 {
   "schema_version": "1",
-  "status": "draft",
+  "status": "runtime",
   "profile": {
     "purchase_budget_kzt": {
       "soft_min": 40000,
@@ -217,7 +217,7 @@
       "unknown",
       "slow"
     ],
-    "fast": "estimated or observed resale/disappearance <=7 days",
+    "fast": "actual observed resale <=7 days or static family liquidity prior",
     "normal": "8-21 days",
     "slow": ">21 days",
     "user_closed_deals_have_priority": true,

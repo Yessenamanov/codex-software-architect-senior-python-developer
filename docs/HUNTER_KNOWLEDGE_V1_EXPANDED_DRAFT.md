@@ -1,8 +1,9 @@
 # AI Laptop Hunter — Knowledge & Deal Policy v1 (EXPANDED DRAFT)
 
-Status: approved direction, not active runtime behavior yet.
+Status: approved deal-intelligence design. Stage 1 runtime knowledge and GPU extraction are
+implemented; market pricing, scoring and collector changes remain future work.
 
-This expands the original owner-review draft into an implementation package. The exact deterministic algorithm is in DEAL_RANKING_ALGORITHM_V1_DRAFT.md; machine-readable bootstrap rules are in resources/deal_policy.v1.draft.json; static hardware/family normalization is in resources/hardware_catalog.v1.draft.json.
+This expands the original owner-review draft into an implementation package. The exact deterministic algorithm is in DEAL_RANKING_ALGORITHM_V1_DRAFT.md; validated runtime policy data is in resources/deal_policy.v1.json; static hardware/family normalization is in resources/hardware_catalog.v1.json. The policy is loaded but not evaluated yet.
 
 ## 1. Product goal
 
@@ -197,7 +198,7 @@ Keep:
 7. Wire Hot/Potential views and notifications to the calibrated policy.
 8. Add feedback export/calibration later; do not block bootstrap usefulness on it.
 
-No runtime behavior changes merely by committing these draft files.
+The Stage 1 runtime files enable hardware extraction only; they do not activate deal scoring.
 
 ### Parser-safety amendment
 

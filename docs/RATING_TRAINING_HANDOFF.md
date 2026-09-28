@@ -13,11 +13,12 @@ defect/cost policy, explainable deal bands, and summary-first candidate selectio
 Canonical design:
 - `DEAL_RANKING_ALGORITHM_V1_DRAFT.md`
 - `HUNTER_KNOWLEDGE_V1_EXPANDED_DRAFT.md`
-- `../resources/deal_policy.v1.draft.json`
-- `../resources/hardware_catalog.v1.draft.json`
+- `../resources/deal_policy.v1.json`
+- `../resources/hardware_catalog.v1.json`
 - `LOGIC_AUDIT_2026-09-28.md`
 
-These are drafts, not active runtime behavior.
+The policy/ranking documents remain design drafts. The JSON assets now load at runtime; the
+hardware catalog supports CPU/GPU extraction, while policy evaluation remains inactive.
 
 ## What “Обучение рейтинга” does today
 

@@ -254,7 +254,6 @@ other retained source fields follow the same approval-gated redaction policy; pe
 non-identifying derived aggregates may outlive raw evidence only when the retention policy allows
 that distinction.
 
-When the draft `deal_policy.v1` and `hardware_catalog.v1` resources become runtime inputs,
-the same implementation stage must add schema validation, wheel inclusion, PyInstaller/installer
-asset checks and packaged-runtime tests. Draft files are deliberately not treated as active
-assets today.
+The `deal_policy.v1` and `hardware_catalog.v1` resources are validated runtime assets and are
+included in wheel and PyInstaller distribution checks. Hardware catalog data feeds CPU/GPU
+normalization; policy data is loaded without activating market pricing or deal scoring.

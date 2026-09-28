@@ -14,8 +14,9 @@ The currently installed Windows test build that passed the live Chrome collectio
 
 `b1bfc319febd1d4db89131245f16afe1b9010fc1`
 
-The deal-intelligence design package was added later as documentation/draft resources and is not
-active runtime behavior yet. The first design commit is:
+The deal-intelligence design package began as documentation/draft resources. Stage 1 now loads
+validated runtime catalog/policy assets and extracts CPU/GPU evidence, without activating pricing
+or scoring. The first design commit is:
 
 `c4faa4f667be5fc554c57b4c543348655edb7e45`
 
@@ -50,7 +51,8 @@ Implemented now:
   circuit breakers;
 - transactional SQLite listing/snapshot/price history;
 - durable background photo/OCR analysis queue;
-- evidence-first CPU/RAM/SSD extraction;
+- evidence-first CPU/GPU/RAM/SSD extraction with catalog normalization and source conflicts;
+- validated runtime hardware catalog and deal-policy assets (policy evaluation is not active);
 - exact-model curated knowledge base for three preserved model families;
 - seller eligibility gating;
 - Windows/Telegram notification infrastructure;
@@ -59,8 +61,6 @@ Implemented now:
 
 Not implemented yet:
 
-- GPU extraction into the structured analyzer pipeline;
-- the expanded static hardware catalog as an active runtime resource;
 - automatic local market comparables from summary-card observations;
 - conservative quick-sale price/margin ranges;
 - bootstrap Hot/Potential/Ordinary/Bad deal policy;
@@ -80,8 +80,8 @@ Canonical design inputs:
 - `docs/HUNTER_KNOWLEDGE_V1_DRAFT.md`
 - `docs/HUNTER_KNOWLEDGE_V1_EXPANDED_DRAFT.md`
 - `docs/DEAL_RANKING_ALGORITHM_V1_DRAFT.md`
-- `resources/deal_policy.v1.draft.json`
-- `resources/hardware_catalog.v1.draft.json`
+- `resources/deal_policy.v1.json`
+- `resources/hardware_catalog.v1.json`
 
 Owner strategy currently encoded by those drafts:
 
@@ -121,8 +121,8 @@ The 2026-09-28 audit found and closed the following design traps in the document
    a multi-city implementation must rotate one selected city/search per run.
 8. **Breaking transport semantics require a protocol bump.** No future semantic change may remain
    under `1.0` merely because the JSON shape still parses.
-9. **New draft resources are not runtime resources yet.** Activation requires validated loaders,
-   package inclusion, build checks, migrations where needed, and regression tests.
+9. **Stage 1 resources are validated runtime assets.** Their loaders, package inclusion and build
+   checks are implemented. Later market/deal stages still require their own persistence and tests.
 
 See `docs/LOGIC_AUDIT_2026-09-28.md` for the full audit record.
 
@@ -138,18 +138,17 @@ authorized/configured navigation budget; it must not use ranking as a reason to 
 
 ## Next implementation order
 
-1. Add strict validated loaders for the draft deal policy and hardware catalog; add them to wheel,
-   PyInstaller/installer, and packaged-asset validation only when activated.
-2. Implement boundary/context-safe hardware normalization and GPU extraction.
-3. Add lightweight, retention-aware summary-market persistence.
-4. Implement same-city comparator selection, weighted robust quick-sale ranges, confidence, cost
+1. Done in Stage 1: strict loaders for deal policy and hardware catalog, wheel/PyInstaller assets,
+   packaged-asset validation, safe hardware normalization, and GPU extraction.
+2. Add lightweight, retention-aware summary-market persistence.
+3. Implement same-city comparator selection, weighted robust quick-sale ranges, confidence, cost
    reserves, and explainable deal bands.
-5. Add versioned deal-evaluation persistence and surface the explanation in Hot/Potential views.
-6. Implement protocol `2.0`: summary phase -> desktop ordered detail plan -> detail phase, with
+4. Add versioned deal-evaluation persistence and surface the explanation in Hot/Potential views.
+5. Implement protocol `2.0`: summary phase -> desktop ordered detail plan -> detail phase, with
    explicit handshake capability/build identity.
-7. Preserve the approved navigation envelope and add 80/20 exploitation/exploration selection
+6. Preserve the approved navigation envelope and add 80/20 exploitation/exploration selection
    inside the configured detail budget.
-8. Only after bootstrap behavior is validated, add export/holdout-based personalized calibration
+7. Only after bootstrap behavior is validated, add export/holdout-based personalized calibration
    from human labels.
 
 Do not rebuild/release merely because documentation changed. A runtime implementation stage needs

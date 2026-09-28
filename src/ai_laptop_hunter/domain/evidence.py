@@ -3,6 +3,8 @@
 from dataclasses import dataclass
 from enum import StrEnum
 
+from ai_laptop_hunter.domain.hardware import CpuModel, GpuModel
+
 
 class EvidenceSource(StrEnum):
     """Sources ordered by the precedence required by the SRS."""
@@ -27,6 +29,8 @@ class AnalysisResult:
 
     facts: tuple[ExtractedFact, ...]
     conflicting_fields: tuple[str, ...]
+    cpu_model: CpuModel | None = None
+    gpu_model: GpuModel | None = None
 
     def value_for(self, field: str) -> str | None:
         """Return one selected value, or unknown when no evidence exists."""

@@ -5,11 +5,17 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable
 
+from ai_laptop_hunter.application.hardware_matching import HardwareMatcher
 from ai_laptop_hunter.domain.evidence import AnalysisResult, EvidenceSource, ExtractedFact
+from ai_laptop_hunter.domain.hardware import CpuModel, GpuModel, HardwareCatalog
 
 _CPU_PATTERNS = (
-    re.compile(r"\b(?:intel\s+)?core\s+(?:ultra\s+)?[3579]\s+\d{3,5}[a-z]{0,3}\b", re.I),
-    re.compile(r"\bryzen\s+[3579]\s+\d{4,5}[a-z]{0,3}\b", re.I),
+    re.compile(r"\b(?:intel\s+)?core\s+(?:ultra\s+)?i?[3579][\s-]+\d{3,5}[a-z]{0,3}\b", re.I),
+    re.compile(r"\b(?:amd\s+)?ryzen\s+[3579]\s+\d{4,5}[a-z]{0,3}\b", re.I),
+    re.compile(r"\bi[3579][-\s]+\d{3,5}[a-z]{0,3}\b", re.I),
+)
+_GPU_PATTERN = re.compile(
+    r"\b(?:(?:nvidia|geforce)\s+)*(?:rtx|gtx)\s+\d{3,4}(?:\s+(?:ti|super))?\b", re.I
 )
 _RAM_PATTERN = re.compile(r"\b(\d{1,3})\s*(?:gb|гб)\s*(?:ram|озу)\b", re.I)
 _SSD_PATTERNS = (
@@ -21,6 +27,10 @@ _SOURCE_PRECEDENCE = (EvidenceSource.OCR, EvidenceSource.DESCRIPTION, EvidenceSo
 
 class EvidenceFirstAnalyzer:
     """Extract only stated values; unknown and conflicting data remain visible."""
+
+    def __init__(self, hardware_catalog: HardwareCatalog | None = None) -> None:
+        self._hardware = HardwareMatcher(hardware_catalog) if hardware_catalog else None
+        self._catalog = hardware_catalog
 
     def analyze(self, title: str, description: str | None, ocr_text: str | None) -> AnalysisResult:
         """Apply source precedence while retaining conflicts for later explanation."""
@@ -35,19 +45,35 @@ class EvidenceFirstAnalyzer:
             for fact in self._extract_from_text(source, texts[source])
         )
         facts, conflicts = self._select_facts(candidates)
-        return AnalysisResult(facts=tuple(facts), conflicting_fields=tuple(conflicts))
+        cpu = next((fact.value for fact in facts if fact.field == "cpu"), None)
+        gpu = next((fact.value for fact in facts if fact.field == "gpu"), None)
+        return AnalysisResult(
+            facts=tuple(facts),
+            conflicting_fields=tuple(conflicts),
+            cpu_model=self._catalog.cpu_for(cpu) if self._catalog and cpu else None,
+            gpu_model=self._catalog.gpu_for(gpu) if self._catalog and gpu else None,
+        )
 
     def _extract_from_text(
         self, source: EvidenceSource, text: str | None
     ) -> Iterable[ExtractedFact]:
         if not text:
             return ()
+        cpu_catalog = self._hardware.cpu(text) if self._hardware else None
+        gpu_catalog = self._hardware.gpu(text) if self._hardware else None
         cpu = self._first_match(_CPU_PATTERNS, text)
+        gpu = _GPU_PATTERN.search(text)
         ram = _RAM_PATTERN.search(text)
         ssd = self._first_match(_SSD_PATTERNS, text)
         facts: list[ExtractedFact] = []
-        if cpu:
+        if cpu_catalog and isinstance(cpu_catalog.model, CpuModel):
+            facts.append(ExtractedFact("cpu", cpu_catalog.model.canonical, source))
+        elif cpu:
             facts.append(ExtractedFact("cpu", _normalize_cpu(cpu.group(0)), source))
+        if gpu_catalog and isinstance(gpu_catalog.model, GpuModel):
+            facts.append(ExtractedFact("gpu", gpu_catalog.model.canonical, source))
+        elif gpu:
+            facts.append(ExtractedFact("gpu", " ".join(gpu.group(0).split()).upper(), source))
         if ram:
             facts.append(ExtractedFact("ram_gb", ram.group(1), source))
         if ssd:
@@ -64,7 +90,7 @@ class EvidenceFirstAnalyzer:
     ) -> tuple[list[ExtractedFact], list[str]]:
         selected: list[ExtractedFact] = []
         conflicts: list[str] = []
-        for field in ("cpu", "ram_gb", "ssd_gb"):
+        for field in ("cpu", "gpu", "ram_gb", "ssd_gb"):
             field_facts = [fact for fact in candidates if fact.field == field]
             if not field_facts:
                 continue

@@ -17,6 +17,7 @@ from ai_laptop_hunter.application.analyzer import EvidenceFirstAnalyzer
 from ai_laptop_hunter.application.listing_analysis import ListingAnalysisService
 from ai_laptop_hunter.application.listing_photo_analysis import AnalyzeListingPhotos
 from ai_laptop_hunter.config.models import ApplicationSettings
+from ai_laptop_hunter.domain.hardware import HardwareCatalog
 from ai_laptop_hunter.domain.listings import ListingDetails
 from ai_laptop_hunter.infrastructure.knowledge_base.json_file import load_knowledge_base
 from ai_laptop_hunter.infrastructure.ocr.process import PaddleOcrProcessClient
@@ -118,10 +119,13 @@ class AnalysisWorkerRuntime:
         application_data: Path,
         knowledge_base_path: Path,
         ocr_models_path: Path | None = None,
+        *,
+        hardware_catalog: HardwareCatalog | None = None,
     ) -> None:
         self._settings = settings
         self._application_data = application_data
         self._knowledge_base_path = knowledge_base_path
+        self._hardware_catalog = hardware_catalog
         self._ocr_models_path = (
             ocr_models_path
             if ocr_models_path is not None
@@ -282,7 +286,8 @@ class AnalysisWorkerRuntime:
             ocr,
             AnalyzeListingSnapshot(
                 ListingAnalysisService(
-                    EvidenceFirstAnalyzer(), load_knowledge_base(self._knowledge_base_path)
+                    EvidenceFirstAnalyzer(self._hardware_catalog),
+                    load_knowledge_base(self._knowledge_base_path),
                 ),
                 SQLiteAnalysisRepository(connection),
             ),

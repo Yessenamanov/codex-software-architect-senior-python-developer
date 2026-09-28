@@ -1,4 +1,5 @@
 import json
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -19,6 +20,7 @@ from ai_laptop_hunter.domain.ocr import OcrDocument, OcrLine
 from ai_laptop_hunter.infrastructure.repositories.analysis import SQLiteAnalysisRepository
 from ai_laptop_hunter.infrastructure.repositories.listings import SQLiteListingRepository
 from ai_laptop_hunter.infrastructure.sqlite import initialize_database
+from ai_laptop_hunter.infrastructure.static_knowledge.hardware_json import load_hardware_catalog
 
 
 def test_analysis_is_versioned_and_updates_projection_without_invented_rating(
@@ -100,6 +102,35 @@ def test_analysis_rejects_snapshot_from_another_listing_without_partial_write(
 
     assert connection.execute("SELECT COUNT(*) FROM analysis_runs").fetchone()[0] == 0
     connection.close()
+
+
+def test_gpu_evidence_survives_versioned_analysis_persistence(tmp_path: Path) -> None:
+    connection = initialize_database(tmp_path / "application.sqlite3")
+    details = replace(_details(), description="RTX 3060, Ryzen 5 7520U")
+    observation = IngestOlxListing(SQLiteListingRepository(connection)).execute(
+        _summary(), details, datetime(2026, 9, 8, 8, 0, tzinfo=UTC)
+    )
+    catalog = load_hardware_catalog(
+        Path(__file__).parents[1] / "resources" / "hardware_catalog.v1.json"
+    )
+    use_case = AnalyzeListingSnapshot(
+        ListingAnalysisService(EvidenceFirstAnalyzer(catalog), _knowledge_base()),
+        SQLiteAnalysisRepository(connection),
+    )
+    run_id, _ = use_case.execute(
+        details,
+        observation.snapshot_id,
+        OcrDocument(lines=()),
+        datetime(2026, 9, 8, 8, 1, tzinfo=UTC),
+    )
+    row = connection.execute(
+        "SELECT extracted_attributes_json FROM analysis_runs WHERE id = ?", (run_id,)
+    ).fetchone()
+    connection.close()
+
+    attributes = {fact["field"]: fact["value"] for fact in json.loads(row[0])["facts"]}
+    assert attributes["cpu"] == "AMD Ryzen 5 7520U"
+    assert attributes["gpu"] == "NVIDIA GeForce RTX 3060 Laptop"
 
 
 def _summary(listing_id: str = "listing1") -> ListingSummary:

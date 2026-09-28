@@ -13,6 +13,8 @@ REQUIRED_ASSETS = frozenset(
         "ai_laptop_hunter/_bundled/Inter-Variable.ttf",
         "ai_laptop_hunter/_bundled/Inter-OFL.txt",
         "ai_laptop_hunter/_bundled/knowledge_base.json",
+        "ai_laptop_hunter/_bundled/hardware_catalog.v1.json",
+        "ai_laptop_hunter/_bundled/deal_policy.v1.json",
         "ai_laptop_hunter/_bundled/seed_deals.json",
     }
 )

@@ -49,6 +49,8 @@ from ai_laptop_hunter.infrastructure.repositories.rating_feedback import (
 from ai_laptop_hunter.infrastructure.repositories.sellers import SQLiteSellerRepository
 from ai_laptop_hunter.infrastructure.single_instance import SingleInstanceGuard
 from ai_laptop_hunter.infrastructure.sqlite import initialize_database
+from ai_laptop_hunter.infrastructure.static_knowledge.deal_policy_json import load_deal_policy
+from ai_laptop_hunter.infrastructure.static_knowledge.hardware_json import load_hardware_catalog
 from ai_laptop_hunter.infrastructure.telegram.client import TelegramBotClient
 from ai_laptop_hunter.infrastructure.telegram.credentials import TelegramCredentialStore
 from ai_laptop_hunter.presentation.dashboard_window import DashboardWindow
@@ -81,6 +83,8 @@ def main() -> int:
         return build_info_result
 
     runtime = resolve_runtime_paths()
+    hardware_catalog = load_hardware_catalog(runtime.hardware_catalog)
+    load_deal_policy(runtime.deal_policy)
     settings, recovered_config = _load_settings_recovering_local(runtime)
     configure_logging(settings.logging, settings.redacted_log_fields)
     if recovered_config is not None:
@@ -136,6 +140,7 @@ def main() -> int:
             runtime.application_data,
             runtime.knowledge_base,
             runtime.ocr_models,
+            hardware_catalog=hardware_catalog,
         )
         analysis_runtime = analysis
         collector = ChromeCollectorRuntime(

@@ -1,0 +1,290 @@
+"""Strict JSON loader for versioned deal policy data, without activating scoring."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from types import MappingProxyType
+from typing import Any
+
+from ai_laptop_hunter.domain.deal_policy import (
+    ConditionPolicy,
+    CostPolicy,
+    DealPolicy,
+    DealProfile,
+    MarketLearningPolicy,
+    PurchaseBudget,
+    ReserveTrigger,
+)
+from ai_laptop_hunter.domain.errors import ConfigurationError
+from ai_laptop_hunter.domain.hardware import normalized_alias
+from ai_laptop_hunter.infrastructure.static_knowledge.policy_shape import POLICY_SHAPE
+from ai_laptop_hunter.infrastructure.static_knowledge.validation import (
+    boolean_at,
+    frozen_object,
+    integer_at,
+    list_at,
+    number_at,
+    object_at,
+    read_document,
+    text_at,
+)
+
+_COMPARATOR_REQUIREMENTS = {
+    "A": {
+        "exact_model_match",
+        "same_gpu_or_both_integrated",
+        "cpu_tier_delta<=1",
+        "ram_bucket_delta<=1",
+        "ssd_bucket_delta<=1",
+    },
+    "B": {
+        "same_product_family",
+        "same_device_class",
+        "gpu_tier_delta<=1_or_both_integrated",
+        "cpu_tier_delta<=1",
+    },
+    "C": {
+        "same_device_class",
+        "gpu_kind_match",
+        "gpu_tier_delta<=1",
+        "cpu_tier_delta<=1",
+        "ram_bucket_delta<=1",
+        "ssd_bucket_delta<=1",
+    },
+    "D": {"same_device_class", "gpu_kind_match", "gpu_tier_delta<=2", "cpu_tier_delta<=2"},
+}
+
+
+def load_deal_policy(path: Path) -> DealPolicy:
+    """Load all policy sections atomically; no free-text rules are executed here."""
+    try:
+        data = read_document(path, "deal policy")
+        _validate_shape(data, POLICY_SHAPE, "deal_policy")
+        if data["schema_version"] != "1" or data["status"] != "runtime":
+            raise ValueError("unsupported deal policy schema or status")
+        _validate_semantics(data)
+        sections = frozen_object(data)
+        return DealPolicy(
+            schema_version="1",
+            profile=_profile(data["profile"]),
+            market_learning=_market_learning(data["market_learning"]),
+            condition_policy=_condition_policy(data["condition_policy"]),
+            sections=sections,
+        )
+    except (KeyError, TypeError, ValueError) as error:
+        raise ConfigurationError(f"Invalid deal policy: {path}: {error}") from error
+
+
+def _profile(data: dict[str, Any]) -> DealProfile:
+    budget = data["purchase_budget_kzt"]
+    costs = data["costs_kzt"]
+    resale = data["target_resale_days"]
+    return DealProfile(
+        purchase_budget=PurchaseBudget(
+            budget["soft_min"], budget["soft_max"], budget["hard_filter"]
+        ),
+        default_cities=tuple(data["default_cities"]),
+        optional_city_groups=tuple(tuple(group) for group in data["optional_city_groups"]),
+        auto_expand_geography=data["auto_expand_geography"],
+        preferred_brands_soft=tuple(data["preferred_brands_soft"]),
+        explicit_no_name_reject=tuple(data["explicit_no_name_reject"]),
+        excellent_resale_days_max=resale["excellent_max"],
+        acceptable_resale_days_max=resale["acceptable_max"],
+        costs=CostPolicy(
+            baseline_refurbishment_kzt=costs["baseline_refurbishment"],
+            minor_repair_unit_kzt=costs["conditional_minor_repair_unit"],
+            minor_repair_cap_kzt=costs["conditional_minor_repair_cap"],
+            missing_charger_non_gaming_kzt=costs["missing_charger_non_gaming_fallback"],
+            missing_charger_gaming_kzt=costs["missing_charger_gaming_fallback"],
+        ),
+    )
+
+
+def _market_learning(data: dict[str, Any]) -> MarketLearningPolicy:
+    return MarketLearningPolicy(
+        recency_half_life_days=data["recency_half_life_days"],
+        maximum_observation_age_days=data["maximum_observation_age_days"],
+        source_weights=MappingProxyType(
+            {key: float(value) for key, value in data["source_weights"].items()}
+        ),
+        similarity_weights=MappingProxyType(
+            {key: float(value) for key, value in data["similarity_weights"].items()}
+        ),
+        evidence_weights=MappingProxyType(
+            {key: float(value) for key, value in data["evidence_weights"].items()}
+        ),
+        quick_sale_quantiles=MappingProxyType(
+            {key: float(value) for key, value in data["quick_sale_quantiles"].items()}
+        ),
+        same_city_only=data["same_city_only"],
+        disappearance_proxy_enabled=data["disappearance_proxy"]["enabled"],
+    )
+
+
+def _condition_policy(data: dict[str, Any]) -> ConditionPolicy:
+    return ConditionPolicy(
+        hard_reject=tuple(data["hard_reject"]),
+        reserve_triggers=MappingProxyType(
+            {
+                name: ReserveTrigger(
+                    risk=trigger["risk"],
+                    units=trigger.get("units"),
+                    fallback_kzt=trigger.get("fallback_kzt"),
+                    known_cost_override=trigger.get("known_cost_override", False),
+                )
+                for name, trigger in data["reserve_triggers"].items()
+            }
+        ),
+        accepted_without_extra_reserve=tuple(data["accepted_without_extra_reserve"]),
+    )
+
+
+def _validate_shape(value: Any, shape: Any, location: str) -> None:
+    if isinstance(shape, dict):
+        item = object_at(value, location, set(shape))
+        for key, child_shape in shape.items():
+            _validate_shape(item[key], child_shape, f"{location}.{key}")
+    elif isinstance(shape, list):
+        for index, child in enumerate(list_at(value, location)):
+            _validate_shape(child, shape[0], f"{location}[{index}]")
+    elif shape == "text":
+        text_at(value, location)
+    elif shape == "integer":
+        integer_at(value, location)
+    elif shape == "number":
+        number_at(value, location)
+    elif shape == "boolean":
+        boolean_at(value, location)
+    else:
+        raise ValueError(f"Unsupported policy schema at {location}")
+
+
+def _distinct(values: list[str], location: str) -> None:
+    aliases = [normalized_alias(value) for value in values]
+    if len(aliases) != len(set(aliases)):
+        raise ValueError(f"{location} has duplicate normalized values")
+
+
+def _validate_semantics(data: dict[str, Any]) -> None:
+    profile = data["profile"]
+    budget = profile["purchase_budget_kzt"]
+    if budget["soft_min"] >= budget["soft_max"] or budget["hard_filter"]:
+        raise ValueError("profile.purchase_budget_kzt must be a soft increasing range")
+    cities = [
+        *profile["default_cities"],
+        *(city for group in profile["optional_city_groups"] for city in group),
+    ]
+    _distinct(cities, "profile cities")
+    if profile["auto_expand_geography"]:
+        raise ValueError("profile.auto_expand_geography must be false")
+    brands = [*profile["preferred_brands_soft"], *profile["explicit_no_name_reject"]]
+    _distinct(brands, "profile brands")
+    resale = profile["target_resale_days"]
+    if not 0 < resale["excellent_max"] < resale["acceptable_max"]:
+        raise ValueError("profile.target_resale_days must increase")
+    costs = profile["costs_kzt"]
+    if costs["conditional_minor_repair_cap"] < costs["conditional_minor_repair_unit"]:
+        raise ValueError("profile.costs_kzt repair cap must cover one unit")
+    required_true = {
+        "no_invented_hardware",
+        "no_invented_sale_price",
+        "unknown_is_not_bad",
+        "human_decision_remains_final",
+        "seller_eligibility_gate_precedes_scoring",
+        "no_disappearance_sale_inference",
+        "same_city_market_only",
+        "context_safe_hardware_and_defect_parsing",
+    }
+    invariants = data["invariants"]
+    if (
+        any(invariants[key] is not True for key in required_true)
+        or invariants["self_predictions_may_train_model"] is not False
+    ):
+        raise ValueError("policy invariants conflict with approved safety rules")
+    selection = data["collector_selection"]
+    if (
+        selection["open_first_n_without_ranking"]
+        or selection["provisional_search_pages_per_run"] != 1
+        or selection["detail_target_default"] < selection["minimum_exploration_slots"]
+    ):
+        raise ValueError("collector_selection conflicts with the provisional navigation envelope")
+    if abs(selection["exploitation_fraction"] + selection["exploration_fraction"] - 1) > 1e-9:
+        raise ValueError("collector_selection fractions must sum to one")
+    market = data["market_learning"]
+    if (
+        not market["automatic"]
+        or market["use_human_labels_for_market_price"]
+        or market["confirmed_sale_inference_from_disappearance"]
+        or market["disappearance_proxy"]["enabled"]
+        or not market["same_city_only"]
+        or market["cross_city_pooling"]
+    ):
+        raise ValueError("market_learning conflicts with evidence and geography safeguards")
+    if market["maximum_observation_age_days"] <= market["recency_half_life_days"]:
+        raise ValueError("market_learning observation age must exceed half-life")
+    if market["outlier_filter"]["method"] != "iqr" or market["outlier_filter"]["multiplier"] <= 0:
+        raise ValueError("market_learning outlier filter is invalid")
+    if set(market["similarity_weights"]) != set(data["comparator_levels"]):
+        raise ValueError("similarity weights must cover every comparator level")
+    weights = [market["similarity_weights"][key] for key in ("A", "B", "C", "D")]
+    if weights != sorted(weights, reverse=True) or any(weight <= 0 for weight in weights):
+        raise ValueError("similarity weights must decrease and be positive")
+    if (
+        market["effective_sample_size"]["high_confidence_min"]
+        <= market["effective_sample_size"]["medium_confidence_min"]
+    ):
+        raise ValueError("effective sample thresholds must increase")
+    quantiles = market["quick_sale_quantiles"]
+    if not 0 < quantiles["low"] < quantiles["base"] < quantiles["high"] < 1:
+        raise ValueError("quick-sale quantiles must increase within zero and one")
+    if market["evidence_weights"]["ambiguous_hardware"] != 0:
+        raise ValueError("ambiguous hardware cannot receive numeric market weight")
+    for key, weight in market["source_weights"].items():
+        if weight <= 0:
+            raise ValueError(f"source_weights.{key} must be positive")
+    for level, item in data["comparator_levels"].items():
+        _distinct(item["requirements"], f"comparator_levels.{level}.requirements")
+        if set(item["requirements"]) != _COMPARATOR_REQUIREMENTS[level]:
+            raise ValueError(f"comparator_levels.{level}.requirements are unsupported")
+    conditions = data["condition_policy"]
+    _distinct(conditions["hard_reject"], "condition_policy.hard_reject")
+    _distinct(
+        conditions["accepted_without_extra_reserve"],
+        "condition_policy.accepted_without_extra_reserve",
+    )
+    if set(conditions["hard_reject"]) & set(conditions["accepted_without_extra_reserve"]):
+        raise ValueError("condition policy contains contradictory condition references")
+    for name, trigger in conditions["reserve_triggers"].items():
+        if trigger["risk"] not in {"medium", "high"}:
+            raise ValueError(f"condition_policy.reserve_triggers.{name}.risk is invalid")
+        if "units" in trigger and trigger["units"] < 1:
+            raise ValueError(f"condition_policy.reserve_triggers.{name}.units is invalid")
+        if "known_cost_override" in trigger and not trigger["known_cost_override"]:
+            raise ValueError(f"condition_policy.reserve_triggers.{name} needs known cost override")
+    if (
+        conditions["reserve_triggers"]["missing_charger_non_gaming"]["fallback_kzt"]
+        != costs["missing_charger_non_gaming_fallback"]
+        or conditions["reserve_triggers"]["missing_charger_gaming"]["fallback_kzt"]
+        != costs["missing_charger_gaming_fallback"]
+    ):
+        raise ValueError("condition charger reserves disagree with profile costs")
+    if not data["deal_economics"]["baseline_refurbishment_always_applied"]:
+        raise ValueError("deal_economics must apply the baseline reserve")
+    decision = data["decision_policy"]
+    if set(decision["bands"]) != set(data["human_feedback"]["labels"]):
+        raise ValueError("decision bands and human feedback labels disagree")
+    margin = decision["margin_guidance_kzt"]
+    if not 0 < margin["lower_valid_profit"] < margin["clearly_attractive"] < margin["hot_typical"]:
+        raise ValueError("decision margin guidance must increase")
+    scarcity = decision["scarcity_rule"]
+    if (
+        scarcity["lower_margin_potential_range_kzt"]["min"] != margin["lower_valid_profit"]
+        or scarcity["lower_margin_potential_range_kzt"]["max_exclusive"]
+        != margin["clearly_attractive"]
+    ):
+        raise ValueError("scarcity margin range disagrees with guidance")
+    if (
+        data["human_feedback"]["self_predictions_may_train_model"]
+        or not data["human_feedback"]["activation_requires_holdout_validation"]
+    ):
+        raise ValueError("human feedback training safeguards are invalid")

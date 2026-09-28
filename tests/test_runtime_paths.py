@@ -14,6 +14,8 @@ def test_runtime_paths_use_local_app_data_and_bundled_assets(tmp_path: Path) -> 
         "default.toml",
         "seed_deals.json",
         "knowledge_base.json",
+        "hardware_catalog.v1.json",
+        "deal_policy.v1.json",
         "app_icon.png",
         "Inter-Variable.ttf",
     ):
@@ -29,6 +31,8 @@ def test_runtime_paths_use_local_app_data_and_bundled_assets(tmp_path: Path) -> 
 
     assert paths.application_data == (tmp_path / "local" / "AI Laptop Hunter").resolve()
     assert paths.default_config == bundled / "default.toml"
+    assert paths.hardware_catalog == bundled / "hardware_catalog.v1.json"
+    assert paths.deal_policy == bundled / "deal_policy.v1.json"
     assert paths.local_config == paths.application_data / "config" / "local.toml"
     assert paths.app_icon == bundled / "app_icon.png"
     assert paths.app_font == bundled / "Inter-Variable.ttf"
