@@ -97,10 +97,10 @@ until the external operating-policy and packaged-OCR gates are closed.
 Structured Analyzer output can already be stored against the exact immutable listing snapshot.
 The record includes analyzer/rating-policy versions, fact sources, conflicts, curated knowledge
 citations, and OCR character count. The legacy numeric rating/confidence fields remain independent
-and may be empty. Deal-intelligence Stages 1–3 now provide runtime hardware normalization,
-same-city quick-sale estimation, and a separate pure deterministic deal evaluator with explainable
-Hot/Potential/Ordinary/Bad bands. Those Stage 3 evaluations are not persisted or wired into the
-Hot/Potential screens until Stage 4A; bootstrap usefulness does not depend on manual labels.
+and may be empty. Deal-intelligence Stages 1–4A provide runtime hardware normalization,
+same-city quick-sale estimation, pure deterministic deal bands, append-only evaluation history,
+and Hot/Potential screens backed by the latest persisted band. Automatic condition evidence remains
+unparsed and low-confidence; bootstrap usefulness does not depend on manual labels.
 
 The OLX adapter is disabled by default. Its provisional ceiling is one cycle every 15 minutes,
 at most 10 detail pages per cycle, and at least 10 seconds between navigations. These values
@@ -209,8 +209,8 @@ contains the three known Lenovo IdeaPad S340-14IIL, Acer Swift 3 SF314-54, and D
 Latitude 7420 model families. The legacy exact-model file does not assign market liquidity.
 The v1 hardware catalog and deal policy are separate validated and packaged runtime resources.
 The catalog supports CPU/GPU normalization. Stage 2 implements same-city evidence-weighted market
-pricing, and Stage 3 consumes the validated policy in a pure deterministic deal evaluator. Stage 4A
-still must persist those evaluations and replace the legacy numeric Hot/Potential UI queries.
+pricing, Stage 3 consumes the validated policy in a pure deterministic deal evaluator, and Stage 4A
+persists versioned batches and uses deal bands for Hot/Potential rather than numeric ratings.
 Manual labels are reserved for later preference calibration.
 
 ## Quality gates
@@ -278,9 +278,8 @@ margin range, liquidity/confidence, hard rejects, batch scarcity, and explainabl
 Hot/Potential/Ordinary/Bad bands. The accepted corrective commit is
 `47538936e27a0d4862bb9f1619aa10cfb885d929`.
 
-Stage 4A is next: append-only/versioned deal-evaluation persistence with policy/catalog content
-identity and real Hot/Potential UI queries. Current Hot/Potential screens still use the legacy
-numeric rating columns/bands until that wiring lands. Stage 4B then adds verified structured
+Stage 4A stores append-only/versioned deal evaluations with policy/catalog content SHA-256 and
+reads Hot/Potential from the latest persisted batch. Stage 4B then adds verified structured
 condition/seller-risk evidence and notification wiring. Protocol 2.0 and summary-first selection
 remain later stages. The complete logical audit is in
 [docs/LOGIC_AUDIT_2026-09-28.md](docs/LOGIC_AUDIT_2026-09-28.md).

@@ -20,6 +20,7 @@ from ai_laptop_hunter.application.analysis_worker import AnalysisWorkerRuntime
 from ai_laptop_hunter.application.backup_service import BackupService
 from ai_laptop_hunter.application.chrome_extension_setup import ChromeExtensionSetup
 from ai_laptop_hunter.application.collector_runtime import ChromeCollectorRuntime
+from ai_laptop_hunter.application.deal_evaluation_runtime import DealEvaluationRuntime
 from ai_laptop_hunter.application.first_run import FirstRunService
 from ai_laptop_hunter.application.health_service import HealthService
 from ai_laptop_hunter.application.legacy_data_import import import_legacy_database
@@ -40,6 +41,9 @@ from ai_laptop_hunter.config.runtime_paths import RuntimePaths, resolve_runtime_
 from ai_laptop_hunter.domain.errors import ApplicationError, ConfigurationError, PersistenceError
 from ai_laptop_hunter.infrastructure.logging import configure_logging
 from ai_laptop_hunter.infrastructure.repositories.dashboard import SQLiteDashboardRepository
+from ai_laptop_hunter.infrastructure.repositories.deal_evaluations import (
+    SQLiteDealEvaluationRepository,
+)
 from ai_laptop_hunter.infrastructure.repositories.deals import SQLiteDealRepository
 from ai_laptop_hunter.infrastructure.repositories.listings import SQLiteListingRepository
 from ai_laptop_hunter.infrastructure.repositories.notifications import SQLiteNotificationRepository
@@ -115,6 +119,7 @@ def main() -> int:
     connection: sqlite3.Connection | None = None
     lifecycle: DesktopLifecycle | None = None
     collector_runtime: ChromeCollectorRuntime | None = None
+    evaluation_runtime: DealEvaluationRuntime | None = None
     analysis_runtime: AnalysisWorkerRuntime | None = None
     telegram_runtime: TelegramDeliveryRuntime | None = None
     scheduler: SearchScheduler | None = None
@@ -143,11 +148,18 @@ def main() -> int:
             hardware_catalog=hardware_catalog,
         )
         analysis_runtime = analysis
+        evaluation_runtime = DealEvaluationRuntime(
+            settings.storage.database_path,
+            runtime.deal_policy,
+            runtime.hardware_catalog,
+            settings.search.cities,
+        )
         collector = ChromeCollectorRuntime(
             settings,
             runtime.application_data,
             lambda _result: analysis.request_run(),
             analysis,
+            evaluation_runtime.request_run,
         )
         collector_runtime = collector
         deal_repository = SQLiteDealRepository(connection)
@@ -202,6 +214,8 @@ def main() -> int:
 
         def apply_search_settings(search: SearchSettings) -> None:
             collector.update_search_settings(search)
+            if evaluation_runtime is not None:
+                evaluation_runtime.update_cities(search.cities)
             if scheduler is not None:
                 scheduler.update_interval(timedelta(minutes=search.interval_minutes))
 
@@ -216,6 +230,7 @@ def main() -> int:
             SQLiteSellerRepository(connection),
             deal_repository,
             listing_repository,
+            SQLiteDealEvaluationRepository(connection),
             SQLiteRatingFeedbackRepository(connection),
             SeedDealImporter(deal_repository, runtime.seed_deals),
             backup_service,
@@ -237,6 +252,7 @@ def main() -> int:
             lifecycle.send_windows_notification,
         )
         window.show()
+        evaluation_runtime.start()
         analysis.start()
         collector.start()
         telegram_runtime.start()
@@ -253,6 +269,8 @@ def main() -> int:
             scheduler.stop(timeout=5)
         if collector_runtime is not None:
             collector_runtime.stop()
+        if evaluation_runtime is not None:
+            evaluation_runtime.stop()
         if telegram_runtime is not None:
             telegram_runtime.stop()
         if analysis_runtime is not None:

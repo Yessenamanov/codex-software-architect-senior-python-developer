@@ -1,0 +1,336 @@
+"""Current evaluation inputs, append-only history, and read-only opportunity projections."""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from typing import cast
+
+from ai_laptop_hunter.domain.deal_evaluation import DealEvaluation
+from ai_laptop_hunter.domain.geography import normalize_city
+from ai_laptop_hunter.domain.market_evidence import MarketCandidate, MarketHardware
+
+
+@dataclass(frozen=True, slots=True)
+class EvaluationInput:
+    listing_id: str
+    snapshot_id: int
+    market_run_id: str
+    city_key: str
+    asking_price_minor: int | None
+    hardware: MarketHardware
+    eligibility_status: str
+
+    @property
+    def market_candidate(self) -> MarketCandidate:
+        return MarketCandidate(self.listing_id, self.city_key, self.hardware)
+
+
+@dataclass(frozen=True, slots=True)
+class EvaluationVersion:
+    evaluator_version: str
+    policy_schema_version: str
+    policy_sha256: str
+    hardware_catalog_schema_version: str
+    hardware_catalog_sha256: str
+
+
+@dataclass(frozen=True, slots=True)
+class OpportunityItem:
+    listing_id: str
+    source_url: str
+    title: str
+    location_text: str | None
+    last_seen_at: str
+    evaluated_at: str
+    band: str
+    asking_price_minor: int | None
+    quick_sale_low_minor: int | None
+    quick_sale_base_minor: int | None
+    quick_sale_high_minor: int | None
+    baseline_reserve_minor: int | None
+    unit_repair_reserve_minor: int | None
+    charger_accessory_reserve_minor: int | None
+    known_extra_costs_minor: int | None
+    all_in_cost_minor: int | None
+    margin_low_minor: int | None
+    margin_base_minor: int | None
+    margin_high_minor: int | None
+    liquidity: str
+    liquidity_source: str
+    market_confidence: str | None
+    evidence_confidence: str | None
+    condition_confidence: str
+    final_confidence: str | None
+    condition_risk: str
+    seller_risk: str
+    hard_reject_reasons: tuple[str, ...]
+    reserve_reasons: tuple[str, ...]
+    unknown_reasons: tuple[str, ...]
+    condition_source: str
+
+
+_OPPORTUNITY_FROM = """
+    FROM deal_evaluations AS e
+    JOIN deal_evaluation_batches AS b ON b.id = e.batch_id
+    JOIN advertisements AS a ON a.listing_id = e.listing_id
+    WHERE e.batch_id = (SELECT MAX(id) FROM deal_evaluation_batches)
+      AND e.band = ? AND e.eligible = 1
+      AND a.status = 'active'
+      AND a.eligibility_status IN ('eligible', 'unknown_seller')
+      AND (a.title LIKE ? OR a.model LIKE ? OR a.manufacturer LIKE ?
+           OR a.cpu LIKE ? OR a.location_text LIKE ?)
+"""
+_OPPORTUNITY_ORDER = """
+    ORDER BY CASE e.liquidity WHEN 'fast' THEN 0 WHEN 'normal' THEN 1
+                              WHEN 'unknown' THEN 2 ELSE 3 END,
+             e.margin_base_minor DESC,
+             CASE e.final_confidence WHEN 'high' THEN 0 WHEN 'medium' THEN 1
+                                     WHEN 'low' THEN 2 ELSE 3 END,
+             CASE e.condition_risk WHEN 'low' THEN 0 WHEN 'medium' THEN 1
+                                    WHEN 'unknown' THEN 2 ELSE 3 END,
+             CASE e.seller_risk WHEN 'low' THEN 0 WHEN 'medium' THEN 1
+                                 WHEN 'unknown' THEN 2 ELSE 3 END,
+             b.evaluated_at DESC, a.last_seen_at DESC, e.listing_id
+"""
+
+
+class SQLiteDealEvaluationRepository:
+    def __init__(self, connection: sqlite3.Connection) -> None:
+        self._connection = connection
+
+    def current_inputs(self, enabled_cities: tuple[str, ...]) -> tuple[EvaluationInput, ...]:
+        cities = tuple(
+            sorted({normalize_city(city) for city in enabled_cities if normalize_city(city)})
+        )
+        where_city = (
+            "AND m.city_key IN (" + ", ".join("?" for _ in cities) + ")"
+            if cities else "AND m.city_key <> ''"
+        )
+        rows = self._connection.execute(
+            f"""
+            SELECT a.listing_id,
+                   (SELECT MAX(s.id) FROM listing_snapshots AS s
+                    WHERE s.listing_id = a.listing_id) AS snapshot_id,
+                   m.last_run_id, m.city_key, m.asking_price_minor,
+                   m.currency_code, m.cpu, m.gpu, m.gpu_kind, m.ram_gb, m.ssd_gb,
+                   m.brand, m.family, m.device_class, m.exact_model_key,
+                   a.eligibility_status
+            FROM advertisements AS a
+            JOIN market_summaries AS m ON m.listing_id = a.listing_id
+            WHERE a.status = 'active' {where_city}
+              AND EXISTS (SELECT 1 FROM listing_snapshots AS s
+                          WHERE s.listing_id = a.listing_id)
+            ORDER BY a.listing_id
+            """,
+            cities,
+        ).fetchall()
+        return tuple(
+            EvaluationInput(
+                listing_id=str(row[0]),
+                snapshot_id=int(row[1]),
+                market_run_id=str(row[2]),
+                city_key=str(row[3]),
+                asking_price_minor=(
+                    int(row[4]) if row[4] is not None and row[5] == "KZT" else None
+                ),
+                hardware=MarketHardware(
+                    cpu=row[6],
+                    gpu=row[7],
+                    gpu_kind=row[8],
+                    ram_gb=row[9],
+                    ssd_gb=row[10],
+                    brand=row[11],
+                    family=row[12],
+                    device_class=row[13],
+                    exact_model_key=row[14],
+                ),
+                eligibility_status=str(row[15]),
+            )
+            for row in rows
+        )
+
+    def append_batch(
+        self,
+        *,
+        evaluated_at: datetime,
+        enabled_cities: tuple[str, ...],
+        input_sha256: str,
+        version: EvaluationVersion,
+        rows: tuple[tuple[EvaluationInput, DealEvaluation], ...],
+    ) -> bool:
+        if evaluated_at.tzinfo is None:
+            raise ValueError("Evaluation timestamp must include a timezone")
+        with self._connection:
+            previous = self._connection.execute(
+                "SELECT input_sha256 FROM deal_evaluation_batches ORDER BY id DESC LIMIT 1"
+            ).fetchone()
+            if previous is not None and previous[0] == input_sha256:
+                return False
+            batch_id = self._connection.execute(
+                """
+                INSERT INTO deal_evaluation_batches (
+                    evaluated_at, evaluator_version, policy_schema_version, policy_sha256,
+                    hardware_catalog_schema_version, hardware_catalog_sha256,
+                    scope_json, input_sha256
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    evaluated_at.astimezone(UTC).isoformat(timespec="seconds"),
+                    version.evaluator_version,
+                    version.policy_schema_version,
+                    version.policy_sha256,
+                    version.hardware_catalog_schema_version,
+                    version.hardware_catalog_sha256,
+                    json.dumps(
+                        {
+                            "mode": "enabled_cities" if enabled_cities else "all_known_cities",
+                            "cities": enabled_cities,
+                        },
+                        sort_keys=True, ensure_ascii=False,
+                    ),
+                    input_sha256,
+                ),
+            ).lastrowid
+            assert batch_id is not None
+            self._connection.executemany(
+                """
+                INSERT INTO deal_evaluations (
+                    batch_id, listing_id, snapshot_id, market_run_id, eligible,
+                    exclusion_reason, band, asking_price_minor, quick_sale_low_minor,
+                    quick_sale_base_minor, quick_sale_high_minor, baseline_reserve_minor,
+                    unit_repair_reserve_minor, charger_accessory_reserve_minor,
+                    known_extra_costs_minor, all_in_cost_minor, margin_low_minor,
+                    margin_base_minor, margin_high_minor, liquidity, liquidity_source,
+                    market_confidence, evidence_confidence, condition_confidence,
+                    final_confidence, condition_risk, seller_risk, is_gaming,
+                    stronger_candidate_count, hard_reject_reasons_json,
+                    reserve_reasons_json, unknown_reasons_json, provenance_json
+                ) VALUES ({})
+                """.format(", ".join("?" for _ in range(33))),
+                [
+                    (
+                        batch_id,
+                        source.listing_id,
+                        source.snapshot_id,
+                        source.market_run_id,
+                        int(result.eligible),
+                        result.exclusion_reason,
+                        result.band,
+                        result.asking_price_minor,
+                        result.quick_sale_low_minor,
+                        result.quick_sale_base_minor,
+                        result.quick_sale_high_minor,
+                        result.baseline_reserve_minor,
+                        result.unit_repair_reserve_minor,
+                        result.charger_accessory_reserve_minor,
+                        result.known_extra_costs_minor,
+                        result.all_in_cost_minor,
+                        result.margin_low_minor,
+                        result.margin_base_minor,
+                        result.margin_high_minor,
+                        result.liquidity,
+                        result.liquidity_source,
+                        result.market_confidence,
+                        result.evidence_confidence,
+                        result.condition_confidence,
+                        result.final_confidence,
+                        result.condition_risk,
+                        result.seller_risk,
+                        None if result.is_gaming is None else int(result.is_gaming),
+                        result.stronger_candidate_count,
+                        json.dumps(result.hard_reject_reasons),
+                        json.dumps(result.applied_reserve_reason_codes),
+                        json.dumps(result.unknown_reasons),
+                        json.dumps({"condition_source": "unparsed"}),
+                    )
+                    for source, result in rows
+                ],
+            )
+        return True
+
+    def count_opportunities(self, band: str, query: str = "") -> int:
+        row = self._connection.execute(
+            "SELECT COUNT(*) " + _OPPORTUNITY_FROM,
+            _opportunity_args(band, query),
+        ).fetchone()
+        return int(row[0]) if row else 0
+
+    def page_opportunities(
+        self, band: str, query: str = "", *, limit: int = 100, offset: int = 0
+    ) -> list[OpportunityItem]:
+        if not 1 <= limit <= 500 or offset < 0:
+            raise ValueError("Invalid opportunity page")
+        cursor = self._connection.execute(
+            """
+            SELECT e.listing_id, a.source_url, a.title, a.location_text, a.last_seen_at,
+                   b.evaluated_at, e.band, e.asking_price_minor,
+                   e.quick_sale_low_minor, e.quick_sale_base_minor, e.quick_sale_high_minor,
+                   e.baseline_reserve_minor, e.unit_repair_reserve_minor,
+                   e.charger_accessory_reserve_minor, e.known_extra_costs_minor,
+                   e.all_in_cost_minor, e.margin_low_minor, e.margin_base_minor,
+                   e.margin_high_minor, e.liquidity, e.liquidity_source,
+                   e.market_confidence, e.evidence_confidence, e.condition_confidence,
+                   e.final_confidence, e.condition_risk, e.seller_risk,
+                   e.hard_reject_reasons_json, e.reserve_reasons_json,
+                   e.unknown_reasons_json, e.provenance_json
+            """
+            + _OPPORTUNITY_FROM
+            + _OPPORTUNITY_ORDER
+            + " LIMIT ? OFFSET ?",
+            (*_opportunity_args(band, query), limit, offset),
+        )
+        return [_opportunity_item(row) for row in cursor]
+
+
+def _opportunity_args(band: str, query: str) -> tuple[str, ...]:
+    if band not in {"hot", "potential"}:
+        raise ValueError("Unsupported opportunity band")
+    search = f"%{query.strip()}%"
+    return (band, search, search, search, search, search)
+
+
+def _opportunity_item(row: tuple[object, ...]) -> OpportunityItem:
+    return OpportunityItem(
+        listing_id=str(row[0]),
+        source_url=str(row[1]),
+        title=str(row[2]),
+        location_text=None if row[3] is None else str(row[3]),
+        last_seen_at=str(row[4]),
+        evaluated_at=str(row[5]),
+        band=str(row[6]),
+        asking_price_minor=_optional_int(row[7]),
+        quick_sale_low_minor=_optional_int(row[8]),
+        quick_sale_base_minor=_optional_int(row[9]),
+        quick_sale_high_minor=_optional_int(row[10]),
+        baseline_reserve_minor=_optional_int(row[11]),
+        unit_repair_reserve_minor=_optional_int(row[12]),
+        charger_accessory_reserve_minor=_optional_int(row[13]),
+        known_extra_costs_minor=_optional_int(row[14]),
+        all_in_cost_minor=_optional_int(row[15]),
+        margin_low_minor=_optional_int(row[16]),
+        margin_base_minor=_optional_int(row[17]),
+        margin_high_minor=_optional_int(row[18]),
+        liquidity=str(row[19]),
+        liquidity_source=str(row[20]),
+        market_confidence=_optional_text(row[21]),
+        evidence_confidence=_optional_text(row[22]),
+        condition_confidence=str(row[23]),
+        final_confidence=_optional_text(row[24]),
+        condition_risk=str(row[25]),
+        seller_risk=str(row[26]),
+        hard_reject_reasons=tuple(json.loads(str(row[27]))),
+        reserve_reasons=tuple(json.loads(str(row[28]))),
+        unknown_reasons=tuple(json.loads(str(row[29]))),
+        condition_source=str(json.loads(str(row[30]))["condition_source"]),
+    )
+
+
+def _optional_int(value: object) -> int | None:
+    return None if value is None else cast(int, value)
+
+
+def _optional_text(value: object) -> str | None:
+    return None if value is None else str(value)

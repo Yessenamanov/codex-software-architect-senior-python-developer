@@ -1,10 +1,15 @@
+import asyncio
 import socket
 import time
 from dataclasses import replace
 from pathlib import Path
+from typing import cast
+from unittest.mock import Mock
 
+from ai_laptop_hunter.application.collector_run import CollectorRunSnapshot, RunState
 from ai_laptop_hunter.application.collector_runtime import ChromeCollectorRuntime
 from ai_laptop_hunter.config.loader import load_settings
+from ai_laptop_hunter.infrastructure.collector.loopback import ChromeCollectorLoopbackServer
 
 
 class _DownstreamWork:
@@ -213,6 +218,27 @@ def _wait_for_state(runtime: ChromeCollectorRuntime, expected: str) -> None:
             return
         time.sleep(0.02)
     raise AssertionError(f"Runtime did not reach state: {expected}")
+
+
+def test_successful_run_requests_evaluation_refresh(tmp_path: Path) -> None:
+    settings = load_settings(Path("config/default.toml"), data_root=tmp_path)
+    requested: list[str] = []
+    runtime = ChromeCollectorRuntime(
+        settings, tmp_path, run_completed=lambda: requested.append("refresh")
+    )
+    server = cast(ChromeCollectorLoopbackServer, Mock(connected=True))
+
+    async def observe(state: str) -> None:
+        result = CollectorRunSnapshot("run", cast(RunState, state), None, 0, 0, None, None, None)
+        task = asyncio.create_task(asyncio.sleep(0, result=result))
+        await task
+        runtime._active_run = task
+        runtime._observe_active_run(server)
+
+    asyncio.run(observe("completed"))
+    asyncio.run(observe("cancelled"))
+
+    assert requested == ["refresh"]
 
 
 def _unused_tcp_port() -> int:

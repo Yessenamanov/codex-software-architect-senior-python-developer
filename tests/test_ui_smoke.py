@@ -26,6 +26,9 @@ from ai_laptop_hunter.application.seed_deal_import import SeedDealImporter
 from ai_laptop_hunter.application.source_retention import SourceRetentionService
 from ai_laptop_hunter.config.loader import load_settings
 from ai_laptop_hunter.infrastructure.repositories.dashboard import SQLiteDashboardRepository
+from ai_laptop_hunter.infrastructure.repositories.deal_evaluations import (
+    SQLiteDealEvaluationRepository,
+)
 from ai_laptop_hunter.infrastructure.repositories.deals import SQLiteDealRepository
 from ai_laptop_hunter.infrastructure.repositories.listings import SQLiteListingRepository
 from ai_laptop_hunter.infrastructure.repositories.rating_feedback import (
@@ -69,6 +72,7 @@ def test_dashboard_constructs_all_tabs_offscreen(tmp_path: Path) -> None:
         SQLiteSellerRepository(connection),
         deal_repository,
         SQLiteListingRepository(connection),
+        SQLiteDealEvaluationRepository(connection),
         SQLiteRatingFeedbackRepository(connection),
         SeedDealImporter(deal_repository, Path("resources/seed_deals.json")),
         backup_service,

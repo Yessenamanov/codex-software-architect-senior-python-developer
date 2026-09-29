@@ -119,11 +119,11 @@ embedding unexplained coefficients in code. Its output includes the starting sco
 adjustment and unknown factors.
 
 The bootstrap product direction does **not** require hundreds of labels before usefulness.
-Stages 1–3 now implement hardware normalization, same-city market evidence/quick-sale ranges, and
+Stages 1–4A now implement hardware normalization, same-city market evidence/quick-sale ranges, and
 a pure deterministic evaluator combining cost reserves, liquidity priors, evidence confidence,
 seller eligibility, hard rejects, scarcity and explainable deal bands. Stage 3 deliberately does
-not persist evaluations or mutate the legacy numeric rating projection; Stage 4A owns versioned
-batch/history persistence and Hot/Potential UI wiring. Human labels later calibrate/personalize
+not mutate the legacy numeric rating projection; Stage 4A stores append-only batch/history records
+and wires Hot/Potential to the latest deal band. Human labels later calibrate/personalize
 the policy and may never be replaced by the system's own predictions. Any learned policy requires
 an untouched identity/time holdout before activation.
 
@@ -259,6 +259,6 @@ that distinction.
 
 The `deal_policy.v1` and `hardware_catalog.v1` resources are validated runtime assets and are
 included in wheel and PyInstaller distribution checks. Hardware catalog data feeds CPU/GPU
-normalization; Stage 2 activates same-city market estimation and Stage 3 activates pure
-policy-driven deal evaluation. Versioned evaluation persistence and Hot/Potential UI projection
-remain Stage 4A responsibilities.
+normalization; Stage 2 activates same-city market estimation, Stage 3 activates pure
+policy-driven deal evaluation, and Stage 4A persists versioned evaluations and the Hot/Potential
+UI projection.

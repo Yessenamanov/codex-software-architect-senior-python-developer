@@ -90,6 +90,7 @@ class ChromeCollectorRuntime:
         application_data: Path,
         observation_recorded: Callable[[ObservationResult], None] | None = None,
         downstream_work: DownstreamWorkRuntime | None = None,
+        run_completed: Callable[[], None] | None = None,
     ) -> None:
         self._settings = settings
         self._settings_lock = Lock()
@@ -97,6 +98,7 @@ class ChromeCollectorRuntime:
         self._state_store = _RuntimeStateStore(application_data / "collector" / "state.json")
         self._observation_recorded = observation_recorded
         self._downstream_work = downstream_work
+        self._run_completed = run_completed
         try:
             paused, last_success = self._state_store.load()
             state_error = None
@@ -369,6 +371,11 @@ class ChromeCollectorRuntime:
                 completed=result.completed,
                 total=result.total,
             )
+            if self._run_completed is not None:
+                try:
+                    self._run_completed()
+                except Exception:
+                    LOGGER.exception("Collector completion could not request deal evaluation")
         else:
             self._replace_snapshot(
                 state=result.state,

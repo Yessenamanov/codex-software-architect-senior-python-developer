@@ -46,6 +46,7 @@ _TEXT_SUFFIXES = frozenset(
         ".py",
         ".ps1",
         ".spec",
+        ".sql",
         ".toml",
         ".txt",
         ".yml",

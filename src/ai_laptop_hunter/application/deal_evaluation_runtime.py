@@ -1,0 +1,95 @@
+"""Thread-confined startup and collector-triggered deal evaluation refresh."""
+
+from __future__ import annotations
+
+import logging
+import sqlite3
+from datetime import UTC, datetime
+from pathlib import Path
+from threading import Event, Lock, Thread
+
+from ai_laptop_hunter.application.deal_evaluation_refresh import RefreshDealEvaluations
+from ai_laptop_hunter.domain.geography import normalize_city
+from ai_laptop_hunter.infrastructure.repositories.deal_evaluations import (
+    SQLiteDealEvaluationRepository,
+)
+from ai_laptop_hunter.infrastructure.repositories.market_summaries import (
+    SQLiteMarketSummaryRepository,
+)
+from ai_laptop_hunter.infrastructure.sqlite import initialize_database
+
+LOGGER = logging.getLogger(__name__)
+
+
+class DealEvaluationRuntime:
+    def __init__(
+        self,
+        database_path: Path,
+        policy_path: Path,
+        catalog_path: Path,
+        enabled_cities: tuple[str, ...],
+    ) -> None:
+        self._database_path = database_path
+        self._policy_path = policy_path
+        self._catalog_path = catalog_path
+        self._cities = tuple(
+            sorted({normalize_city(city) for city in enabled_cities if normalize_city(city)})
+        )
+        self._lock = Lock()
+        self._wake = Event()
+        self._stop = Event()
+        self._thread: Thread | None = None
+
+    def start(self) -> None:
+        if self._thread is not None and self._thread.is_alive():
+            return
+        self._stop.clear()
+        self._wake.set()  # Evaluate existing detail records on application startup.
+        self._thread = Thread(target=self._run, name="deal-evaluation", daemon=True)
+        self._thread.start()
+
+    def request_run(self) -> None:
+        self._wake.set()
+
+    def update_cities(self, cities: tuple[str, ...]) -> None:
+        normalized = tuple(
+            sorted({normalize_city(city) for city in cities if normalize_city(city)})
+        )
+        with self._lock:
+            self._cities = normalized
+        self.request_run()
+
+    def stop(self, timeout: float = 30) -> None:
+        self._stop.set()
+        self._wake.set()
+        if self._thread is not None:
+            self._thread.join(timeout)
+            if not self._thread.is_alive():
+                self._thread = None
+
+    def _run(self) -> None:
+        connection: sqlite3.Connection | None = None
+        try:
+            connection = initialize_database(self._database_path)
+            refresh = RefreshDealEvaluations(
+                SQLiteDealEvaluationRepository(connection),
+                SQLiteMarketSummaryRepository(connection),
+                self._policy_path,
+                self._catalog_path,
+            )
+            while not self._stop.is_set():
+                self._wake.wait()
+                self._wake.clear()
+                if self._stop.is_set():
+                    break
+                with self._lock:
+                    cities = self._cities
+                try:
+                    refresh.execute(enabled_cities=cities, as_of=datetime.now(UTC))
+                except Exception:
+                    LOGGER.exception("Deal evaluation refresh failed; prior history remains valid")
+        except Exception:
+            LOGGER.exception("Deal evaluation worker could not start")
+        finally:
+            if connection is not None:
+                connection.close()

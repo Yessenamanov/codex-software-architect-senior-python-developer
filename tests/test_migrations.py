@@ -26,6 +26,8 @@ def test_initial_migration_creates_core_tables(tmp_path: Path) -> None:
         "listing_label_events",
         "source_retention_runs",
         "market_summaries",
+        "deal_evaluation_batches",
+        "deal_evaluations",
     } <= tables
     assert applied_versions == [
         ("0001_initial.sql",),
@@ -38,6 +40,7 @@ def test_initial_migration_creates_core_tables(tmp_path: Path) -> None:
         ("0008_analysis_jobs.sql",),
         ("0009_rating_feedback_and_retention.sql",),
         ("0010_market_summaries.sql",),
+        ("0011_deal_evaluations.sql",),
     ]
 
 
@@ -53,7 +56,7 @@ def test_migrations_are_idempotent(tmp_path: Path) -> None:
     finally:
         second_connection.close()
 
-    assert migration_count == 10
+    assert migration_count == 11
 
 
 def test_market_summary_upgrade_from_0009_preserves_existing_data(tmp_path: Path) -> None:
@@ -90,7 +93,90 @@ def test_market_summary_upgrade_from_0009_preserves_existing_data(tmp_path: Path
         assert connection.execute("PRAGMA integrity_check").fetchone() == ("ok",)
         assert connection.execute(
             "SELECT version FROM schema_migrations ORDER BY version DESC LIMIT 1"
-        ).fetchone() == ("0010_market_summaries.sql",)
+        ).fetchone() == ("0011_deal_evaluations.sql",)
+    finally:
+        connection.close()
+
+
+def test_deal_evaluation_upgrade_from_0010_preserves_existing_data(tmp_path: Path) -> None:
+    connection = sqlite3.connect(tmp_path / "stage-three.sqlite3")
+    connection.execute("PRAGMA foreign_keys = ON")
+    migrations = files("ai_laptop_hunter.infrastructure.migrations")
+    connection.execute("CREATE TABLE schema_migrations (version TEXT PRIMARY KEY)")
+    try:
+        for index in range(1, 11):
+            candidates = tuple(
+                item for item in migrations.iterdir() if item.name.startswith(f"{index:04d}_")
+            )
+            assert len(candidates) == 1
+            connection.executescript(candidates[0].read_text(encoding="utf-8"))
+            connection.execute(
+                "INSERT INTO schema_migrations(version) VALUES (?)", (candidates[0].name,)
+            )
+            connection.commit()
+        connection.execute(
+            """
+            INSERT INTO advertisements (
+                listing_id, source_url, title, first_seen_at, last_seen_at, status, rating
+            ) VALUES ('kept', 'https://www.olx.kz/d/kept', 'Kept',
+                      '2026-09-01', '2026-09-01', 'active', 91)
+            """
+        )
+        snapshot_id = connection.execute(
+            """
+            INSERT INTO listing_snapshots (
+                listing_id, observed_at, content_hash, title, photo_urls_json
+            ) VALUES ('kept', '2026-09-01', 'hash', 'Kept', '[]')
+            """
+        ).lastrowid
+        connection.execute(
+            """
+            INSERT INTO analysis_runs (
+                listing_id, snapshot_id, analyzer_version, rating_version, completed_at,
+                confidence, rating, explanation_json, extracted_attributes_json
+            ) VALUES ('kept', ?, 'v1', 'v1', '2026-09-01', 0.8, 91, '{}', '{}')
+            """,
+            (snapshot_id,),
+        )
+        connection.execute(
+            """
+            INSERT INTO market_summaries (
+                listing_id, city_key, asking_price_minor, currency_code, first_seen_at,
+                last_seen_at, title_sha256, evidence_quality, parser_version,
+                catalog_version, knowledge_version, last_run_id,
+                search_bounds_known, bounded_newest_first
+            ) VALUES ('kept', 'экибастуз', 100000, 'KZT', '2026-09-01',
+                      '2026-09-01', 'hash', 'ambiguous', 'v1', 'v1', 'v1', 'run', 1, 0)
+            """
+        )
+        connection.execute(
+            """
+            INSERT INTO deals (model, currency_code, status, created_at, updated_at)
+            VALUES ('Kept', 'KZT', 'held', '2026-09-01', '2026-09-01')
+            """
+        )
+        connection.execute(
+            """
+            INSERT INTO listing_label_events (listing_id, label, reason_code, labelled_at)
+            VALUES ('kept', 'hot', 'price', '2026-09-01')
+            """
+        )
+        connection.commit()
+
+        apply_migrations(connection)
+
+        for table in (
+            "advertisements", "market_summaries", "analysis_runs", "deals",
+            "listing_label_events",
+        ):
+            assert connection.execute(f"SELECT COUNT(*) FROM {table}").fetchone() == (1,)
+        assert connection.execute(
+            "SELECT rating FROM advertisements WHERE listing_id = 'kept'"
+        ).fetchone() == (91,)
+        assert connection.execute("PRAGMA integrity_check").fetchone() == ("ok",)
+        assert connection.execute(
+            "SELECT version FROM schema_migrations ORDER BY version DESC LIMIT 1"
+        ).fetchone() == ("0011_deal_evaluations.sql",)
     finally:
         connection.close()
 

@@ -89,7 +89,8 @@ implemented. Read `docs/CHROME_EXTENSION_SPEC.md` and `docs/RATING_TRAINING_HAND
 changing them. Repository defaults remain disabled until the user records OLX's written access, rate, scope,
 and retention terms and the final bounded live soak passes. Do not infer the user's private local
 enablement state from source defaults. Rating feedback is stored but does not retrain the policy
-automatically. Deal-intelligence Stages 1–3 are implemented; Stage 3 is a pure evaluator and does
-not yet persist bands or replace the legacy Hot/Potential numeric-rating UI. Stage 4A is the next
-stage. Bootstrap deal intelligence works independently of labels. Do not fabricate page fields,
+automatically. Deal-intelligence Stages 1–4A are implemented: Stage 3 remains a pure evaluator,
+while Stage 4A persists append-only batches and reads Hot/Potential from the latest deal band.
+Stage 4B structured condition/seller evidence and notifications remain separate. Bootstrap deal
+intelligence works independently of labels. Do not fabricate page fields,
 seller identities, permissions, access behavior, model quality, or approved limits.

@@ -1,4 +1,4 @@
-# Current state — 2026-09-28
+# Current state — 2026-09-29
 
 This file is the authoritative continuation snapshot. Historical handoff/status files remain useful
 as chronology, but this document supersedes their old branch, release-candidate, live-collector,
@@ -15,14 +15,14 @@ The currently installed Windows test build that passed the live Chrome collectio
 `b1bfc319febd1d4db89131245f16afe1b9010fc1`
 
 The deal-intelligence design package began as documentation/draft resources at
-`c4faa4f667be5fc554c57b4c543348655edb7e45`. Stages 1–3 are now implemented. The accepted
+`c4faa4f667be5fc554c57b4c543348655edb7e45`. Stages 1–4A are now implemented. The accepted
 Stage 3 corrective commit is:
 
 `47538936e27a0d4862bb9f1619aa10cfb885d929`
 
 Its GitHub Actions run `36421163991` completed successfully on 2026-09-28: Windows/Python,
-Chrome extension, and Windows packaging all passed. Stage 3 is therefore closed; the next runtime
-work is Stage 4A persistence/UI wiring.
+Chrome extension, and Windows packaging all passed. Stage 4A is implemented and verified locally
+in a separate commit; Stage 4B remains the next deal-evaluation stage.
 
 Do not infer the user's current local configuration from repository defaults. Source defaults
 remain conservative/disabled where documented; a user's installed configuration is private local
@@ -67,6 +67,13 @@ Implemented now:
 - explicit unknown gaming/non-gaming state: class-dependent battery/charger economics remain
   unknown rather than being guessed, and hard-reject candidates cannot count as stronger
   alternatives;
+- append-only `deal_evaluation_batches` and `deal_evaluations`, with deterministic batch input
+  SHA-256 and exact policy/catalog byte SHA-256;
+- startup and successful-collector-run evaluation refresh on a separate SQLite-owning thread;
+  active detail listings in enabled cities use current summary asking price/hardware, and same-city
+  comparables are loaded once per city;
+- Hot/Potential screens read the latest persisted band with explicit liquidity/margin/confidence
+  ordering and purchase, reserve, margin, and unknown-evidence explanations;
 - exact-model curated knowledge base for three preserved model families;
 - seller eligibility gating;
 - Windows/Telegram notification infrastructure;
@@ -75,17 +82,17 @@ Implemented now:
 
 Not implemented yet:
 
-- Stage 4A versioned deal-evaluation batch/history persistence and Hot/Potential UI wiring;
 - Stage 4B structured condition/seller-risk evidence adapters and band-driven notification wiring;
 - summary-first ranking before detail navigation;
 - collector protocol `2.0`;
 - automatic/personalized retraining from human labels.
 
-Stage 3 is deliberately a pure domain engine. It does not write `advertisements.rating`, and
-the current Hot/Potential screens still read the legacy numeric rating columns until Stage 4A.
-The existing analysis persistence may therefore still contain `rating=NULL` and
-`analysis_confidence=NULL`. Human labels remain later personalization/calibration evidence,
-not a prerequisite for bootstrap usefulness.
+Stage 3 remains a pure domain engine. Stage 4A writes only separate evaluation history and never
+maps bands into `advertisements.rating` or `advertisements.analysis_confidence`. Automatic condition
+signals remain empty, condition source is `unparsed`, condition confidence is low, and seller risk
+is unknown. Automatic Hot is deliberately conservative; uncertain high-margin deals can enter
+Potential. Human labels remain separate future calibration evidence. Band-driven notifications
+are not activated.
 
 ## Approved product direction for deal intelligence
 
@@ -135,10 +142,10 @@ The 2026-09-28 audit found and closed the following design traps in the document
    a multi-city implementation must rotate one selected city/search per run.
 8. **Breaking transport semantics require a protocol bump.** No future semantic change may remain
    under `1.0` merely because the JSON shape still parses.
-9. **Stages 1–3 are implemented but remain separated by responsibility.** Stage 1 owns validated
+9. **Stages 1–4A are implemented but remain separated by responsibility.** Stage 1 owns validated
    runtime hardware/policy assets and normalization, Stage 2 owns summary-market evidence and
    same-city quick-sale estimation, and Stage 3 owns pure deterministic deal economics/bands.
-   Versioned evaluation persistence and Hot/Potential UI wiring remain Stage 4A.
+   Stage 4A owns versioned evaluation persistence and Hot/Potential UI wiring.
 
 See `docs/LOGIC_AUDIT_2026-09-28.md` for the full audit record.
 
@@ -154,7 +161,7 @@ authorized/configured navigation budget; it must not use ranking as a reason to 
 
 ## Next implementation order
 
-The deal-intelligence roadmap has seven major stages. Stages 1–3 are closed.
+The deal-intelligence roadmap has seven major stages. Stages 1–4A are implemented locally.
 
 1. **Done — Stage 1:** strict loaders for deal policy and hardware catalog, wheel/PyInstaller
    assets, packaged-asset validation, safe hardware normalization, and GPU extraction.
@@ -162,8 +169,8 @@ The deal-intelligence roadmap has seven major stages. Stages 1–3 are closed.
    weighted robust quick-sale ranges, confidence, and limited-coverage reporting.
 3. **Done — Stage 3:** pure deterministic cost reserves, all-in economics, confidence,
    hard-reject handling, batch scarcity, and explainable Hot/Potential/Ordinary/Bad bands.
-4. **Next — Stage 4:** 4A versioned evaluation persistence + real Hot/Potential UI; then 4B
-   structured condition/seller-risk evidence and notification wiring. Do not collapse 4A and 4B.
+4. **Stage 4:** 4A versioned evaluation persistence + real Hot/Potential UI is implemented.
+   Next, 4B adds structured condition/seller-risk evidence and notification wiring.
 5. **Stage 5:** collector protocol `2.0`: summary phase -> desktop ordered detail plan -> detail
    phase, with explicit handshake capability/build identity and stale-client rejection.
 6. **Stage 6:** preserve the approved navigation envelope and add 80/20

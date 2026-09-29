@@ -30,6 +30,9 @@ from ai_laptop_hunter.application.seed_deal_import import SeedDealImporter
 from ai_laptop_hunter.application.source_retention import SourceRetentionService
 from ai_laptop_hunter.application.telegram_setup import TelegramSetupService
 from ai_laptop_hunter.infrastructure.repositories.dashboard import SQLiteDashboardRepository
+from ai_laptop_hunter.infrastructure.repositories.deal_evaluations import (
+    SQLiteDealEvaluationRepository,
+)
 from ai_laptop_hunter.infrastructure.repositories.deals import SQLiteDealRepository
 from ai_laptop_hunter.infrastructure.repositories.listings import SQLiteListingRepository
 from ai_laptop_hunter.infrastructure.repositories.rating_feedback import (
@@ -62,6 +65,7 @@ class DashboardWindow(QMainWindow):
         seller_repository: SQLiteSellerRepository,
         deal_repository: SQLiteDealRepository,
         listing_repository: SQLiteListingRepository,
+        deal_evaluation_repository: SQLiteDealEvaluationRepository,
         rating_feedback_repository: SQLiteRatingFeedbackRepository,
         seed_deal_importer: SeedDealImporter,
         backup_service: BackupService,
@@ -93,15 +97,13 @@ class DashboardWindow(QMainWindow):
         self._listings = ListingsPanel(listing_repository)
         self._rating_feedback = RatingFeedbackPanel(rating_feedback_repository)
         self._hot = OpportunitiesPanel(
-            listing_repository,
-            minimum_rating=90,
-            maximum_rating=100,
+            deal_evaluation_repository,
+            band="hot",
             empty_message="Горячих объявлений пока нет.",
         )
         self._potential = OpportunitiesPanel(
-            listing_repository,
-            minimum_rating=70,
-            maximum_rating=89,
+            deal_evaluation_repository,
+            band="potential",
             empty_message="Потенциально выгодных объявлений пока нет.",
         )
         self._price_history = PriceHistoryPanel(listing_repository)
@@ -366,8 +368,8 @@ def _money(value: int) -> str:
 _PAGE_SUBTITLES = {
     "Обзор": "Главные показатели и состояние локальной базы",
     "Начало работы": "Проверка локальной настройки без включения сбора OLX",
-    "Горячие": "Самые перспективные объявления после калибровки рейтинга",
-    "Потенциальные": "Объявления, которым требуется дополнительная проверка",
+    "Горячие": "Объявления с сильной экономикой по проверяемой политике оценки сделок",
+    "Потенциальные": "Выгодные варианты с неизвестными данными, требующие проверки",
     "Объявления": "Все собранные записи и причины фильтрации",
     "Обучение рейтинга": "Ваши решения для будущей калибровки рекомендаций",
     "История цен": "Проверенные изменения цены без перезаписи истории",
