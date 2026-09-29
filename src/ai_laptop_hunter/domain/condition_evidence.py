@@ -6,7 +6,7 @@ import re
 from dataclasses import asdict, dataclass
 from typing import Literal, cast
 
-CONDITION_PARSER_VERSION = "condition-rules-v1"
+CONDITION_PARSER_VERSION = "condition-rules-v2"
 Polarity = Literal["positive", "negative"]
 Source = Literal["title", "description", "ocr"]
 
@@ -74,18 +74,19 @@ _RULES: tuple[tuple[str, Polarity, str, str], ...] = (
     ),
     ("liquid_damage", "positive", "liquid_positive_kz", r"\bноутбук\s+суға\s+малынған\b"),
     (
-        "no_boot_or_no_display",
+        "no_boot",
         "negative",
         "boot_works_ru",
         r"\b(?:ноутбук|ноут|компьютер)\s+(?:включается|запускается|работает)\b",
     ),
     (
-        "no_boot_or_no_display",
+        "no_boot",
         "positive",
         "no_boot_ru",
-        r"\b(?:ноутбук|ноут|компьютер)\s+не\s+(?:включается|запускается)\b|\bнет\s+изображения\s+на\s+экране\b",
+        r"\b(?:ноутбук|ноут|компьютер)\s+не\s+(?:включается|запускается)\b",
     ),
-    ("no_boot_or_no_display", "positive", "no_boot_kz", r"\bноутбук\s+қосылмайды\b"),
+    ("no_display", "positive", "no_display_ru", r"\bнет\s+изображения\s+на\s+экране\b"),
+    ("no_boot", "positive", "no_boot_kz", r"\bноутбук\s+қосылмайды\b"),
     (
         "severe_motherboard_or_power_fault",
         "positive",
@@ -105,6 +106,12 @@ _RULES: tuple[tuple[str, Polarity, str, str], ...] = (
         "positive",
         "key_missing_ru",
         r"\b(?:нет|отсутствует)\s+клавиш(?:а|и)\b",
+    ),
+    (
+        "missing_charger",
+        "negative",
+        "charger_not_missing_ru",
+        r"\bне\s+без\s+зарядки\b",
     ),
     (
         "missing_charger",
@@ -133,6 +140,30 @@ _COMPILED = tuple(
     (signal, polarity, rule_id, re.compile(pattern, re.IGNORECASE))
     for signal, polarity, rule_id, pattern in _RULES
 )
+_PREFIX_NEGATABLE_RULES = frozenset(
+    {
+        "display_broken_ru",
+        "board_fault_ru",
+        "parts_ru",
+        "hinge_ru",
+        "key_missing_ru",
+        "battery_weak_ru",
+        "wear_ru",
+        "clean_works_ru",
+    }
+)
+_LOCAL_NEGATION = re.compile(r"\bне\s+$")
+_GLOBAL_SUBJECT = re.compile(r"\b(?:ноутбук|ноут|компьютер)$")
+
+
+def _global_clean_scope(text: str, start: int) -> bool:
+    """Reject component-scoped 'без дефектов' while retaining item-wide claims."""
+    clause_prefix = re.split(r"[.!?;,]", text[:start])[-1].strip()
+    return not clause_prefix or _GLOBAL_SUBJECT.search(clause_prefix) is not None
+
+
+def _overlaps(left: tuple[int, int], right: tuple[int, int]) -> bool:
+    return left[0] < right[1] and right[0] < left[1]
 
 
 class ConditionEvidenceExtractor:
@@ -144,11 +175,34 @@ class ConditionEvidenceExtractor:
             if not raw:
                 continue
             text = " ".join(raw.casefold().replace("ё", "е").split())
-            for signal, polarity, rule_id, pattern in _COMPILED:
-                if pattern.search(text):
-                    found.append(
-                        ConditionAssertion(signal, polarity, cast(Source, source), rule_id)
+            negative_spans: dict[str, list[tuple[int, int]]] = {}
+            for signal, polarity, _rule_id, pattern in _COMPILED:
+                if polarity == "negative":
+                    negative_spans.setdefault(signal, []).extend(
+                        match.span() for match in pattern.finditer(text)
                     )
+            for signal, polarity, rule_id, pattern in _COMPILED:
+                for match in pattern.finditer(text):
+                    if signal == "clean_global_claim" and not _global_clean_scope(
+                        text, match.start()
+                    ):
+                        continue
+                    if polarity == "positive" and any(
+                        _overlaps(match.span(), span) for span in negative_spans.get(signal, ())
+                    ):
+                        continue
+                    assertion_polarity = polarity
+                    assertion_rule_id = rule_id
+                    if rule_id in _PREFIX_NEGATABLE_RULES and _LOCAL_NEGATION.search(
+                        text[: match.start()]
+                    ):
+                        assertion_polarity = "negative"
+                        assertion_rule_id = f"{rule_id}_locally_negated"
+                    assertion = ConditionAssertion(
+                        signal, assertion_polarity, cast(Source, source), assertion_rule_id
+                    )
+                    if assertion not in found:
+                        found.append(assertion)
         polarities: dict[str, set[Polarity]] = {}
         for item in found:
             polarities.setdefault(item.signal, set()).add(item.polarity)

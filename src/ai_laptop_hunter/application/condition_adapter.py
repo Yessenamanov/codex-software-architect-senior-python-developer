@@ -12,12 +12,15 @@ _HARD = frozenset(
     {
         "cracked_display",
         "liquid_damage",
-        "no_boot_or_no_display",
+        "no_boot",
+        "no_display",
         "severe_motherboard_or_power_fault",
         "parts_only",
     }
 )
 _POLICY_CODES = {
+    "no_boot": ("no_boot_or_no_display",),
+    "no_display": ("no_boot_or_no_display",),
     "missing_charger": ("missing_charger_non_gaming", "missing_charger_gaming"),
     "weak_battery": ("weak_battery_non_gaming",),
     "cosmetic_wear": ("cosmetic_wear",),
@@ -71,7 +74,7 @@ def adapt_condition(value: Any) -> ConditionProjection:
                 and item["source"] in {"title", "description"}
                 for item in assertions
             ):
-                policy_signals.add(code)
+                policy_signals.update(_POLICY_CODES.get(code, (code,)))
         else:
             policy_signals.update(_POLICY_CODES.get(code, (code,)))
     direct = [item for item in assertions if item["source"] in {"title", "description"}]

@@ -10,7 +10,7 @@ from ai_laptop_hunter.domain.listings import ListingDetails
 from ai_laptop_hunter.domain.ocr import OcrDocument
 from ai_laptop_hunter.infrastructure.repositories.analysis import SQLiteAnalysisRepository
 
-ANALYZER_VERSION = "evidence-first-v3-condition-rules-v1"
+ANALYZER_VERSION = "evidence-first-v4-condition-rules-v2"
 UNRATED_VERSION = "unrated-pending-labelled-policy"
 
 

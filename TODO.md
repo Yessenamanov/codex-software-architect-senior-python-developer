@@ -14,17 +14,17 @@ collector disabled until its acceptance gates pass:
    loopback were both restarted between accepted runs and reconnected with the persisted
    pairing. Complete a longer bounded soak only after OLX supplies the authorized request
    limit; scheduled collection remains disabled until then.
-4. **Deal-intelligence v1 (in progress):** Stages 1–4A are complete: runtime hardware/policy
+4. **Deal-intelligence v1 (in progress):** Stages 1–4B are implemented: runtime hardware/policy
    knowledge, same-city quick-sale ranges, pure deal economics, and versioned evaluation history
-   with real Hot/Potential UI. Next is Stage 4B structured condition/seller-risk evidence and
-   notifications. Protocol
-   2.0 summary-first ranking comes after Stage 4.
+   with real Hot/Potential UI, current-snapshot condition evidence, persisted seller risk, and
+   recoverable Hot-transition notifications. Corrective Stage 4B acceptance requires passing CI.
+   Stage 5 protocol 2.0 is next; summary-first ranking follows the protocol change.
 5. **Personal calibration (after bootstrap acceptance):** export human labels and evaluate any
    learned policy on an untouched identity/time holdout. Labels improve personalization; they do
    not block the bootstrap policy.
 6. **Release hardening (partially complete):** large-data/interruption acceptance, a
    coherent desktop-plus-extension package, Telegram delivery acceptance, the personal-use
-   signing decision, and protocol upgrade coverage are complete. Finish approved live OLX
+   signing decision, and current-protocol regression coverage are complete. Finish approved live OLX
    acceptance.
 
 External permission, retention, and rate-limit decisions remain explicit collection gates.
@@ -118,8 +118,9 @@ must not be enabled until those gates and the relevant stage acceptance tests pa
   `47538936e27a0d4862bb9f1619aa10cfb885d929`; all Windows/Python, Chrome, and packaging CI passed.
 - [x] Stage 4A: persist versioned batch deal evaluations with policy/catalog content identity and
   switch Hot/Potential UI from legacy numeric rating bands to the latest persisted deal band.
-- [ ] Stage 4B: connect verified structured condition and seller-risk evidence, then wire
-  idempotent band-driven notifications without raw-text defect guessing.
+- [x] Implement Stage 4B current-snapshot structured condition and persisted seller-risk
+  evidence, plus reconcilable Hot-transition notifications without raw-text defect guessing.
+  Corrective acceptance remains gated on CI.
 - [ ] Keep current historical seed deals out of live price samples until each record has sufficient
   city, actual sale-time, and comparable hardware metadata.
 - [ ] Keep disappearance-based sale/liquidity inference disabled until an explicit coverage or

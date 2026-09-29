@@ -15,14 +15,15 @@ The currently installed Windows test build that passed the live Chrome collectio
 `b1bfc319febd1d4db89131245f16afe1b9010fc1`
 
 The deal-intelligence design package began as documentation/draft resources at
-`c4faa4f667be5fc554c57b4c543348655edb7e45`. Stages 1–4A are now implemented. The accepted
+`c4faa4f667be5fc554c57b4c543348655edb7e45`. Stages 1–4B are now implemented. The accepted
 Stage 3 corrective commit is:
 
 `47538936e27a0d4862bb9f1619aa10cfb885d929`
 
 Its GitHub Actions run `36421163991` completed successfully on 2026-09-28: Windows/Python,
-Chrome extension, and Windows packaging all passed. Stage 4A is implemented and verified locally
-in a separate commit; Stage 4B remains the next deal-evaluation stage.
+Chrome extension, and Windows packaging all passed. Stage 4B implementation is based on
+`39c655cd7852ce7374ea48cc183fb108397a43ea` with a corrective condition-parser pass.
+Its acceptance requires successful corrective CI; Stage 5 protocol 2.0 has not started.
 
 Do not infer the user's current local configuration from repository defaults. Source defaults
 remain conservative/disabled where documented; a user's installed configuration is private local
@@ -74,6 +75,12 @@ Implemented now:
   comparables are loaded once per city;
 - Hot/Potential screens read the latest persisted band with explicit liquidity/margin/confidence
   ordering and purchase, reserve, margin, and unknown-evidence explanations;
+- current-snapshot structured condition assertions with polarity, source, rule ID, conflict state,
+  and versioned parser/analyzer output; local negation is rule-aware, and no-boot/no-display are
+  distinct assertions mapped to the existing Stage 3 hard-reject code;
+- persisted seller-risk provenance from Seller Intelligence with the existing confidence threshold;
+- migration 0012 linking `deal_hot` notifications to exact deal evaluations, with recoverable,
+  idempotent Hot-transition reconciliation and superseding of stale pending alerts;
 - exact-model curated knowledge base for three preserved model families;
 - seller eligibility gating;
 - Windows/Telegram notification infrastructure;
@@ -82,17 +89,18 @@ Implemented now:
 
 Not implemented yet:
 
-- Stage 4B structured condition/seller-risk evidence adapters and band-driven notification wiring;
 - summary-first ranking before detail navigation;
 - collector protocol `2.0`;
 - automatic/personalized retraining from human labels.
 
-Stage 3 remains a pure domain engine. Stage 4A writes only separate evaluation history and never
-maps bands into `advertisements.rating` or `advertisements.analysis_confidence`. Automatic condition
-signals remain empty, condition source is `unparsed`, condition confidence is low, and seller risk
-is unknown. Automatic Hot is deliberately conservative; uncertain high-margin deals can enter
-Potential. Human labels remain separate future calibration evidence. Band-driven notifications
-are not activated.
+Stage 3 remains a pure domain engine. Stage 4A/4B write separate evaluation history and never
+map bands into `advertisements.rating` or `advertisements.analysis_confidence`. Stage 4B uses
+condition evidence only from the current latest detail snapshot; a pending analysis leaves
+condition confidence low rather than reusing an older snapshot. Direct, non-conflicted seller text
+is required for automatic hard rejects; OCR-only defects cannot trigger them. Unknown seller
+identity remains unknown risk. Hot notifications follow persisted band transitions, not numeric
+ratings; historical notification rows remain readable. Human labels remain separate future
+calibration evidence.
 
 ## Approved product direction for deal intelligence
 
@@ -142,10 +150,11 @@ The 2026-09-28 audit found and closed the following design traps in the document
    a multi-city implementation must rotate one selected city/search per run.
 8. **Breaking transport semantics require a protocol bump.** No future semantic change may remain
    under `1.0` merely because the JSON shape still parses.
-9. **Stages 1–4A are implemented but remain separated by responsibility.** Stage 1 owns validated
+9. **Stages 1–4B are implemented but remain separated by responsibility.** Stage 1 owns validated
    runtime hardware/policy assets and normalization, Stage 2 owns summary-market evidence and
    same-city quick-sale estimation, and Stage 3 owns pure deterministic deal economics/bands.
-   Stage 4A owns versioned evaluation persistence and Hot/Potential UI wiring.
+   Stage 4A owns versioned evaluation persistence and Hot/Potential UI wiring. Stage 4B owns
+   structured condition/seller evidence and recoverable Hot-transition notifications.
 
 See `docs/LOGIC_AUDIT_2026-09-28.md` for the full audit record.
 
@@ -161,7 +170,8 @@ authorized/configured navigation budget; it must not use ranking as a reason to 
 
 ## Next implementation order
 
-The deal-intelligence roadmap has seven major stages. Stages 1–4A are implemented locally.
+The deal-intelligence roadmap has seven major stages. Stages 1–4B are implemented locally;
+corrective Stage 4B acceptance requires CI.
 
 1. **Done — Stage 1:** strict loaders for deal policy and hardware catalog, wheel/PyInstaller
    assets, packaged-asset validation, safe hardware normalization, and GPU extraction.
@@ -169,9 +179,9 @@ The deal-intelligence roadmap has seven major stages. Stages 1–4A are implemen
    weighted robust quick-sale ranges, confidence, and limited-coverage reporting.
 3. **Done — Stage 3:** pure deterministic cost reserves, all-in economics, confidence,
    hard-reject handling, batch scarcity, and explainable Hot/Potential/Ordinary/Bad bands.
-4. **Stage 4:** 4A versioned evaluation persistence + real Hot/Potential UI is implemented.
-   Next, 4B adds structured condition/seller-risk evidence and notification wiring.
-5. **Stage 5:** collector protocol `2.0`: summary phase -> desktop ordered detail plan -> detail
+4. **Stage 4 implemented:** 4A versioned evaluation persistence + real Hot/Potential UI; 4B
+   current-snapshot condition/seller evidence and recoverable Hot notifications.
+5. **Next — Stage 5:** collector protocol `2.0`: summary phase -> desktop ordered detail plan -> detail
    phase, with explicit handshake capability/build identity and stale-client rejection.
 6. **Stage 6:** preserve the approved navigation envelope and add 80/20
    exploitation/exploration selection inside the configured detail budget.

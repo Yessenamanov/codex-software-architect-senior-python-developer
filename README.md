@@ -97,10 +97,12 @@ until the external operating-policy and packaged-OCR gates are closed.
 Structured Analyzer output can already be stored against the exact immutable listing snapshot.
 The record includes analyzer/rating-policy versions, fact sources, conflicts, curated knowledge
 citations, and OCR character count. The legacy numeric rating/confidence fields remain independent
-and may be empty. Deal-intelligence Stages 1–4A provide runtime hardware normalization,
+and may be empty. Deal-intelligence Stages 1–4B provide runtime hardware normalization,
 same-city quick-sale estimation, pure deterministic deal bands, append-only evaluation history,
-and Hot/Potential screens backed by the latest persisted band. Automatic condition evidence remains
-unparsed and low-confidence; bootstrap usefulness does not depend on manual labels.
+and Hot/Potential screens backed by the latest persisted band. Versioned condition assertions
+from the current detail snapshot feed the evaluator; absent or stale analysis stays low-confidence.
+Persisted Seller Intelligence supplies seller risk. Bootstrap usefulness does not depend on manual
+labels.
 
 The OLX adapter is disabled by default. Its provisional ceiling is one cycle every 15 minutes,
 at most 10 detail pages per cycle, and at least 10 seconds between navigations. These values
@@ -197,6 +199,13 @@ On Windows, only one process may own the configured local database at a time. Wh
 
 Pending `windows` notifications are delivered through the existing Qt system tray only for listings that remain Seller-Intelligence eligible. Successful handoff to Qt is recorded as `sent`; this does not claim that the user read the notification. If the tray is unavailable, the intent remains `pending` for retry. Sender exceptions are persisted as `failed` evidence instead of deleting the intent. Telegram follows the same eligibility and idempotency rules in a low-overhead background runtime. Temporary Bot API failures stay pending; terminal credential or destination failures remain recorded until a verified reconnect safely retries Telegram intents. Setup and test-message delivery passed with the user's bot on the target Windows computer on 2026-09-09.
 
+Stage 4B `deal_hot` intents follow a persisted non-Hot → Hot transition, refer to its exact deal
+evaluation, and are reconciled after startup/refresh so a crash cannot permanently lose an alert.
+Hot → Hot does not duplicate an intent; a later non-Hot → Hot transition can create a new one.
+Pending alerts are superseded before delivery when the latest band leaves Hot or seller eligibility
+is lost. Their Windows/Telegram text uses asking price, quick-sale range, margin, confidence, and
+source URL rather than the legacy numeric rating. Migration 0012 keeps older notification rows.
+
 ## Configuration and secrets
 
 `config/default.toml` contains versioned, non-secret defaults and is embedded in installed builds. Mutable state is kept under `%LOCALAPPDATA%\AI Laptop Hunter`: database in `data\`, backups in `backups\`, logs in `logs\`, and optional overrides in `config\local.toml`. Use `config/local.example.toml` as the override template. Partial overrides are merged with defaults and unknown keys are rejected, preventing misspelled settings from being silently ignored. Telegram credentials must be stored through the OS credential vault, not in TOML, SQLite, or logs.
@@ -279,7 +288,8 @@ Hot/Potential/Ordinary/Bad bands. The accepted corrective commit is
 `47538936e27a0d4862bb9f1619aa10cfb885d929`.
 
 Stage 4A stores append-only/versioned deal evaluations with policy/catalog content SHA-256 and
-reads Hot/Potential from the latest persisted batch. Stage 4B then adds verified structured
-condition/seller-risk evidence and notification wiring. Protocol 2.0 and summary-first selection
-remain later stages. The complete logical audit is in
+reads Hot/Potential from the latest persisted batch. Stage 4B implements current-snapshot,
+rule-aware condition assertions, persisted seller-risk provenance, and recoverable Hot-transition
+notifications through migration 0012. Corrective acceptance requires passing CI. Stage 5 collector
+protocol 2.0 is next; summary-first selection follows it. The complete logical audit is in
 [docs/LOGIC_AUDIT_2026-09-28.md](docs/LOGIC_AUDIT_2026-09-28.md).

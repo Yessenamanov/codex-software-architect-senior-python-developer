@@ -252,6 +252,8 @@ _REASON_LABELS = {
     "cracked_display": "повреждён экран",
     "liquid_damage": "контакт с жидкостью",
     "no_boot_or_no_display": "нет запуска или изображения",
+    "no_boot": "ноутбук не запускается",
+    "no_display": "нет изображения на экране",
     "severe_motherboard_or_power_fault": "серьёзная неисправность платы или питания",
     "parts_only": "на запчасти",
     "missing_keyboard_key": "отсутствует клавиша",

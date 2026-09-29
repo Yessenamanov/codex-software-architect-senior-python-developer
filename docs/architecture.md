@@ -119,13 +119,14 @@ embedding unexplained coefficients in code. Its output includes the starting sco
 adjustment and unknown factors.
 
 The bootstrap product direction does **not** require hundreds of labels before usefulness.
-Stages 1–4A now implement hardware normalization, same-city market evidence/quick-sale ranges, and
+Stages 1–4B now implement hardware normalization, same-city market evidence/quick-sale ranges, and
 a pure deterministic evaluator combining cost reserves, liquidity priors, evidence confidence,
 seller eligibility, hard rejects, scarcity and explainable deal bands. Stage 3 deliberately does
 not mutate the legacy numeric rating projection; Stage 4A stores append-only batch/history records
-and wires Hot/Potential to the latest deal band. Human labels later calibrate/personalize
-the policy and may never be replaced by the system's own predictions. Any learned policy requires
-an untouched identity/time holdout before activation.
+and wires Hot/Potential to the latest deal band. Stage 4B supplies versioned current-snapshot
+condition assertions and persisted seller risk without changing Stage 3 thresholds. Human labels
+later calibrate/personalize the policy and may never be replaced by the system's own predictions.
+Any learned policy requires an untouched identity/time holdout before activation.
 
 Manual rating feedback is append-only. Each decision stores the listing, one of four product
 labels, a structured main reason, optional notes, and its creation time. The current label is
@@ -140,6 +141,13 @@ normal ingestion path. The job is disabled until OLX confirms the exact retentio
 ## Notification delivery
 
 Notification intent is durable before delivery and idempotent by key. The Windows dispatcher reads only pending Windows intents whose current listing is still seller-eligible, then hands a bounded batch to the Qt tray on the UI thread. A missing tray defers without state loss; a sender exception records failure evidence; successful Qt handoff transitions pending to sent exactly once. Telegram uses the same seller-safe queue projection on a background thread with its own SQLite connection. Its token and chat ID are stored as one versioned secret in Windows Credential Manager, Bot API errors are sanitized, temporary failures remain pending for the next cycle, and credential/destination failures are retained as terminal evidence. A successful setup or reconnect resets failed Telegram intents only, then wakes delivery. Live setup and test-message delivery passed on the target Windows computer on 2026-09-09.
+
+Stage 4B projects the first evaluation of each contiguous Hot interval into one Windows and one
+Telegram intent bound to that exact evaluation. Startup/refresh reconciliation recovers missing
+intents after a crash without duplicating Hot → Hot alerts. Migration 0012 adds nullable
+`deal_evaluation_id` and `superseded_at`; stale pending Hot intents are superseded when the latest
+band leaves Hot or seller eligibility is lost. Legacy rating notifications retain their schema
+and delivery behavior.
 
 ## Deal economics and negotiation safety
 
@@ -260,5 +268,5 @@ that distinction.
 The `deal_policy.v1` and `hardware_catalog.v1` resources are validated runtime assets and are
 included in wheel and PyInstaller distribution checks. Hardware catalog data feeds CPU/GPU
 normalization; Stage 2 activates same-city market estimation, Stage 3 activates pure
-policy-driven deal evaluation, and Stage 4A persists versioned evaluations and the Hot/Potential
-UI projection.
+policy-driven deal evaluation, Stage 4A persists versioned evaluations and the Hot/Potential UI
+projection, and Stage 4B adds condition/seller evidence plus recoverable Hot notifications.
