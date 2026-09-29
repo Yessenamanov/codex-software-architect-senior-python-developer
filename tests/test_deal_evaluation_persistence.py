@@ -12,8 +12,10 @@ from unittest.mock import patch
 
 import pytest
 
+from ai_laptop_hunter.application.analysis_persistence import ANALYZER_VERSION
 from ai_laptop_hunter.application.deal_evaluation_refresh import RefreshDealEvaluations
 from ai_laptop_hunter.application.deal_evaluation_runtime import DealEvaluationRuntime
+from ai_laptop_hunter.domain.condition_evidence import ConditionEvidenceExtractor
 from ai_laptop_hunter.domain.errors import PersistenceError
 from ai_laptop_hunter.domain.market_evidence import MarketHardware, SummaryMarketObservation
 from ai_laptop_hunter.domain.quick_sale import QuickSaleMarketEstimator
@@ -136,6 +138,64 @@ def _batch_count(connection: sqlite3.Connection) -> int:
     return int(connection.execute("SELECT COUNT(*) FROM deal_evaluation_batches").fetchone()[0])
 
 
+def _condition_analysis(connection: sqlite3.Connection, snapshot_id: int, text: str) -> None:
+    listing_id = connection.execute(
+        "SELECT listing_id FROM listing_snapshots WHERE id = ?", (snapshot_id,)
+    ).fetchone()[0]
+    evidence = ConditionEvidenceExtractor().extract(title=text, description=None, ocr_text=None)
+    connection.execute(
+        """INSERT INTO analysis_runs (
+             listing_id, snapshot_id, analyzer_version, rating_version, completed_at,
+             confidence, rating, explanation_json, extracted_attributes_json
+           ) VALUES (?, ?, ?, 'unrated', ?, NULL, NULL, '{}', ?)""",
+        (
+            listing_id,
+            snapshot_id,
+            ANALYZER_VERSION,
+            NOW.isoformat(),
+            json.dumps({"condition_evidence": evidence.to_json_value()}, ensure_ascii=False),
+        ),
+    )
+    connection.commit()
+
+
+def test_condition_evidence_uses_only_current_snapshot_and_keeps_raw_text_out(
+    tmp_path: Path,
+) -> None:
+    connection = initialize_database(tmp_path / "stage4b-condition.sqlite3")
+    try:
+        _setup(connection)
+        snapshot_id = connection.execute(
+            "SELECT MAX(id) FROM listing_snapshots WHERE listing_id = 'target'"
+        ).fetchone()[0]
+        _condition_analysis(connection, snapshot_id, "полностью исправен")
+        service = _service(connection)
+        assert service.execute(enabled_cities=("Экибастуз",), as_of=NOW)
+        first = connection.execute(
+            """SELECT condition_confidence, provenance_json FROM deal_evaluations
+               WHERE listing_id = 'target' ORDER BY id DESC LIMIT 1"""
+        ).fetchone()
+        assert first[0] == "medium"
+        assert json.loads(first[1])["condition_source"] == "explicit_clean_seller_claim"
+        assert "полностью исправен" not in first[1]
+        connection.execute(
+            """INSERT INTO listing_snapshots (
+                 listing_id, observed_at, content_hash, title, description, photo_urls_json
+               ) VALUES ('target', ?, 'new-snapshot', 'Target', 'экран разбит', '[]')""",
+            (NOW.isoformat(),),
+        )
+        connection.commit()
+        assert service.execute(enabled_cities=("Экибастуз",), as_of=NOW + timedelta(minutes=1))
+        second = connection.execute(
+            """SELECT condition_confidence, provenance_json FROM deal_evaluations
+               WHERE listing_id = 'target' ORDER BY id DESC LIMIT 1"""
+        ).fetchone()
+        assert second[0] == "low"
+        assert json.loads(second[1])["condition_source"] == "pending/unparsed"
+    finally:
+        connection.close()
+
+
 def _link_seller(connection: sqlite3.Connection, listing_id: str) -> int:
     seller_id = connection.execute(
         """INSERT INTO sellers (
@@ -181,7 +241,7 @@ def test_evidence_versioning_is_append_only_and_legacy_rating_is_untouched(tmp_p
         assert rows[0][1:3] == (0, None)
         assert rows[1][1:4] == (1, "potential", 100_000)
         assert rows[1][4:6] == ("low", "unknown")
-        assert json.loads(rows[1][6]) == {"condition_source": "unparsed"}
+        assert json.loads(rows[1][6])["condition_source"] == "pending/unparsed"
         assert connection.execute(
             "SELECT hard_reject_reasons_json FROM deal_evaluations WHERE listing_id = 'target'"
         ).fetchone() == ("[]",)
@@ -305,9 +365,11 @@ def test_market_pool_is_loaded_once_per_enabled_city(tmp_path: Path) -> None:
         assert connection.execute(
             "SELECT COUNT(*) FROM deal_evaluations WHERE batch_id = 2"
         ).fetchone() == (3,)
-        scope = json.loads(connection.execute(
-            "SELECT scope_json FROM deal_evaluation_batches WHERE id = 2"
-        ).fetchone()[0])
+        scope = json.loads(
+            connection.execute(
+                "SELECT scope_json FROM deal_evaluation_batches WHERE id = 2"
+            ).fetchone()[0]
+        )
         assert scope == {"mode": "all_known_cities", "cities": []}
     finally:
         connection.close()
@@ -352,12 +414,12 @@ def test_evaluator_version_change_creates_a_new_batch(tmp_path: Path) -> None:
         assert service.execute(enabled_cities=("Экибастуз",), as_of=NOW)
         with patch(
             "ai_laptop_hunter.application.deal_evaluation_refresh.EVALUATOR_VERSION",
-            "stage4a.1.0.1",
+            "stage4b.1.0.1",
         ):
             assert service.execute(enabled_cities=("Экибастуз",), as_of=NOW)
         assert connection.execute(
             "SELECT evaluator_version FROM deal_evaluation_batches ORDER BY id"
-        ).fetchall() == [("stage4a.1.0.0",), ("stage4a.1.0.1",)]
+        ).fetchall() == [("stage4b.1.0.0",), ("stage4b.1.0.1",)]
     finally:
         connection.close()
 
@@ -393,7 +455,8 @@ def test_band_queries_and_ui_refresh_are_read_only(tmp_path: Path) -> None:
         assert repository.count_opportunities("hot") == 0  # Legacy rating is 99.
         assert repository.count_opportunities("potential") == 2
         assert [item.listing_id for item in repository.page_opportunities("potential")] == [
-            "target-two", "target"
+            "target-two",
+            "target",
         ]
         before = _batch_count(connection)
         panel = OpportunitiesPanel(repository, band="potential", empty_message="Пусто")
@@ -522,11 +585,13 @@ def test_blacklisting_seller_refreshes_other_candidates_market_evidence(tmp_path
         assert "comparable-0" not in second_estimate.comparable_listing_ids
         assert connection.execute(
             "SELECT quick_sale_base_minor FROM deal_evaluations "
-            "WHERE batch_id = ? AND listing_id = 'target'", (previous_batch + 1,)
+            "WHERE batch_id = ? AND listing_id = 'target'",
+            (previous_batch + 1,),
         ).fetchone() == (second_estimate.quick_sale_base,)
         assert connection.execute(
             "SELECT quick_sale_base_minor FROM deal_evaluations "
-            "WHERE batch_id = ? AND listing_id = 'target'", (previous_batch,)
+            "WHERE batch_id = ? AND listing_id = 'target'",
+            (previous_batch,),
         ).fetchone() == (first_estimate.quick_sale_base,)
     finally:
         if panel is not None:

@@ -27,6 +27,15 @@ class PendingNotification:
     current_price_minor: int | None
     currency_code: str | None
     rating: int | None
+    notification_type: str = "legacy"
+    deal_evaluation_id: int | None = None
+    quick_sale_low_minor: int | None = None
+    quick_sale_base_minor: int | None = None
+    quick_sale_high_minor: int | None = None
+    margin_low_minor: int | None = None
+    margin_base_minor: int | None = None
+    margin_high_minor: int | None = None
+    confidence: str | None = None
 
 
 # Backwards-compatible name retained for the existing Windows dispatcher.

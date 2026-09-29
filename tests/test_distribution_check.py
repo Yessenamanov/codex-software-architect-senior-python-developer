@@ -20,6 +20,7 @@ def test_distribution_check_requires_executable_assets_and_migrations(tmp_path: 
     (distribution / "AI Laptop Hunter.exe").write_bytes(b"executable")
     (migrations / "0001_initial.sql").write_text("SELECT 1;", encoding="utf-8")
     (migrations / "0011_deal_evaluations.sql").write_text("SELECT 1;", encoding="utf-8")
+    (migrations / "0012_deal_hot_notifications.sql").write_text("SELECT 1;", encoding="utf-8")
     for name in (
         "default.toml",
         "app_icon.png",
@@ -59,6 +60,10 @@ def test_distribution_check_requires_executable_assets_and_migrations(tmp_path: 
     (migrations / "0011_deal_evaluations.sql").unlink()
     assert "missing packaged Stage 4A migration" in distribution_errors(distribution)
     (migrations / "0011_deal_evaluations.sql").write_text("SELECT 1;", encoding="utf-8")
+
+    (migrations / "0012_deal_hot_notifications.sql").unlink()
+    assert "missing packaged Stage 4B migration" in distribution_errors(distribution)
+    (migrations / "0012_deal_hot_notifications.sql").write_text("SELECT 1;", encoding="utf-8")
 
     (bundled / "hardware_catalog.v1.json").unlink()
     assert "missing runtime assets: ['hardware_catalog.v1.json']" in distribution_errors(

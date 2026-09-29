@@ -22,6 +22,11 @@ class EvaluationInput:
     asking_price_minor: int | None
     hardware: MarketHardware
     eligibility_status: str
+    condition_analyzer_version: str | None = None
+    condition_evidence_json: str | None = None
+    seller_type: str | None = None
+    seller_commercial_score: int | None = None
+    seller_commercial_confidence: float | None = None
 
     @property
     def market_candidate(self) -> MarketCandidate:
@@ -70,6 +75,9 @@ class OpportunityItem:
     reserve_reasons: tuple[str, ...]
     unknown_reasons: tuple[str, ...]
     condition_source: str
+    condition_reason_codes: tuple[str, ...] = ()
+    condition_conflicts: tuple[str, ...] = ()
+    seller_risk_source: str = "unknown"
 
 
 _OPPORTUNITY_FROM = """
@@ -101,13 +109,98 @@ class SQLiteDealEvaluationRepository:
     def __init__(self, connection: sqlite3.Connection) -> None:
         self._connection = connection
 
+    def reconcile_hot_notifications(self, as_of: datetime) -> bool:
+        """Project only the current contiguous Hot transition into durable intents."""
+        if as_of.tzinfo is None:
+            raise ValueError("Notification timestamp must include a timezone")
+        timestamp = as_of.astimezone(UTC).isoformat(timespec="seconds")
+        created = False
+        with self._connection:
+            self._connection.execute(
+                """UPDATE notifications AS n SET superseded_at = ?
+                   WHERE n.notification_type = 'deal_hot' AND n.status = 'pending'
+                     AND n.superseded_at IS NULL
+                     AND NOT EXISTS (
+                         SELECT 1 FROM deal_evaluations AS e
+                         JOIN advertisements AS a ON a.listing_id = e.listing_id
+                         WHERE e.listing_id = n.listing_id
+                           AND e.batch_id = (SELECT MAX(id) FROM deal_evaluation_batches)
+                           AND e.band = 'hot' AND e.eligible = 1
+                           AND a.status = 'active'
+                           AND a.eligibility_status IN ('eligible', 'unknown_seller')
+                     )""",
+                (timestamp,),
+            )
+            current = self._connection.execute(
+                """SELECT e.id, e.listing_id, e.snapshot_id, e.band, e.eligible,
+                          a.status, a.eligibility_status
+                   FROM deal_evaluations e
+                   JOIN advertisements a ON a.listing_id = e.listing_id
+                   WHERE e.batch_id = (SELECT MAX(id) FROM deal_evaluation_batches)"""
+            ).fetchall()
+            for evaluation_id, listing_id, _snapshot_id, band, eligible, status, gate in current:
+                active_hot = (
+                    band == "hot"
+                    and eligible == 1
+                    and status == "active"
+                    and gate in {"eligible", "unknown_seller"}
+                )
+                if not active_hot:
+                    self._connection.execute(
+                        """UPDATE notifications SET superseded_at = ?
+                           WHERE listing_id = ? AND notification_type = 'deal_hot'
+                             AND status = 'pending' AND superseded_at IS NULL""",
+                        (timestamp, listing_id),
+                    )
+                    continue
+                prior_non_hot = self._connection.execute(
+                    """SELECT COALESCE(MAX(id), 0) FROM deal_evaluations
+                       WHERE listing_id = ? AND id < ? AND (band IS NULL OR band <> 'hot')""",
+                    (listing_id, evaluation_id),
+                ).fetchone()[0]
+                transition = self._connection.execute(
+                    """SELECT id, snapshot_id FROM deal_evaluations
+                       WHERE listing_id = ? AND id > ? AND id <= ? AND band = 'hot'
+                       ORDER BY id LIMIT 1""",
+                    (listing_id, prior_non_hot, evaluation_id),
+                ).fetchone()
+                if transition is None:
+                    continue
+                transition_id, transition_snapshot_id = transition
+                self._connection.execute(
+                    """UPDATE notifications SET superseded_at = ?
+                       WHERE listing_id = ? AND notification_type = 'deal_hot'
+                         AND status = 'pending' AND superseded_at IS NULL
+                         AND deal_evaluation_id <> ?""",
+                    (timestamp, listing_id, transition_id),
+                )
+                for channel in ("windows", "telegram"):
+                    cursor = self._connection.execute(
+                        """INSERT INTO notifications (
+                               listing_id, snapshot_id, notification_type, channel,
+                               idempotency_key, status, created_at, deal_evaluation_id
+                           ) VALUES (?, ?, 'deal_hot', ?, ?, 'pending', ?, ?)
+                           ON CONFLICT(idempotency_key) DO NOTHING""",
+                        (
+                            listing_id,
+                            transition_snapshot_id,
+                            channel,
+                            f"deal_hot:{transition_id}:{channel}",
+                            timestamp,
+                            transition_id,
+                        ),
+                    )
+                    created = created or cursor.rowcount == 1
+        return created
+
     def current_inputs(self, enabled_cities: tuple[str, ...]) -> tuple[EvaluationInput, ...]:
         cities = tuple(
             sorted({normalize_city(city) for city in enabled_cities if normalize_city(city)})
         )
         where_city = (
             "AND m.city_key IN (" + ", ".join("?" for _ in cities) + ")"
-            if cities else "AND m.city_key <> ''"
+            if cities
+            else "AND m.city_key <> ''"
         )
         rows = self._connection.execute(
             f"""
@@ -117,9 +210,19 @@ class SQLiteDealEvaluationRepository:
                    m.last_run_id, m.city_key, m.asking_price_minor,
                    m.currency_code, m.cpu, m.gpu, m.gpu_kind, m.ram_gb, m.ssd_gb,
                    m.brand, m.family, m.device_class, m.exact_model_key,
-                   a.eligibility_status
+                   a.eligibility_status,
+                   (SELECT r.analyzer_version FROM analysis_runs AS r
+                    WHERE r.snapshot_id = (SELECT MAX(s.id) FROM listing_snapshots AS s
+                                           WHERE s.listing_id = a.listing_id)
+                    ORDER BY r.id DESC LIMIT 1),
+                   (SELECT r.extracted_attributes_json FROM analysis_runs AS r
+                    WHERE r.snapshot_id = (SELECT MAX(s.id) FROM listing_snapshots AS s
+                                           WHERE s.listing_id = a.listing_id)
+                    ORDER BY r.id DESC LIMIT 1),
+                   s.seller_type, s.commercial_score, s.commercial_confidence
             FROM advertisements AS a
             JOIN market_summaries AS m ON m.listing_id = a.listing_id
+            LEFT JOIN sellers AS s ON s.internal_id = a.seller_id
             WHERE a.status = 'active' {where_city}
               AND EXISTS (SELECT 1 FROM listing_snapshots AS s
                           WHERE s.listing_id = a.listing_id)
@@ -148,6 +251,11 @@ class SQLiteDealEvaluationRepository:
                     exact_model_key=row[14],
                 ),
                 eligibility_status=str(row[15]),
+                condition_analyzer_version=_optional_text(row[16]),
+                condition_evidence_json=_optional_text(row[17]),
+                seller_type=_optional_text(row[18]),
+                seller_commercial_score=_optional_int(row[19]),
+                seller_commercial_confidence=(None if row[20] is None else float(row[20])),
             )
             for row in rows
         )
@@ -159,7 +267,7 @@ class SQLiteDealEvaluationRepository:
         enabled_cities: tuple[str, ...],
         input_sha256: str,
         version: EvaluationVersion,
-        rows: tuple[tuple[EvaluationInput, DealEvaluation], ...],
+        rows: tuple[tuple[EvaluationInput, DealEvaluation, dict[str, object]], ...],
     ) -> bool:
         if evaluated_at.tzinfo is None:
             raise ValueError("Evaluation timestamp must include a timezone")
@@ -189,7 +297,8 @@ class SQLiteDealEvaluationRepository:
                             "mode": "enabled_cities" if enabled_cities else "all_known_cities",
                             "cities": enabled_cities,
                         },
-                        sort_keys=True, ensure_ascii=False,
+                        sort_keys=True,
+                        ensure_ascii=False,
                     ),
                     input_sha256,
                 ),
@@ -244,9 +353,9 @@ class SQLiteDealEvaluationRepository:
                         json.dumps(result.hard_reject_reasons),
                         json.dumps(result.applied_reserve_reason_codes),
                         json.dumps(result.unknown_reasons),
-                        json.dumps({"condition_source": "unparsed"}),
+                        json.dumps(provenance, ensure_ascii=False, sort_keys=True),
                     )
-                    for source, result in rows
+                    for source, result, provenance in rows
                 ],
             )
         return True
@@ -293,6 +402,7 @@ def _opportunity_args(band: str, query: str) -> tuple[str, ...]:
 
 
 def _opportunity_item(row: tuple[object, ...]) -> OpportunityItem:
+    provenance = json.loads(str(row[30]))
     return OpportunityItem(
         listing_id=str(row[0]),
         source_url=str(row[1]),
@@ -324,7 +434,10 @@ def _opportunity_item(row: tuple[object, ...]) -> OpportunityItem:
         hard_reject_reasons=tuple(json.loads(str(row[27]))),
         reserve_reasons=tuple(json.loads(str(row[28]))),
         unknown_reasons=tuple(json.loads(str(row[29]))),
-        condition_source=str(json.loads(str(row[30]))["condition_source"]),
+        condition_source=str(provenance.get("condition_source", "unparsed")),
+        condition_reason_codes=tuple(provenance.get("condition_reason_codes", ())),
+        condition_conflicts=tuple(provenance.get("condition_conflicts", ())),
+        seller_risk_source=str(provenance.get("seller_risk_source", "unknown")),
     )
 
 

@@ -173,8 +173,14 @@ def _explain(item: OpportunityItem) -> str:
         f"Резервы/причины: {_reasons(item.reserve_reasons)} · "
         f"Отклонения: {_reasons(item.hard_reject_reasons)}",
         f"Неизвестно: {_reasons(item.unknown_reasons)}",
+        f"Состояние: {_condition_source(item.condition_source)} · Уверенность: "
+        f"{_confidence(item.condition_confidence)} · Признаки: "
+        f"{_reasons(item.condition_reason_codes)} · Конфликты: "
+        f"{_reasons(item.condition_conflicts)}",
+        f"Риск продавца: {_seller_risk(item.seller_risk)} "
+        f"({_seller_source(item.seller_risk_source)})",
     ]
-    if item.condition_source == "unparsed":
+    if item.condition_source in {"unparsed", "pending/unparsed"}:
         lines.append("Состояние не проверено структурно; уверенность в состоянии низкая.")
     return "\n".join(lines)
 
@@ -199,6 +205,32 @@ def _confidence(value: str | None) -> str:
     return {"high": "высокая", "medium": "средняя", "low": "низкая"}.get(value, "—")
 
 
+def _condition_source(value: str) -> str:
+    return {
+        "explicit_clean_seller_claim": "заявление продавца об исправности",
+        "structured_condition_claim": "конкретные признаки из текста продавца",
+        "structured_conflict": "противоречивые утверждения",
+        "ocr_only": "только текст на фото",
+        "pending/unparsed": "анализ текущего снимка ожидается",
+        "unparsed": "не разобрано",
+    }.get(value, value)
+
+
+def _seller_risk(value: str) -> str:
+    return {"low": "низкий", "medium": "средний", "high": "высокий"}.get(
+        value, "неизвестен"
+    )
+
+
+def _seller_source(value: str) -> str:
+    return {
+        "seller_intelligence": "классификация продавца",
+        "no_stable_seller": "нет устойчивого идентификатора",
+        "classification_low_confidence": "недостаточная уверенность классификации",
+        "threshold_unavailable": "порог классификации недоступен",
+    }.get(value, "источник неизвестен")
+
+
 def _liquidity_source(value: str) -> str:
     return {"family_prior": "по семейству", "unknown": "источник неизвестен"}.get(value, value)
 
@@ -217,6 +249,16 @@ _REASON_LABELS = {
     "ram_unknown": "объём памяти неизвестен",
     "ssd_unknown": "объём SSD неизвестен",
     "explicit_no_name_brand": "марка находится в списке исключений",
+    "cracked_display": "повреждён экран",
+    "liquid_damage": "контакт с жидкостью",
+    "no_boot_or_no_display": "нет запуска или изображения",
+    "severe_motherboard_or_power_fault": "серьёзная неисправность платы или питания",
+    "parts_only": "на запчасти",
+    "missing_keyboard_key": "отсутствует клавиша",
+    "structural_hinge_or_case_damage": "повреждена петля или корпус",
+    "weak_battery": "слабый аккумулятор",
+    "missing_charger": "нет зарядного устройства",
+    "cosmetic_wear": "следы износа корпуса",
 }
 
 

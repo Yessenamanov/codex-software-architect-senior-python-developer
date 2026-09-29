@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from math import isfinite
 
+from ai_laptop_hunter.domain.condition_evidence import ConditionEvidence
 from ai_laptop_hunter.domain.evidence import AnalysisResult
 from ai_laptop_hunter.domain.knowledge import LaptopKnowledge
 
@@ -23,6 +24,7 @@ class AnalysisRecord:
     knowledge: LaptopKnowledge | None
     knowledge_schema_version: str
     ocr_character_count: int
+    condition: ConditionEvidence | None = None
     confidence: float | None = None
     rating: int | None = None
 

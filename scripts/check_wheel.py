@@ -17,6 +17,7 @@ REQUIRED_ASSETS = frozenset(
         "ai_laptop_hunter/_bundled/deal_policy.v1.json",
         "ai_laptop_hunter/_bundled/seed_deals.json",
         "ai_laptop_hunter/infrastructure/migrations/0011_deal_evaluations.sql",
+        "ai_laptop_hunter/infrastructure/migrations/0012_deal_hot_notifications.sql",
     }
 )
 

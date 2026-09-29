@@ -68,6 +68,27 @@ class WindowsNotificationDispatcher:
 def _message(notification: PendingWindowsNotification) -> str:
     title = " ".join(notification.title.split())[:160]
     facts: list[str] = [title]
+    if notification.notification_type == "deal_hot":
+        quick_sale = _range(
+            notification.quick_sale_low_minor,
+            notification.quick_sale_base_minor,
+            notification.quick_sale_high_minor,
+        )
+        margin = _range(
+            notification.margin_low_minor,
+            notification.margin_base_minor,
+            notification.margin_high_minor,
+        )
+        facts.extend(
+            (
+                f"Цена: {_money(notification.current_price_minor)}",
+                f"Быстрая продажа: {quick_sale}",
+                f"Маржа: {margin}",
+                f"Уверенность: {notification.confidence or 'неизвестна'}",
+                notification.source_url,
+            )
+        )
+        return "\n".join(facts)
     if notification.current_price_minor is not None:
         currency = "₸" if notification.currency_code == "KZT" else notification.currency_code or ""
         price = f"{notification.current_price_minor:,}".replace(",", " ")
@@ -75,3 +96,11 @@ def _message(notification: PendingWindowsNotification) -> str:
     if notification.rating is not None:
         facts.append(f"Оценка: {notification.rating}/100")
     return "\n".join(facts)
+
+
+def _money(value: int | None) -> str:
+    return "—" if value is None else f"{value:,} ₸".replace(",", " ")
+
+
+def _range(low: int | None, base: int | None, high: int | None) -> str:
+    return " / ".join(_money(value) for value in (low, base, high))

@@ -10,7 +10,7 @@ from ai_laptop_hunter.domain.listings import ListingDetails
 from ai_laptop_hunter.domain.ocr import OcrDocument
 from ai_laptop_hunter.infrastructure.repositories.analysis import SQLiteAnalysisRepository
 
-ANALYZER_VERSION = "evidence-first-v2"
+ANALYZER_VERSION = "evidence-first-v3-condition-rules-v1"
 UNRATED_VERSION = "unrated-pending-labelled-policy"
 
 
@@ -44,6 +44,7 @@ class AnalyzeListingSnapshot:
                 knowledge=result.knowledge,
                 knowledge_schema_version=result.knowledge_schema_version,
                 ocr_character_count=len(ocr.text),
+                condition=result.condition,
             )
         )
         return run_id, result

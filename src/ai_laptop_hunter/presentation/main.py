@@ -11,7 +11,7 @@ from datetime import timedelta
 from multiprocessing import freeze_support
 from pathlib import Path
 
-from PySide6.QtCore import QTimer
+from PySide6.QtCore import QObject, Qt, QTimer, Signal, Slot
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication, QMessageBox
 
@@ -81,6 +81,19 @@ class _RuntimeLocalSettingsService(LocalSettingsService):
         return saved
 
 
+class _NotificationWakeBridge(QObject):
+    requested = Signal()
+
+    def __init__(self, dispatcher: WindowsNotificationDispatcher) -> None:
+        super().__init__()
+        self._dispatcher = dispatcher
+        self.requested.connect(self.deliver_windows, Qt.ConnectionType.QueuedConnection)
+
+    @Slot()
+    def deliver_windows(self) -> None:
+        self._dispatcher.deliver_pending()
+
+
 def main() -> int:
     build_info_result = _maybe_emit_build_info(sys.argv)
     if build_info_result is not None:
@@ -122,6 +135,7 @@ def main() -> int:
     evaluation_runtime: DealEvaluationRuntime | None = None
     analysis_runtime: AnalysisWorkerRuntime | None = None
     telegram_runtime: TelegramDeliveryRuntime | None = None
+    notification_bridge: _NotificationWakeBridge | None = None
     scheduler: SearchScheduler | None = None
     try:
         try:
@@ -140,12 +154,22 @@ def main() -> int:
                 legacy_import.source,
             )
         connection = initialize_database(settings.storage.database_path)
+
+        def wake_deal_delivery() -> None:
+            if telegram_runtime is not None:
+                telegram_runtime.request_run()
+            if notification_bridge is not None:
+                notification_bridge.requested.emit()
+
         analysis = AnalysisWorkerRuntime(
             settings,
             runtime.application_data,
             runtime.knowledge_base,
             runtime.ocr_models,
             hardware_catalog=hardware_catalog,
+            on_analysis_succeeded=lambda: (
+                evaluation_runtime.request_run() if evaluation_runtime is not None else None
+            ),
         )
         analysis_runtime = analysis
         evaluation_runtime = DealEvaluationRuntime(
@@ -153,6 +177,8 @@ def main() -> int:
             runtime.deal_policy,
             runtime.hardware_catalog,
             settings.search.cities,
+            settings.seller_intelligence.auto_ignore_confidence_threshold,
+            wake_deal_delivery,
         )
         collector = ChromeCollectorRuntime(
             settings,
@@ -252,6 +278,7 @@ def main() -> int:
             SQLiteNotificationRepository(connection),
             lifecycle.send_windows_notification,
         )
+        notification_bridge = _NotificationWakeBridge(notification_dispatcher)
         window.show()
         evaluation_runtime.start()
         analysis.start()

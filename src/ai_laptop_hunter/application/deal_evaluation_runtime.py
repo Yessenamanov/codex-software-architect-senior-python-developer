@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import sqlite3
+from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 from threading import Event, Lock, Thread
@@ -28,10 +29,14 @@ class DealEvaluationRuntime:
         policy_path: Path,
         catalog_path: Path,
         enabled_cities: tuple[str, ...],
+        seller_confidence_threshold: float | None = None,
+        on_notifications_created: Callable[[], None] | None = None,
     ) -> None:
         self._database_path = database_path
         self._policy_path = policy_path
         self._catalog_path = catalog_path
+        self._seller_confidence_threshold = seller_confidence_threshold
+        self._on_notifications_created = on_notifications_created
         self._cities = tuple(
             sorted({normalize_city(city) for city in enabled_cities if normalize_city(city)})
         )
@@ -76,6 +81,7 @@ class DealEvaluationRuntime:
                 SQLiteMarketSummaryRepository(connection),
                 self._policy_path,
                 self._catalog_path,
+                self._seller_confidence_threshold,
             )
             while not self._stop.is_set():
                 self._wake.wait()
@@ -86,6 +92,11 @@ class DealEvaluationRuntime:
                     cities = self._cities
                 try:
                     refresh.execute(enabled_cities=cities, as_of=datetime.now(UTC))
+                    if (
+                        refresh.reconcile_notifications(datetime.now(UTC))
+                        and self._on_notifications_created is not None
+                    ):
+                        self._on_notifications_created()
                 except Exception:
                     LOGGER.exception("Deal evaluation refresh failed; prior history remains valid")
         except Exception:

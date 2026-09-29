@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import os
 import sqlite3
+from collections.abc import Callable
 from concurrent.futures import CancelledError
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -61,11 +62,13 @@ class AnalysisJobProcessor:
         *,
         max_attempts: int,
         retry_delay: timedelta,
+        on_success: Callable[[], None] | None = None,
     ) -> None:
         self._jobs = jobs
         self._pipeline = pipeline
         self._max_attempts = max_attempts
         self._retry_delay = retry_delay
+        self._on_success = on_success
 
     def recover(self, recovered_at: datetime) -> int:
         return self._jobs.recover_interrupted(recovered_at)
@@ -81,6 +84,11 @@ class AnalysisJobProcessor:
                 datetime.now(UTC),
             )
             self._jobs.complete(job.id, analysis_run_id, datetime.now(UTC))
+            if self._on_success is not None:
+                try:
+                    self._on_success()
+                except Exception:
+                    LOGGER.exception("Deal refresh wake failed after persisted analysis")
             return job.listing.source_id, None
         except CancelledError:
             self._jobs.release(job.id, datetime.now(UTC))
@@ -121,11 +129,13 @@ class AnalysisWorkerRuntime:
         ocr_models_path: Path | None = None,
         *,
         hardware_catalog: HardwareCatalog | None = None,
+        on_analysis_succeeded: Callable[[], None] | None = None,
     ) -> None:
         self._settings = settings
         self._application_data = application_data
         self._knowledge_base_path = knowledge_base_path
         self._hardware_catalog = hardware_catalog
+        self._on_analysis_succeeded = on_analysis_succeeded
         self._ocr_models_path = (
             ocr_models_path
             if ocr_models_path is not None
@@ -298,6 +308,7 @@ class AnalysisWorkerRuntime:
                 pipeline,
                 max_attempts=worker.max_attempts,
                 retry_delay=timedelta(seconds=worker.retry_delay_seconds),
+                on_success=self._on_analysis_succeeded,
             ),
             ocr,
         )

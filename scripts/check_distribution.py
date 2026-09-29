@@ -60,8 +60,12 @@ def distribution_errors(distribution: Path) -> tuple[str, ...]:
     migrations = tuple(distribution.rglob("*.sql"))
     if not migrations:
         errors.append("missing packaged SQLite migrations")
-    elif not any(path.name == "0011_deal_evaluations.sql" for path in migrations):
-        errors.append("missing packaged Stage 4A migration")
+    else:
+        migration_names = {path.name for path in migrations}
+        if "0011_deal_evaluations.sql" not in migration_names:
+            errors.append("missing packaged Stage 4A migration")
+        if "0012_deal_hot_notifications.sql" not in migration_names:
+            errors.append("missing packaged Stage 4B migration")
     model_directories = {
         path.name
         for path in distribution.rglob("PP-OCRv6_medium_*")

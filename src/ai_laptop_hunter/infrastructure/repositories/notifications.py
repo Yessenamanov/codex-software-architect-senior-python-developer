@@ -54,12 +54,32 @@ class SQLiteNotificationRepository:
         rows = self._connection.execute(
             """
             SELECT n.idempotency_key, a.listing_id, a.title, a.source_url,
-                   a.current_price_minor, a.currency_code, a.rating
+                   CASE WHEN n.notification_type = 'deal_hot' THEN e.asking_price_minor
+                        ELSE a.current_price_minor END,
+                   a.currency_code,
+                   CASE WHEN n.notification_type = 'deal_hot' THEN NULL ELSE a.rating END,
+                   n.notification_type, n.deal_evaluation_id,
+                   e.quick_sale_low_minor, e.quick_sale_base_minor, e.quick_sale_high_minor,
+                   e.margin_low_minor, e.margin_base_minor, e.margin_high_minor,
+                   e.final_confidence
             FROM notifications AS n
             JOIN advertisements AS a ON a.listing_id = n.listing_id
+            LEFT JOIN deal_evaluations AS e ON e.id = n.deal_evaluation_id
             WHERE n.status = 'pending'
+              AND n.superseded_at IS NULL
               AND n.channel = ?
               AND a.eligibility_status IN ('eligible', 'unknown_seller')
+              AND (n.notification_type <> 'deal_hot' OR (
+                   a.status = 'active' AND e.band = 'hot' AND e.eligible = 1
+                   AND EXISTS (SELECT 1 FROM deal_evaluations latest
+                               WHERE latest.listing_id = n.listing_id
+                                 AND latest.batch_id = (SELECT MAX(id) FROM deal_evaluation_batches)
+                                 AND latest.band = 'hot' AND latest.eligible = 1)
+                   AND NOT EXISTS (SELECT 1 FROM deal_evaluations newer
+                                   WHERE newer.listing_id = n.listing_id
+                                     AND newer.id > e.id
+                                     AND (newer.band IS NULL OR newer.band <> 'hot'))
+              ))
             ORDER BY n.created_at, n.id
             LIMIT ?
             """,
@@ -74,6 +94,15 @@ class SQLiteNotificationRepository:
                 current_price_minor=row[4],
                 currency_code=row[5],
                 rating=row[6],
+                notification_type=str(row[7]),
+                deal_evaluation_id=None if row[8] is None else int(row[8]),
+                quick_sale_low_minor=row[9],
+                quick_sale_base_minor=row[10],
+                quick_sale_high_minor=row[11],
+                margin_low_minor=row[12],
+                margin_base_minor=row[13],
+                margin_high_minor=row[14],
+                confidence=row[15],
             )
             for row in rows
         ]
@@ -83,7 +112,7 @@ class SQLiteNotificationRepository:
         return self._transition(
             idempotency_key,
             "UPDATE notifications SET status = 'sent', delivered_at = ?, failure_reason = NULL "
-            "WHERE idempotency_key = ? AND status = 'pending'",
+            "WHERE idempotency_key = ? AND status = 'pending' AND superseded_at IS NULL",
             (_storage_timestamp(delivered_at), idempotency_key),
         )
 

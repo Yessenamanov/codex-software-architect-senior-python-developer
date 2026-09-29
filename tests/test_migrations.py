@@ -41,6 +41,7 @@ def test_initial_migration_creates_core_tables(tmp_path: Path) -> None:
         ("0009_rating_feedback_and_retention.sql",),
         ("0010_market_summaries.sql",),
         ("0011_deal_evaluations.sql",),
+        ("0012_deal_hot_notifications.sql",),
     ]
 
 
@@ -56,7 +57,7 @@ def test_migrations_are_idempotent(tmp_path: Path) -> None:
     finally:
         second_connection.close()
 
-    assert migration_count == 11
+    assert migration_count == 12
 
 
 def test_market_summary_upgrade_from_0009_preserves_existing_data(tmp_path: Path) -> None:
@@ -93,7 +94,7 @@ def test_market_summary_upgrade_from_0009_preserves_existing_data(tmp_path: Path
         assert connection.execute("PRAGMA integrity_check").fetchone() == ("ok",)
         assert connection.execute(
             "SELECT version FROM schema_migrations ORDER BY version DESC LIMIT 1"
-        ).fetchone() == ("0011_deal_evaluations.sql",)
+        ).fetchone() == ("0012_deal_hot_notifications.sql",)
     finally:
         connection.close()
 
@@ -176,7 +177,7 @@ def test_deal_evaluation_upgrade_from_0010_preserves_existing_data(tmp_path: Pat
         assert connection.execute("PRAGMA integrity_check").fetchone() == ("ok",)
         assert connection.execute(
             "SELECT version FROM schema_migrations ORDER BY version DESC LIMIT 1"
-        ).fetchone() == ("0011_deal_evaluations.sql",)
+        ).fetchone() == ("0012_deal_hot_notifications.sql",)
     finally:
         connection.close()
 

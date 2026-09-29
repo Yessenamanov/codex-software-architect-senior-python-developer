@@ -121,14 +121,19 @@ def test_new_snapshots_are_queued_once_and_completed_by_the_processor(tmp_path: 
     assert connection.execute("SELECT COUNT(*) FROM analysis_jobs").fetchone()[0] == 1
 
     pipeline = _SuccessfulPipeline(connection)
+    wakes: list[str] = []
     processor = AnalysisJobProcessor(
         SQLiteAnalysisJobRepository(connection),
         pipeline,
         max_attempts=3,
         retry_delay=timedelta(minutes=5),
+        on_success=lambda: wakes.append(
+            str(connection.execute("SELECT status FROM analysis_jobs").fetchone()[0])
+        ),
     )
     assert processor.run_next(NOW) == ("listing1", None)
     assert pipeline.listing_ids == ["listing1"]
+    assert wakes == ["succeeded"]
     assert connection.execute(
         "SELECT status, attempt_count, analysis_run_id FROM analysis_jobs"
     ).fetchone() == ("succeeded", 1, 1)

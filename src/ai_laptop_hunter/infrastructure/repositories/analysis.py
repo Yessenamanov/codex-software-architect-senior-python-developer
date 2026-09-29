@@ -114,7 +114,10 @@ def _attributes_json(analysis: AnalysisRecord) -> str:
         "facts": [
             {"field": fact.field, "value": fact.value, "source": fact.source.value}
             for fact in analysis.extracted.facts
-        ]
+        ],
+        "condition_evidence": (
+            None if analysis.condition is None else analysis.condition.to_json_value()
+        ),
     }
     return json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
 

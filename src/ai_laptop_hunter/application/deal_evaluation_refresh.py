@@ -9,6 +9,9 @@ from dataclasses import asdict
 from datetime import UTC, datetime
 from pathlib import Path
 
+from ai_laptop_hunter.application.analysis_persistence import ANALYZER_VERSION
+from ai_laptop_hunter.application.condition_adapter import ConditionProjection, adapt_condition
+from ai_laptop_hunter.application.seller_risk import SellerRiskProjection, adapt_seller_risk
 from ai_laptop_hunter.domain.deal_evaluation import (
     DealCandidate,
     DealEvaluation,
@@ -29,7 +32,7 @@ from ai_laptop_hunter.infrastructure.static_knowledge.deal_policy_json import lo
 from ai_laptop_hunter.infrastructure.static_knowledge.hardware_json import load_hardware_catalog
 
 LOGGER = logging.getLogger(__name__)
-EVALUATOR_VERSION = "stage4a.1.0.0"
+EVALUATOR_VERSION = "stage4b.1.0.0"
 
 
 class RefreshDealEvaluations:
@@ -39,11 +42,17 @@ class RefreshDealEvaluations:
         market: SQLiteMarketSummaryRepository,
         policy_path: Path,
         catalog_path: Path,
+        seller_confidence_threshold: float | None = None,
     ) -> None:
         self._evaluations = evaluations
         self._market = market
         self._policy_path = policy_path
         self._catalog_path = catalog_path
+        self._seller_confidence_threshold = seller_confidence_threshold
+
+    def reconcile_notifications(self, as_of: datetime) -> bool:
+        """Recover missing Hot intents even when the evaluation fingerprint is unchanged."""
+        return self._evaluations.reconcile_hot_notifications(as_of)
 
     def execute(self, *, enabled_cities: tuple[str, ...], as_of: datetime) -> bool:
         if as_of.tzinfo is None:
@@ -73,7 +82,7 @@ class RefreshDealEvaluations:
             city: self._market.comparables_in_city(city)
             for city in sorted({item.city_key for item in inputs})
         }
-        accepted: list[tuple[EvaluationInput, DealCandidate]] = []
+        accepted: list[tuple[EvaluationInput, DealCandidate, dict[str, object]]] = []
         failed_ids: list[str] = []
         fingerprints: list[dict[str, object]] = []
         for source in inputs:
@@ -87,16 +96,18 @@ class RefreshDealEvaluations:
                     estimate = estimator.estimate(
                         source.market_candidate, comparable_pools[source.city_key], as_of=as_of
                     )
+                condition = _current_condition(source)
+                seller = _current_seller_risk(source, self._seller_confidence_threshold)
                 candidate = DealCandidate(
                     listing_id=source.listing_id,
                     asking_price_minor=source.asking_price_minor,
                     quick_sale_estimate=estimate,
                     hardware=source.hardware,
                     seller_eligibility=eligibility,
-                    condition_confidence="low",
-                    seller_risk="unknown",
+                    condition_confidence=condition.confidence,
+                    seller_risk=seller.risk,
                     is_gaming=None,
-                    condition_signals=(),
+                    condition_signals=condition.signals,
                     known_charger_cost_minor=None,
                     known_extra_costs_minor=0,
                 )
@@ -106,10 +117,21 @@ class RefreshDealEvaluations:
                 LOGGER.warning("Deal evaluation input skipped for %s: %s", source.listing_id, error)
                 failed_ids.append(source.listing_id)
                 continue
-            accepted.append((source, candidate))
-            fingerprints.append(_candidate_fingerprint(source, estimate))
+            provenance: dict[str, object] = {
+                "condition_source": condition.source,
+                "condition_analyzer_version": source.condition_analyzer_version,
+                "condition_parser_version": condition.parser_version,
+                "condition_reason_codes": condition.reason_codes,
+                "condition_conflicts": condition.conflicts,
+                "seller_risk_source": seller.source,
+                "seller_type": seller.seller_type,
+                "seller_commercial_score": seller.commercial_score,
+                "seller_commercial_confidence": seller.commercial_confidence,
+            }
+            accepted.append((source, candidate, provenance))
+            fingerprints.append(_candidate_fingerprint(source, estimate, candidate, provenance))
         results: tuple[DealEvaluation, ...] = evaluate_deal_batch(
-            (candidate for _, candidate in accepted), policy, catalog
+            (candidate for _, candidate, _ in accepted), policy, catalog
         )
         payload = {
             "version": asdict(version),
@@ -128,13 +150,17 @@ class RefreshDealEvaluations:
             input_sha256=digest,
             version=version,
             rows=tuple(
-                (source, result) for (source, _), result in zip(accepted, results, strict=True)
+                (source, result, provenance)
+                for (source, _, provenance), result in zip(accepted, results, strict=True)
             ),
         )
 
 
 def _candidate_fingerprint(
-    source: EvaluationInput, estimate: QuickSaleEstimate | None
+    source: EvaluationInput,
+    estimate: QuickSaleEstimate | None,
+    candidate: DealCandidate,
+    provenance: dict[str, object],
 ) -> dict[str, object]:
     market: dict[str, object] | None = None
     if estimate is not None:
@@ -154,5 +180,36 @@ def _candidate_fingerprint(
         "hardware": asdict(source.hardware),
         "eligibility": source.eligibility_status,
         "market": market,
-        "condition_source": "unparsed",
+        "condition_signals": candidate.condition_signals,
+        "condition_confidence": candidate.condition_confidence,
+        "seller_risk": candidate.seller_risk,
+        "provenance": provenance,
     }
+
+
+def _current_condition(source: EvaluationInput) -> ConditionProjection:
+    if source.condition_analyzer_version != ANALYZER_VERSION or not source.condition_evidence_json:
+        return ConditionProjection()
+    try:
+        payload = json.loads(source.condition_evidence_json)
+    except (TypeError, ValueError):
+        return ConditionProjection()
+    return adapt_condition(payload.get("condition_evidence") if isinstance(payload, dict) else None)
+
+
+def _current_seller_risk(source: EvaluationInput, threshold: float | None) -> SellerRiskProjection:
+    if threshold is None:
+        return SellerRiskProjection(
+            "unknown",
+            "threshold_unavailable",
+            source.seller_type,
+            source.seller_commercial_score,
+            source.seller_commercial_confidence,
+        )
+    return adapt_seller_risk(
+        eligibility=source.eligibility_status,
+        seller_type=source.seller_type,
+        score=source.seller_commercial_score,
+        confidence=source.seller_commercial_confidence,
+        confidence_threshold=threshold,
+    )
