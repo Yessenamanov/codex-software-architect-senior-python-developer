@@ -17,8 +17,8 @@ collector disabled until its acceptance gates pass:
 4. **Deal-intelligence v1 (in progress):** Stages 1–4B are implemented: runtime hardware/policy
    knowledge, same-city quick-sale ranges, pure deal economics, and versioned evaluation history
    with real Hot/Potential UI, current-snapshot condition evidence, persisted seller risk, and
-   recoverable Hot-transition notifications. Corrective Stage 4B acceptance requires passing CI.
-   Stage 5 protocol 2.0 is next; summary-first ranking follows the protocol change.
+   recoverable Hot-transition notifications. Stage 4 is complete. Stage 5 protocol 2.0 is
+   implemented locally; visible Windows+Chrome v2 acceptance remains. Stage 6 ranking is next.
 5. **Personal calibration (after bootstrap acceptance):** export human labels and evaluate any
    learned policy on an untouched identity/time holdout. Labels improve personalization; they do
    not block the bootstrap policy.
@@ -120,16 +120,16 @@ must not be enabled until those gates and the relevant stage acceptance tests pa
   switch Hot/Potential UI from legacy numeric rating bands to the latest persisted deal band.
 - [x] Implement Stage 4B current-snapshot structured condition and persisted seller-risk
   evidence, plus reconcilable Hot-transition notifications without raw-text defect guessing.
-  Corrective acceptance remains gated on CI.
+  Stage 4 is complete.
 - [ ] Keep current historical seed deals out of live price samples until each record has sufficient
   city, actual sale-time, and comparable hardware metadata.
 - [ ] Keep disappearance-based sale/liquidity inference disabled until an explicit coverage or
   direct-revalidation contract can prove absence.
-- [ ] Implement collector protocol 2.0: summary phase, ordered desktop detail plan, detail phase,
+- [x] Implement collector protocol 2.0: summary phase, ordered desktop detail plan, detail phase,
   explicit capability/build handshake, and stale-extension rejection.
 - [ ] For target 10, validate 8 exploitation + 2 exploration slots without increasing the
   approved/configured navigation budget or simply opening the first ten cards.
-- [ ] Under the provisional one-search-page envelope, rotate one enabled city/search per run;
+- [ ] In Stage 6, under the provisional one-search-page envelope, rotate one enabled city/search per run;
   multiple configured cities must not multiply search-page navigations unless written approval
   explicitly allows it.
 - [ ] After bootstrap acceptance, calibrate/personalize from human labels using an untouched

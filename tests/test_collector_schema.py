@@ -14,7 +14,7 @@ from ai_laptop_hunter.infrastructure.collector.protocol import (
     SearchDefinition,
 )
 
-SCHEMA_PATH = Path(__file__).parents[1] / "protocol" / "chrome_collector_v1.schema.json"
+SCHEMA_PATH = Path(__file__).parents[1] / "protocol" / "chrome_collector_v2.schema.json"
 
 
 def test_language_neutral_collector_schema_is_valid_and_accepts_python_message() -> None:
@@ -39,7 +39,7 @@ def test_language_neutral_collector_schema_rejects_unknown_fields() -> None:
     schema = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
     invalid = {
         "type": "pong",
-        "protocol_version": "1.0",
+        "protocol_version": "2.0",
         "request_id": "request-one",
         "unexpected": True,
     }

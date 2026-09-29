@@ -47,7 +47,7 @@ class ChromeCollectorRunService:
         searches: tuple[SearchDefinition, ...],
         *,
         run_timeout_seconds: int = 300,
-        max_detail_pages: int = 25,
+        max_detail_pages: int = 10,
         navigation_timeout_ms: int = 30_000,
         minimum_delay_ms: int = 2_000,
     ) -> CollectorRunSnapshot:

@@ -1,5 +1,5 @@
 import { ChromeTabCollector } from "./browser_collector.js";
-import { shouldReuseCollectorSocket } from "./connection_policy.js";
+import { isIncompatibleHandshakeClose, shouldReuseCollectorSocket } from "./connection_policy.js";
 import {
   buildHello,
   parseServerMessage,
@@ -10,7 +10,7 @@ import {
 import { CollectorRunController } from "./run_controller.js";
 import { WebSocketRunTransport } from "./run_transport.js";
 
-const CLIENT_VERSION = "0.1.0";
+const CLIENT_VERSION = "0.2.0";
 const TOKEN_KEY = "pairingToken";
 const KEEPALIVE_MILLISECONDS = 20_000;
 const RECONNECT_ALARM = "collector-reconnect";
@@ -25,6 +25,7 @@ let keepaliveTimer: ReturnType<typeof setInterval> | undefined;
 let status: PublicStatus = "unpaired";
 let detail = "Код сопряжения не настроен";
 let reconnectAttempt = 0;
+let incompatibleBuild = false;
 
 chrome.runtime.onInstalled.addListener(() => {
   void connectIfPaired();
@@ -64,6 +65,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 void connectIfPaired();
 
 async function connectIfPaired(): Promise<void> {
+  if (incompatibleBuild) return;
   const stored = await chrome.storage.local.get([TOKEN_KEY]);
   const token = stored[TOKEN_KEY];
   if (typeof token !== "string" || token.length < 32) {
@@ -74,6 +76,9 @@ async function connectIfPaired(): Promise<void> {
 }
 
 async function saveTokenAndConnect(token: string): Promise<void> {
+  if (incompatibleBuild) {
+    throw new Error("Collector extension is incompatible; reload/update the packaged extension.");
+  }
   if (token.length < 32) {
     throw new Error("Код сопряжения слишком короткий");
   }
@@ -83,6 +88,7 @@ async function saveTokenAndConnect(token: string): Promise<void> {
 }
 
 function connect(token: string): void {
+  if (incompatibleBuild) return;
   if (shouldReuseCollectorSocket(socketToken, token, socket?.readyState)) {
     return;
   }
@@ -137,7 +143,13 @@ function connect(token: string): void {
       handleCollectorMessage(message, controller, transport);
     } catch {
       if (socket === candidate) {
-        setStatus("error", "Hunter прислал несовместимый ответ");
+        if (!authenticated) {
+          incompatibleBuild = true;
+          void chrome.alarms.clear(RECONNECT_ALARM);
+        }
+        setStatus("error", !authenticated
+          ? "Collector extension is incompatible; reload/update the packaged extension."
+          : "Hunter прислал несовместимый ответ");
       }
       candidate.close(1002, "invalid server message");
     }
@@ -149,6 +161,11 @@ function connect(token: string): void {
       void controller.cancel(activeRunId);
     }
     if (socket === candidate) {
+      if (!authenticated && isIncompatibleHandshakeClose(event.code, event.reason)) {
+        incompatibleBuild = true;
+        void chrome.alarms.clear(RECONNECT_ALARM);
+        setStatus("error", "Collector extension is incompatible; reload/update the packaged extension.");
+      }
       socket = undefined;
       socketToken = undefined;
       clearKeepalive();
@@ -161,7 +178,7 @@ function connect(token: string): void {
       if (runController === controller) {
         runController = undefined;
       }
-      if (event.code !== 1002 && event.code !== 1008) {
+      if (!incompatibleBuild && event.code !== 1002 && (event.code !== 1008 || authenticated)) {
         scheduleReconnect();
       }
     }

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "AI Laptop Hunter Collector",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Private local collector companion for AI Laptop Hunter.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAzCsOWmcDloGLznER5YIz6CeCFcEe6TfDJk246md0s2cClaZITfbaO9mcR/yvxz63mg3DnZ1vQN/voIVXVryckta5TbPfSakGN3z01g0U5W/M6ciJ+84sErSH0kLdxjHwTt5e4rP7aGAGh6XSJXj1amUbyq2tpOrH+XmRAwAyUh5YuE/4h8/3Ax/1i9LXpwNB1r/AywS31CGJhHzmFPF8edCLw7D15mcKy3rFsvL85btLGX7ntPgNRrlIc1t3MDsOOa9dbIZ421TA7My44XSFpYnJhvu7y33XBNe/aVxZpbnzfLJOY0OaXvLrHUobFcLtT71NHwzgUMDJeQ0O/TUzsQIDAQAB",
   "minimum_chrome_version": "116",

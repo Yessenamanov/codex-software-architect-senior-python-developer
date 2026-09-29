@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://ai-laptop-hunter.local/protocol/chrome-collector-v1.schema.json",
+  "$id": "https://ai-laptop-hunter.local/protocol/chrome-collector-v2.schema.json",
   "title": "AI Laptop Hunter Chrome collector protocol",
   "oneOf": [
     { "$ref": "#/$defs/hello" },
@@ -11,7 +11,9 @@
     { "$ref": "#/$defs/cancelRun" },
     { "$ref": "#/$defs/runStarted" },
     { "$ref": "#/$defs/listingSummary" },
-    { "$ref": "#/$defs/listingDisposition" },
+    { "$ref": "#/$defs/summaryAck" },
+    { "$ref": "#/$defs/summaryPhaseComplete" },
+    { "$ref": "#/$defs/detailPlan" },
     { "$ref": "#/$defs/listingDetail" },
     { "$ref": "#/$defs/listingAccepted" },
     { "$ref": "#/$defs/runProgress" },
@@ -25,7 +27,7 @@
       "required": ["type", "protocol_version", "request_id"],
       "properties": {
         "type": { "type": "string" },
-        "protocol_version": { "const": "1.0" },
+        "protocol_version": { "const": "2.0" },
         "request_id": { "type": "string", "minLength": 1, "maxLength": 128 }
       }
     },
@@ -131,11 +133,17 @@
         { "$ref": "#/$defs/base" },
         {
           "type": "object",
-          "required": ["extension_id", "client_version", "token"],
+          "required": ["extension_id", "client_version", "collector_contract_version", "client_build_id", "capabilities", "token"],
           "properties": {
             "type": { "const": "hello" },
             "extension_id": { "type": "string", "pattern": "^[a-p]{32}$" },
-            "client_version": { "type": "string", "minLength": 1, "maxLength": 32 },
+            "client_version": { "const": "0.2.0" },
+            "collector_contract_version": { "const": "summary-detail-plan-v1" },
+            "client_build_id": { "const": "hunter-collector-0.2.0-plan-v1" },
+            "capabilities": {
+              "type": "array", "minItems": 3, "maxItems": 3, "uniqueItems": true,
+              "items": { "enum": ["summary_phase", "ordered_detail_plan", "strict_detail_plan"] }
+            },
             "token": { "type": "string", "minLength": 32, "maxLength": 256 }
           }
         }
@@ -181,7 +189,7 @@
             "searches": {
               "type": "array",
               "minItems": 1,
-              "maxItems": 32,
+              "maxItems": 1,
               "items": { "$ref": "#/$defs/searchDefinition" }
             },
             "deadline": { "$ref": "#/$defs/timestamp" },
@@ -224,19 +232,41 @@
       ],
       "unevaluatedProperties": false
     },
-    "listingDisposition": {
+    "summaryAck": {
       "allOf": [
         { "$ref": "#/$defs/runBase" },
         {
           "type": "object",
-          "required": ["reply_to", "listing_id", "needs_detail"],
+          "required": ["reply_to", "listing_id"],
           "properties": {
-            "type": { "const": "listing_disposition" },
+            "type": { "const": "summary_ack" },
             "reply_to": { "type": "string", "minLength": 1, "maxLength": 128 },
-            "listing_id": { "type": "string", "minLength": 1, "maxLength": 64 },
-            "needs_detail": { "type": "boolean" }
+            "listing_id": { "type": "string", "minLength": 1, "maxLength": 64 }
           }
         }
+      ],
+      "unevaluatedProperties": false
+    },
+    "summaryPhaseComplete": {
+      "allOf": [
+        { "$ref": "#/$defs/runBase" },
+        { "type": "object", "required": ["discovered_count"], "properties": {
+          "type": { "const": "summary_phase_complete" },
+          "discovered_count": { "type": "integer", "minimum": 0 }
+        } }
+      ],
+      "unevaluatedProperties": false
+    },
+    "detailPlan": {
+      "allOf": [
+        { "$ref": "#/$defs/runBase" },
+        { "type": "object", "required": ["reply_to", "listing_ids", "detail_budget"], "properties": {
+          "type": { "const": "detail_plan" },
+          "reply_to": { "type": "string", "minLength": 1, "maxLength": 128 },
+          "listing_ids": { "type": "array", "maxItems": 200, "uniqueItems": true,
+            "items": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[A-Za-z0-9]+$" } },
+          "detail_budget": { "type": "integer", "minimum": 1, "maximum": 200 }
+        } }
       ],
       "unevaluatedProperties": false
     },
@@ -261,14 +291,15 @@
         { "$ref": "#/$defs/runBase" },
         {
           "type": "object",
-          "required": ["reply_to", "listing_id", "is_new_listing", "created_snapshot", "price_changed"],
+          "required": ["reply_to", "listing_id", "is_new_listing", "created_snapshot", "price_changed", "counts_toward_limit"],
           "properties": {
             "type": { "const": "listing_accepted" },
             "reply_to": { "type": "string", "minLength": 1, "maxLength": 128 },
             "listing_id": { "type": "string", "minLength": 1, "maxLength": 64 },
             "is_new_listing": { "type": "boolean" },
             "created_snapshot": { "type": "boolean" },
-            "price_changed": { "type": "boolean" }
+            "price_changed": { "type": "boolean" },
+            "counts_toward_limit": { "type": "boolean" }
           }
         }
       ],
@@ -279,12 +310,15 @@
         { "$ref": "#/$defs/runBase" },
         {
           "type": "object",
-          "required": ["phase", "completed", "total"],
+          "required": ["phase", "discovered_count", "planned_count", "detail_count", "processed_count", "detail_budget"],
           "properties": {
             "type": { "const": "run_progress" },
-            "phase": { "enum": ["search", "detail", "ingestion"] },
-            "completed": { "type": "integer", "minimum": 0 },
-            "total": { "type": "integer", "minimum": 0 }
+            "phase": { "enum": ["summary", "detail", "ingestion"] },
+            "discovered_count": { "type": "integer", "minimum": 0 },
+            "planned_count": { "type": "integer", "minimum": 0 },
+            "detail_count": { "type": "integer", "minimum": 0 },
+            "processed_count": { "type": "integer", "minimum": 0 },
+            "detail_budget": { "type": "integer", "minimum": 1, "maximum": 200 }
           }
         }
       ],
@@ -295,11 +329,15 @@
         { "$ref": "#/$defs/runBase" },
         {
           "type": "object",
-          "required": ["discovered_count", "detail_count"],
+          "required": ["discovered_count", "planned_count", "detail_count", "processed_count", "detail_budget", "exhaustion_reason"],
           "properties": {
             "type": { "const": "run_completed" },
             "discovered_count": { "type": "integer", "minimum": 0 },
-            "detail_count": { "type": "integer", "minimum": 0 }
+            "planned_count": { "type": "integer", "minimum": 0 },
+            "detail_count": { "type": "integer", "minimum": 0 },
+            "processed_count": { "type": "integer", "minimum": 0 },
+            "detail_budget": { "type": "integer", "minimum": 1, "maximum": 200 },
+            "exhaustion_reason": { "enum": ["target_reached", "results_exhausted", "request_budget_exhausted"] }
           }
         }
       ],
@@ -319,11 +357,16 @@
                 "authentication_failed",
                 "protocol_incompatible",
                 "navigation_timeout",
+                "navigation_error",
+                "tab_closed",
+                "content_script_unavailable",
+                "extension_unavailable",
                 "access_denied",
                 "captcha_required",
                 "login_required",
                 "selector_contract_changed",
                 "listing_identity_mismatch",
+                "malformed_response",
                 "payload_rejected",
                 "run_cancelled"
               ]

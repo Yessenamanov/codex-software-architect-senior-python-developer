@@ -403,7 +403,8 @@ class ChromeCollectorRuntime:
 
     def _searches(self) -> tuple[SearchDefinition, ...]:
         settings = self._current_settings()
-        cities = settings.search.cities or (None,)
+        # Provisional OLX envelope: one configured city/search page per run.
+        cities = (settings.search.cities[0],) if settings.search.cities else (None,)
         category_url = urljoin(
             f"{settings.olx.base_url}/",
             settings.olx.laptop_category_path,

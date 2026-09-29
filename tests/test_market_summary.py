@@ -11,13 +11,15 @@ from ai_laptop_hunter.domain.geography import normalize_city
 from ai_laptop_hunter.domain.quick_sale import QuickSaleMarketEstimator
 from ai_laptop_hunter.infrastructure.collector.protocol import (
     PROTOCOL_VERSION,
+    DetailPlanMessage,
     ListingDetailMessage,
     ListingDetailPayload,
-    ListingDispositionMessage,
     ListingSummaryMessage,
     ListingSummaryPayload,
     RunStartedMessage,
     SearchDefinition,
+    SummaryAckMessage,
+    SummaryPhaseCompleteMessage,
 )
 from ai_laptop_hunter.infrastructure.knowledge_base.json_file import load_knowledge_base
 from ai_laptop_hunter.infrastructure.repositories.listings import SQLiteListingRepository
@@ -127,6 +129,15 @@ def _detail(run_id: str) -> ListingDetailMessage:
     )
 
 
+def _plan(coordinator: CollectorRunCoordinator, run_id: str, count: int = 1) -> DetailPlanMessage:
+    result = coordinator.handle(SummaryPhaseCompleteMessage(
+        type="summary_phase_complete", protocol_version=PROTOCOL_VERSION,
+        request_id=f"phase-{run_id}", run_id=run_id, discovered_count=count,
+    ))
+    assert isinstance(result, DetailPlanMessage)
+    return result
+
+
 def test_first_summary_and_repeated_unchanged_summary_update_one_market_row(
     tmp_path: Path,
 ) -> None:
@@ -135,16 +146,16 @@ def test_first_summary_and_repeated_unchanged_summary_update_one_market_row(
     first = _coordinator(connection, times)
     _start(first, "first")
     disposition = first.handle(_summary("first"))
-    assert isinstance(disposition, ListingDispositionMessage)
-    assert disposition.needs_detail is True
+    assert isinstance(disposition, SummaryAckMessage)
+    assert _plan(first, "first").listing_ids == ("fixture1",)
     first.handle(_detail("first"))
 
     times[0] = NOW + timedelta(hours=1)
     second = _coordinator(connection, times)
     _start(second, "second")
     unchanged = second.handle(_summary("second"))
-    assert isinstance(unchanged, ListingDispositionMessage)
-    assert unchanged.needs_detail is False
+    assert isinstance(unchanged, SummaryAckMessage)
+    assert _plan(second, "second").listing_ids == ()
     row = connection.execute(
         """SELECT city_key, asking_price_minor, currency_code, first_seen_at,
                   last_seen_at, title_sha256, cpu, gpu, gpu_kind, ram_gb, ssd_gb,
@@ -211,7 +222,7 @@ def test_unknown_hardware_is_not_guessed_and_disappearance_is_not_sale(tmp_path:
     disposition = coordinator.handle(
         _summary("first", title="Laptop 3050 16 GB RAM")
     )
-    assert isinstance(disposition, ListingDispositionMessage)
+    assert isinstance(disposition, SummaryAckMessage)
     assert connection.execute(
         "SELECT city_key, cpu, gpu, family, evidence_quality FROM market_summaries"
     ).fetchone() == ("экибастуз", None, None, None, "ambiguous")
@@ -237,13 +248,12 @@ def test_only_enabled_city_summaries_enter_market_evidence(tmp_path: Path) -> No
     outside = coordinator.handle(
         _summary("geography", listing_id="outside", city="Астана - Сегодня")
     )
-    assert isinstance(outside, ListingDispositionMessage)
-    assert outside.needs_detail is False
+    assert isinstance(outside, SummaryAckMessage)
     assert connection.execute("SELECT COUNT(*) FROM market_summaries").fetchone() == (0,)
 
     inside = coordinator.handle(_summary("geography", listing_id="inside"))
-    assert isinstance(inside, ListingDispositionMessage)
-    assert inside.needs_detail is True
+    assert isinstance(inside, SummaryAckMessage)
+    assert _plan(coordinator, "geography", count=2).listing_ids == ("inside",)
     assert connection.execute("SELECT listing_id, city_key FROM market_summaries").fetchall() == [
         ("inside", "экибастуз")
     ]
@@ -255,13 +265,12 @@ def test_in_city_summary_updates_market_after_detail_target_is_exhausted(tmp_pat
     coordinator = _coordinator(connection, [NOW])
     _start(coordinator, "bounded", max_detail_pages=1)
     first = coordinator.handle(_summary("bounded"))
-    assert isinstance(first, ListingDispositionMessage)
-    assert first.needs_detail is True
-    coordinator.handle(_detail("bounded"))
+    assert isinstance(first, SummaryAckMessage)
 
     later = coordinator.handle(_summary("bounded", listing_id="later"))
-    assert isinstance(later, ListingDispositionMessage)
-    assert later.needs_detail is False
+    assert isinstance(later, SummaryAckMessage)
+    assert _plan(coordinator, "bounded", count=2).listing_ids == ("fixture1",)
+    coordinator.handle(_detail("bounded"))
     assert connection.execute(
         "SELECT listing_id FROM market_summaries ORDER BY listing_id"
     ).fetchall() == [("fixture1",), ("later",)]
@@ -280,6 +289,7 @@ def test_city_normalization_and_known_filtered_seller_are_reused(tmp_path: Path)
     coordinator = _coordinator(connection, [NOW])
     _start(coordinator, "first")
     coordinator.handle(_summary("first"))
+    _plan(coordinator, "first")
     coordinator.handle(_detail("first"))
     connection.execute(
         "UPDATE advertisements SET eligibility_status = 'filtered_commercial' "

@@ -9,17 +9,20 @@ from ai_laptop_hunter.domain.errors import SourceContractError
 from ai_laptop_hunter.domain.observations import ObservationResult
 from ai_laptop_hunter.infrastructure.collector.protocol import (
     PROTOCOL_VERSION,
+    DetailPlanMessage,
     ExhaustionReason,
     ListingAcceptedMessage,
     ListingDetailMessage,
     ListingDetailPayload,
-    ListingDispositionMessage,
     ListingSummaryMessage,
     ListingSummaryPayload,
     RunCancelledMessage,
     RunCompletedMessage,
+    RunProgressMessage,
     RunStartedMessage,
     SearchDefinition,
+    SummaryAckMessage,
+    SummaryPhaseCompleteMessage,
 )
 from ai_laptop_hunter.infrastructure.repositories.listings import SQLiteListingRepository
 from ai_laptop_hunter.infrastructure.sqlite import initialize_database
@@ -37,8 +40,8 @@ def test_repeated_summary_skips_detail_and_price_change_creates_one_history_even
     first = _coordinator(repository)
     _start(first, "run-one")
     disposition = first.handle(_summary("run-one", "175 000 тг."))
-    assert isinstance(disposition, ListingDispositionMessage)
-    assert disposition.needs_detail is True
+    assert isinstance(disposition, SummaryAckMessage)
+    assert _plan(first, "run-one").listing_ids == ("fixture1",)
     accepted = first.handle(_detail("run-one", "175 000 тг."))
     assert isinstance(accepted, ListingAcceptedMessage)
     assert accepted.is_new_listing is True
@@ -48,15 +51,15 @@ def test_repeated_summary_skips_detail_and_price_change_creates_one_history_even
     repeated = _coordinator(repository)
     _start(repeated, "run-two")
     unchanged = repeated.handle(_summary("run-two", "175 000 тг."))
-    assert isinstance(unchanged, ListingDispositionMessage)
-    assert unchanged.needs_detail is False
+    assert isinstance(unchanged, SummaryAckMessage)
+    assert _plan(repeated, "run-two").listing_ids == ()
     repeated.handle(_completed("run-two", detail_count=0, processed_count=0))
 
     changed = _coordinator(repository)
     _start(changed, "run-three")
     changed_disposition = changed.handle(_summary("run-three", "160 000 тг."))
-    assert isinstance(changed_disposition, ListingDispositionMessage)
-    assert changed_disposition.needs_detail is True
+    assert isinstance(changed_disposition, SummaryAckMessage)
+    assert _plan(changed, "run-three").listing_ids == ("fixture1",)
     changed_accepted = changed.handle(_detail("run-three", "160 000 тг."))
     assert isinstance(changed_accepted, ListingAcceptedMessage)
     assert changed_accepted.price_changed is True
@@ -68,21 +71,20 @@ def test_repeated_summary_skips_detail_and_price_change_creates_one_history_even
     connection.close()
 
 
-def test_target_is_valid_unique_accepted_count_not_candidate_budget(tmp_path: Path) -> None:
+def test_plan_budget_is_discovery_order_not_processed_count(tmp_path: Path) -> None:
     connection = initialize_database(tmp_path / "application.sqlite3")
     coordinator = _coordinator(SQLiteListingRepository(connection))
     _start(coordinator, "target-run", max_detail_pages=1)
 
     first = coordinator.handle(_summary("target-run", "100 000 тг.", "fixture1"))
-    assert isinstance(first, ListingDispositionMessage)
-    assert first.needs_detail is True
+    assert isinstance(first, SummaryAckMessage)
+    second = coordinator.handle(_summary("target-run", "90 000 тг.", "fixture2"))
+    assert isinstance(second, SummaryAckMessage)
+    assert _plan(coordinator, "target-run", discovered_count=2).listing_ids == ("fixture1",)
     accepted = coordinator.handle(_detail("target-run", "100 000 тг."))
     assert isinstance(accepted, ListingAcceptedMessage)
     assert accepted.counts_toward_limit is True
 
-    second = coordinator.handle(_summary("target-run", "90 000 тг.", "fixture2"))
-    assert isinstance(second, ListingDispositionMessage)
-    assert second.needs_detail is False
     connection.close()
 
 
@@ -135,7 +137,7 @@ def test_local_transport_abort_allows_next_run_and_ignores_late_terminal_message
     )
     assert coordinator.handle(late) is None
     assert coordinator.snapshot().run_id == "new-run"
-    assert coordinator.snapshot().state == "running"
+    assert coordinator.snapshot().state == "summary"
     connection.close()
 
 
@@ -169,8 +171,8 @@ def test_disallowed_city_is_rejected_before_detail_and_analysis(tmp_path: Path) 
 
     disposition = coordinator.handle(message)
 
-    assert isinstance(disposition, ListingDispositionMessage)
-    assert disposition.needs_detail is False
+    assert isinstance(disposition, SummaryAckMessage)
+    assert _plan(coordinator, "city-run").listing_ids == ()
     assert connection.execute("SELECT COUNT(*) FROM advertisements").fetchone()[0] == 0
     assert connection.execute("SELECT COUNT(*) FROM analysis_jobs").fetchone()[0] == 0
     connection.close()
@@ -189,8 +191,8 @@ def test_out_of_range_price_is_rejected_before_detail_and_analysis(tmp_path: Pat
 
     disposition = coordinator.handle(_summary("price-run", "250 000 тг."))
 
-    assert isinstance(disposition, ListingDispositionMessage)
-    assert disposition.needs_detail is False
+    assert isinstance(disposition, SummaryAckMessage)
+    assert _plan(coordinator, "price-run").listing_ids == ()
     assert connection.execute("SELECT COUNT(*) FROM advertisements").fetchone()[0] == 0
     assert connection.execute("SELECT COUNT(*) FROM analysis_jobs").fetchone()[0] == 0
     connection.close()
@@ -203,9 +205,75 @@ def test_unrequested_or_mismatched_detail_is_rejected_without_database_writes(
     coordinator = _coordinator(SQLiteListingRepository(connection))
     _start(coordinator, "invalid-run")
 
-    with pytest.raises(SourceContractError, match="unrequested"):
+    with pytest.raises(SourceContractError, match="out of sequence"):
         coordinator.handle(_detail("invalid-run", "100 000 тг."))
     assert connection.execute("SELECT COUNT(*) FROM advertisements").fetchone()[0] == 0
+    connection.close()
+
+
+def test_duplicate_summary_and_unplanned_detail_are_rejected(tmp_path: Path) -> None:
+    connection = initialize_database(tmp_path / "application.sqlite3")
+    coordinator = _coordinator(SQLiteListingRepository(connection))
+    _start(coordinator, "plan-run", max_detail_pages=1)
+    coordinator.handle(_summary("plan-run", "100 000 тг."))
+    coordinator.handle(_summary("plan-run", "100 000 тг."))
+    assert _plan(coordinator, "plan-run").listing_ids == ("fixture1",)
+    with pytest.raises(SourceContractError, match="unrequested"):
+        coordinator.handle(_detail("plan-run", "90 000 тг.").model_copy(update={
+            "listing": _detail("plan-run", "90 000 тг.").listing.model_copy(update={
+                "listing_id": "fixture2",
+                "listing_url": LISTING_URL.replace("fixture1", "fixture2"),
+            })
+        }))
+    assert connection.execute("SELECT COUNT(*) FROM advertisements").fetchone() == (0,)
+    connection.close()
+
+
+def test_one_id_with_inconsistent_summary_urls_is_source_error(tmp_path: Path) -> None:
+    connection = initialize_database(tmp_path / "application.sqlite3")
+    coordinator = _coordinator(SQLiteListingRepository(connection))
+    _start(coordinator, "identity-run")
+    message = _summary("identity-run", "100 000 тг.")
+    coordinator.handle(message)
+    changed_url = message.model_copy(update={
+        "listing": message.listing.model_copy(update={
+            "listing_url": "https://www.olx.kz/d/obyavlenie/other-IDfixture1.html"
+        })
+    })
+    with pytest.raises(SourceContractError, match="multiple URLs"):
+        coordinator.handle(changed_url)
+    connection.close()
+
+
+def test_progress_counters_and_budget_have_one_meaning(tmp_path: Path) -> None:
+    connection = initialize_database(tmp_path / "application.sqlite3")
+    coordinator = _coordinator(SQLiteListingRepository(connection))
+    _start(coordinator, "progress-run", max_detail_pages=2)
+    coordinator.handle(_summary("progress-run", "100 000 тг."))
+    base = dict(type="run_progress", protocol_version=PROTOCOL_VERSION, request_id="progress-1",
+                run_id="progress-run", discovered_count=1, planned_count=0, detail_count=0,
+                processed_count=0, detail_budget=2)
+    coordinator.handle(RunProgressMessage.model_validate({**base, "phase": "summary"}))
+    assert coordinator.snapshot().total == 2
+    _plan(coordinator, "progress-run")
+    with pytest.raises(SourceContractError, match="counters"):
+        coordinator.handle(RunProgressMessage.model_validate({**base, "phase": "detail"}))
+    coordinator.handle(
+        RunProgressMessage.model_validate({**base, "phase": "detail", "planned_count": 1})
+    )
+    assert coordinator.snapshot().total == 2
+    connection.close()
+
+
+def test_cancel_between_summary_and_detail_preserves_summary(tmp_path: Path) -> None:
+    connection = initialize_database(tmp_path / "application.sqlite3")
+    coordinator = _coordinator(SQLiteListingRepository(connection))
+    _start(coordinator, "cancel-between")
+    coordinator.handle(_summary("cancel-between", "100 000 тг."))
+    assert _plan(coordinator, "cancel-between").listing_ids == ("fixture1",)
+    coordinator.cancel_active()
+    assert coordinator.snapshot().state == "cancelled"
+    assert connection.execute("SELECT COUNT(*) FROM advertisements").fetchone() == (0,)
     connection.close()
 
 
@@ -220,6 +288,7 @@ def test_created_snapshot_wakes_post_ingestion_processing(tmp_path: Path) -> Non
     )
     _start(coordinator, "wake-run")
     coordinator.handle(_summary("wake-run", "100 000 тг."))
+    _plan(coordinator, "wake-run")
 
     coordinator.handle(_detail("wake-run", "100 000 тг."))
 
@@ -237,6 +306,7 @@ def test_bounded_soak_of_100_unchanged_runs_creates_no_duplicate_evidence(
     initial = _coordinator(repository)
     _start(initial, "soak-initial")
     initial.handle(_summary("soak-initial", "175 000 тг."))
+    _plan(initial, "soak-initial")
     initial.handle(_detail("soak-initial", "175 000 тг."))
     initial.handle(_completed("soak-initial", detail_count=1, processed_count=1))
 
@@ -245,8 +315,8 @@ def test_bounded_soak_of_100_unchanged_runs_creates_no_duplicate_evidence(
         run_id = f"soak-{index}"
         _start(coordinator, run_id)
         disposition = coordinator.handle(_summary(run_id, "175 000 тг."))
-        assert isinstance(disposition, ListingDispositionMessage)
-        assert disposition.needs_detail is False
+        assert isinstance(disposition, SummaryAckMessage)
+        assert _plan(coordinator, run_id).listing_ids == ()
         coordinator.handle(_completed(run_id, detail_count=0, processed_count=0))
 
     assert connection.execute("SELECT COUNT(*) FROM advertisements").fetchone()[0] == 1
@@ -283,6 +353,22 @@ def _start(
             run_id=run_id,
         )
     )
+
+
+def _plan(
+    coordinator: CollectorRunCoordinator, run_id: str, discovered_count: int = 1
+) -> DetailPlanMessage:
+    result = coordinator.handle(
+        SummaryPhaseCompleteMessage(
+            type="summary_phase_complete",
+            protocol_version=PROTOCOL_VERSION,
+            request_id=f"phase-{run_id}",
+            run_id=run_id,
+            discovered_count=discovered_count,
+        )
+    )
+    assert isinstance(result, DetailPlanMessage)
+    return result
 
 
 def _summary(
@@ -348,6 +434,7 @@ def _completed(
         discovered_count=1,
         detail_count=detail_count,
         processed_count=processed_count,
-        target_count=target_count,
+        planned_count=detail_count,
+        detail_budget=target_count,
         exhaustion_reason=reason,
     )

@@ -1,18 +1,20 @@
 import type {
   ClientRunMessage,
   ListingAcceptedMessage,
+  DetailPlanMessage,
   ListingDetailMessage,
-  ListingDispositionMessage,
+  SummaryAckMessage,
+  SummaryPhaseCompleteMessage,
   ListingSummaryMessage,
   ServerMessage,
 } from "./protocol.js";
 import type { CollectorRunTransport } from "./run_controller.js";
 
-type CorrelatedReply = ListingDispositionMessage | ListingAcceptedMessage;
+type CorrelatedReply = SummaryAckMessage | DetailPlanMessage | ListingAcceptedMessage;
 
 interface PendingReply {
   runId: string;
-  listingId: string;
+  listingId: string | undefined;
   expectedType: CorrelatedReply["type"];
   resolve(message: CorrelatedReply): void;
   reject(error: Error): void;
@@ -31,9 +33,17 @@ export class WebSocketRunTransport implements CollectorRunTransport {
   async submitSummary(
     message: ListingSummaryMessage,
     timeoutMs: number,
-  ): Promise<ListingDispositionMessage> {
-    const reply = await this.requestReply(message, "listing_disposition", timeoutMs);
-    return reply as ListingDispositionMessage;
+  ): Promise<SummaryAckMessage> {
+    const reply = await this.requestReply(message, "summary_ack", timeoutMs);
+    return reply as SummaryAckMessage;
+  }
+
+  async requestDetailPlan(
+    message: SummaryPhaseCompleteMessage,
+    timeoutMs: number,
+  ): Promise<DetailPlanMessage> {
+    const reply = await this.requestReply(message, "detail_plan", timeoutMs);
+    return reply as DetailPlanMessage;
   }
 
   async submitDetail(
@@ -45,7 +55,7 @@ export class WebSocketRunTransport implements CollectorRunTransport {
   }
 
   accept(message: ServerMessage): boolean {
-    if (message.type !== "listing_disposition" && message.type !== "listing_accepted") {
+    if (message.type !== "summary_ack" && message.type !== "detail_plan" && message.type !== "listing_accepted") {
       return false;
     }
     const pending = this.pending.get(message.reply_to);
@@ -57,7 +67,7 @@ export class WebSocketRunTransport implements CollectorRunTransport {
     if (
       message.type !== pending.expectedType ||
       message.run_id !== pending.runId ||
-      message.listing_id !== pending.listingId
+      (pending.listingId !== undefined && (message.type === "detail_plan" || message.listing_id !== pending.listingId))
     ) {
       pending.reject(new Error("Desktop sent a mismatched collection reply"));
     } else {
@@ -75,7 +85,7 @@ export class WebSocketRunTransport implements CollectorRunTransport {
   }
 
   private requestReply(
-    message: ListingSummaryMessage | ListingDetailMessage,
+    message: ListingSummaryMessage | SummaryPhaseCompleteMessage | ListingDetailMessage,
     expectedType: CorrelatedReply["type"],
     timeoutMs: number,
   ): Promise<CorrelatedReply> {
@@ -89,7 +99,7 @@ export class WebSocketRunTransport implements CollectorRunTransport {
       }, timeoutMs);
       this.pending.set(message.request_id, {
         runId: message.run_id,
-        listingId: message.listing.listing_id,
+        listingId: "listing" in message ? message.listing.listing_id : undefined,
         expectedType,
         resolve,
         reject,

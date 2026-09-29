@@ -19,6 +19,7 @@ from ai_laptop_hunter.infrastructure.collector.protocol import (
     RunStartedMessage,
     SearchDefinition,
     ServerMessage,
+    SummaryPhaseCompleteMessage,
 )
 from ai_laptop_hunter.infrastructure.repositories.listings import SQLiteListingRepository
 from ai_laptop_hunter.infrastructure.sqlite import initialize_database
@@ -73,10 +74,15 @@ async def _exercise_three_runs(tmp_path: Path, port: int) -> None:
                 json.dumps(
                     {
                         "type": "hello",
-                        "protocol_version": "1.0",
+                        "protocol_version": "2.0",
                         "request_id": "hello-one",
                         "extension_id": extension_id,
-                        "client_version": "0.1.0",
+                        "client_version": "0.2.0",
+                        "collector_contract_version": "summary-detail-plan-v1",
+                        "client_build_id": "hunter-collector-0.2.0-plan-v1",
+                        "capabilities": [
+                            "summary_phase", "ordered_detail_plan", "strict_detail_plan"
+                        ],
                         "token": store.load_or_create().get_secret_value(),
                     }
                 )
@@ -152,15 +158,22 @@ async def _exercise_disconnect_recovery(tmp_path: Path) -> None:
         )
     )
     coordinator.handle(
+        SummaryPhaseCompleteMessage(
+            type="summary_phase_complete", protocol_version=PROTOCOL_VERSION,
+            request_id="second-phase", run_id=second_request.run_id, discovered_count=0,
+        )
+    )
+    coordinator.handle(
         RunCompletedMessage(
             type="run_completed",
             protocol_version=PROTOCOL_VERSION,
             request_id="second-completed",
             run_id=second_request.run_id,
             discovered_count=0,
+            planned_count=0,
             detail_count=0,
             processed_count=0,
-            target_count=1,
+            detail_budget=1,
             exhaustion_reason="results_exhausted",
         )
     )
@@ -192,9 +205,12 @@ async def _simulate_extension_run(websocket: Any, index: int, price: str) -> int
         observed_at="2026-09-07T09:30:00Z",
         listing=listing,
     )
-    disposition = json.loads(await websocket.recv())
-    assert disposition["type"] == "listing_disposition"
-    detail_count = int(disposition["needs_detail"])
+    acknowledgement = json.loads(await websocket.recv())
+    assert acknowledgement["type"] == "summary_ack"
+    await _send(websocket, "summary_phase_complete", f"phase-{index}", run_id, discovered_count=1)
+    plan = json.loads(await websocket.recv())
+    assert plan["type"] == "detail_plan"
+    detail_count = len(plan["listing_ids"])
     if detail_count:
         await _send(
             websocket,
@@ -224,10 +240,11 @@ async def _simulate_extension_run(websocket: Any, index: int, price: str) -> int
         f"completed-{index}",
         run_id,
         discovered_count=1,
+        planned_count=detail_count,
         detail_count=detail_count,
         processed_count=processed_count,
-        target_count=target,
-        exhaustion_reason=("target_reached" if processed_count == target else "results_exhausted"),
+        detail_budget=target,
+        exhaustion_reason=("target_reached" if detail_count == target else "results_exhausted"),
     )
     return detail_count
 
@@ -243,7 +260,7 @@ async def _send(
         json.dumps(
             {
                 "type": message_type,
-                "protocol_version": "1.0",
+                "protocol_version": "2.0",
                 "request_id": request_id,
                 "run_id": run_id,
                 **fields,

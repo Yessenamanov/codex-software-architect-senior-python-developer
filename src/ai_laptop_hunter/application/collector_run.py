@@ -21,9 +21,9 @@ from ai_laptop_hunter.infrastructure.collector.protocol import (
     PROTOCOL_VERSION,
     CancelRunMessage,
     ClientMessage,
+    DetailPlanMessage,
     ListingAcceptedMessage,
     ListingDetailMessage,
-    ListingDispositionMessage,
     ListingSummaryMessage,
     RunCancelledMessage,
     RunCompletedMessage,
@@ -33,10 +33,12 @@ from ai_laptop_hunter.infrastructure.collector.protocol import (
     RunStartedMessage,
     SearchDefinition,
     ServerMessage,
+    SummaryAckMessage,
+    SummaryPhaseCompleteMessage,
 )
 from ai_laptop_hunter.infrastructure.repositories.listings import SQLiteListingRepository
 
-RunState = Literal["idle", "requested", "running", "completed", "failed", "cancelled"]
+RunState = Literal["idle", "requested", "summary", "detail", "completed", "failed", "cancelled"]
 ExhaustionReason = Literal["target_reached", "results_exhausted", "request_budget_exhausted"]
 _MAX_RECENT_RUN_IDS = 8
 
@@ -88,7 +90,8 @@ class CollectorRunCoordinator:
         self._error_detail: str | None = None
         self._target_count = 0
         self._summaries: dict[str, ListingSummary] = {}
-        self._detail_requested: set[str] = set()
+        self._eligible_ids: list[str] = []
+        self._detail_plan: tuple[str, ...] | None = None
         self._detail_ingested: set[str] = set()
         self._processed_ids: set[str] = set()
 
@@ -102,8 +105,8 @@ class CollectorRunCoordinator:
         minimum_delay_ms: int,
         run_id: str | None = None,
     ) -> RunRequestedMessage:
-        """Create a run request whose target is valid unique accepted listings."""
-        if self._state in {"requested", "running"}:
+        """Create a run request with a fixed maximum detail navigation budget."""
+        if self._state in {"requested", "summary", "detail"}:
             raise SourceContractError("A Chrome collection run is already active")
         if deadline.tzinfo is None:
             raise ValueError("Collection deadline must include a timezone")
@@ -130,7 +133,8 @@ class CollectorRunCoordinator:
         self._target_count = message.max_detail_pages
         self._search_bounds = {search.search_id: _price_bounds(search.url) for search in searches}
         self._summaries.clear()
-        self._detail_requested.clear()
+        self._eligible_ids.clear()
+        self._detail_plan = None
         self._detail_ingested.clear()
         self._processed_ids.clear()
         return message
@@ -143,14 +147,14 @@ class CollectorRunCoordinator:
         maximum_price: int | None,
     ) -> None:
         """Apply persisted search filters before the next run without replacing state."""
-        if self._state in {"requested", "running"}:
+        if self._state in {"requested", "summary", "detail"}:
             raise SourceContractError("Cannot change collector filters during an active run")
         self._allowed_cities = frozenset(normalize_city(city) for city in allowed_cities)
         self._minimum_price = minimum_price
         self._maximum_price = maximum_price
 
     def create_cancel_request(self) -> CancelRunMessage:
-        if self._run_id is None or self._state not in {"requested", "running"}:
+        if self._run_id is None or self._state not in {"requested", "summary", "detail"}:
             raise SourceContractError("No Chrome collection run is active")
         return CancelRunMessage(
             protocol_version=PROTOCOL_VERSION,
@@ -160,7 +164,7 @@ class CollectorRunCoordinator:
 
     def abort_active(self, error_code: str, detail: str) -> CollectorRunSnapshot:
         """Move an interrupted local run to a terminal state without waiting for Chrome."""
-        if self._state in {"requested", "running"}:
+        if self._state in {"requested", "summary", "detail"}:
             self._state = "failed"
             self._error_code = error_code
             self._error_detail = detail[:512] or "Collection failed"
@@ -168,7 +172,7 @@ class CollectorRunCoordinator:
 
     def cancel_active(self) -> CollectorRunSnapshot:
         """Locally terminate an active run when its transport can no longer acknowledge cancel."""
-        if self._state in {"requested", "running"}:
+        if self._state in {"requested", "summary", "detail"}:
             self._state = "cancelled"
         return self.snapshot()
 
@@ -191,26 +195,48 @@ class CollectorRunCoordinator:
         if isinstance(message, RunStartedMessage):
             if self._run_id != message.run_id or self._state != "requested":
                 raise SourceContractError("Collector run start is out of sequence")
-            self._state = "running"
+            self._state = "summary"
+            self._phase = "summary"
             return None
         if isinstance(message, ListingSummaryMessage):
             return self._handle_summary(message)
+        if isinstance(message, SummaryPhaseCompleteMessage):
+            self._require_state(message.run_id, "summary")
+            if message.discovered_count != len(self._summaries):
+                raise SourceContractError("Summary phase discovery count does not match summaries")
+            self._detail_plan = tuple(self._eligible_ids[: self._target_count])
+            self._state = "detail"
+            self._phase = "detail"
+            return DetailPlanMessage(
+                protocol_version=PROTOCOL_VERSION,
+                request_id=_request_id(),
+                run_id=message.run_id,
+                reply_to=message.request_id,
+                listing_ids=self._detail_plan,
+                detail_budget=self._target_count,
+            )
         if isinstance(message, ListingDetailMessage):
             return self._handle_detail(message)
         if isinstance(message, RunProgressMessage):
-            self._require_running(message.run_id)
-            if message.total != self._target_count:
-                raise SourceContractError("Collector progress target changed during the run")
-            if message.completed > message.total:
-                raise SourceContractError("Collector progress exceeds its declared total")
-            if message.completed != len(self._processed_ids):
-                raise SourceContractError("Collector progress does not match accepted listings")
+            self._require_active_run(message.run_id)
+            expected_phase = "summary" if self._state == "summary" else "detail"
+            if message.phase not in {expected_phase, "ingestion"} or (
+                message.phase == "ingestion" and self._state != "detail"
+            ):
+                raise SourceContractError("Collector progress phase is out of sequence")
+            if (
+                message.detail_budget != self._target_count
+                or message.discovered_count != len(self._summaries)
+                or message.planned_count != len(self._detail_plan or ())
+                or message.detail_count != len(self._detail_ingested)
+                or message.processed_count != len(self._processed_ids)
+            ):
+                raise SourceContractError("Collector progress counters do not match the run")
             self._phase = message.phase
-            self._completed = message.completed
-            self._total = message.total
+            self._completed = message.processed_count
             return None
         if isinstance(message, RunCompletedMessage):
-            self._require_running(message.run_id)
+            self._require_state(message.run_id, "detail")
             if message.discovered_count != len(self._summaries):
                 raise SourceContractError(
                     "Collector completion discovery count does not match summaries"
@@ -219,17 +245,25 @@ class CollectorRunCoordinator:
                 raise SourceContractError(
                     "Collector completion detail count does not match ingestion"
                 )
-            if message.target_count != self._target_count:
-                raise SourceContractError("Collector completion target does not match the run")
+            if message.planned_count != len(self._detail_plan or ()):
+                raise SourceContractError("Collector completion plan count does not match the run")
+            if message.detail_budget != self._target_count:
+                raise SourceContractError("Collector completion budget does not match the run")
             if message.processed_count != len(self._processed_ids):
                 raise SourceContractError("Collector completion count does not match accepted work")
             if (
                 message.exhaustion_reason == "target_reached"
-                and message.processed_count != self._target_count
+                and (
+                    message.planned_count != self._target_count
+                    or message.detail_count != message.planned_count
+                )
             ):
-                raise SourceContractError("Collector reported target reached before the target")
-            if message.processed_count > self._target_count:
-                raise SourceContractError("Collector processed more listings than requested")
+                raise SourceContractError("Collector reported plan completed before all details")
+            if (
+                message.detail_count > message.planned_count
+                or message.planned_count > self._target_count
+            ):
+                raise SourceContractError("Collector exceeded the detail plan")
             self._completed = message.processed_count
             self._total = self._target_count
             self._exhaustion_reason = message.exhaustion_reason
@@ -263,8 +297,10 @@ class CollectorRunCoordinator:
             error_detail=self._error_detail,
         )
 
-    def _handle_summary(self, message: ListingSummaryMessage) -> ListingDispositionMessage:
-        self._require_running(message.run_id)
+    def _handle_summary(self, message: ListingSummaryMessage) -> SummaryAckMessage:
+        self._require_state(message.run_id, "summary")
+        if message.search_id not in self._search_bounds:
+            raise SourceContractError("Collector summary has an unknown search ID")
         summary = ListingSummary(
             source_id=message.listing.listing_id,
             source_url=message.listing.listing_url,
@@ -277,7 +313,6 @@ class CollectorRunCoordinator:
         if existing_summary is not None:
             if existing_summary.source_url != summary.source_url:
                 raise SourceContractError("One listing ID was associated with multiple URLs")
-            needs_detail = False
         else:
             if self._market_observer is not None and self._city_allowed(
                 summary.location_date_text
@@ -295,29 +330,30 @@ class CollectorRunCoordinator:
                     search_bounds_known=known,
                 )
             self._summaries[summary.source_id] = summary
-            needs_detail = (
-                len(self._processed_ids) < self._target_count
-                and self._city_allowed(summary.location_date_text)
+            eligible = (
+                self._city_allowed(summary.location_date_text)
                 and self._price_allowed(summary.price_text)
                 and self._summary_changed(summary)
-                and summary.source_id not in self._processed_ids
             )
-            if needs_detail:
-                self._detail_requested.add(summary.source_id)
-        return ListingDispositionMessage(
+            if eligible:
+                self._eligible_ids.append(summary.source_id)
+        return SummaryAckMessage(
             protocol_version=PROTOCOL_VERSION,
             request_id=_request_id(),
             run_id=message.run_id,
             reply_to=message.request_id,
             listing_id=summary.source_id,
-            needs_detail=needs_detail,
         )
 
     def _handle_detail(self, message: ListingDetailMessage) -> ListingAcceptedMessage:
-        self._require_running(message.run_id)
+        self._require_state(message.run_id, "detail")
         listing = message.listing
         summary = self._summaries.get(listing.listing_id)
-        if summary is None or listing.listing_id not in self._detail_requested:
+        if (
+            summary is None
+            or self._detail_plan is None
+            or listing.listing_id not in self._detail_plan
+        ):
             raise SourceContractError("Collector sent unrequested listing details")
         if listing.listing_id in self._detail_ingested:
             raise SourceContractError("Collector repeated listing details in one run")
@@ -386,13 +422,13 @@ class CollectorRunCoordinator:
         )
 
     def _require_active_run(self, run_id: str) -> None:
-        if self._run_id != run_id or self._state not in {"requested", "running"}:
+        if self._run_id != run_id or self._state not in {"requested", "summary", "detail"}:
             raise SourceContractError("Collector message does not match the active run")
 
-    def _require_running(self, run_id: str) -> None:
+    def _require_state(self, run_id: str, state: RunState) -> None:
         self._require_active_run(run_id)
-        if self._state != "running":
-            raise SourceContractError("Collector run has not started")
+        if self._state != state:
+            raise SourceContractError("Collector message is out of sequence")
 
 
 def _request_id() -> str:

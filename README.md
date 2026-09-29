@@ -105,7 +105,9 @@ Persisted Seller Intelligence supplies seller risk. Bootstrap usefulness does no
 labels.
 
 The OLX adapter is disabled by default. Its provisional ceiling is one cycle every 15 minutes,
-at most 10 detail pages per cycle, and at least 10 seconds between navigations. These values
+one search page, at most 10 detail pages per cycle, and at least 10 seconds between navigations.
+Protocol 2.0 stores all valid summaries from that page, then opens details only in the desktop's
+ordered plan (discovery order, capped by the configured detail budget). These values
 are safety defaults, not authorization. Set `olx.enabled` only after OLX confirms the access
 method, rate, scope, and retention rules in writing and the remaining acceptance gates pass.
 See [the operating policy](docs/OLX_OPERATING_POLICY.md) and
@@ -290,6 +292,7 @@ Hot/Potential/Ordinary/Bad bands. The accepted corrective commit is
 Stage 4A stores append-only/versioned deal evaluations with policy/catalog content SHA-256 and
 reads Hot/Potential from the latest persisted batch. Stage 4B implements current-snapshot,
 rule-aware condition assertions, persisted seller-risk provenance, and recoverable Hot-transition
-notifications through migration 0012. Corrective acceptance requires passing CI. Stage 5 collector
-protocol 2.0 is next; summary-first selection follows it. The complete logical audit is in
+notifications through migration 0012. Stage 4 is complete. Stage 5 collector protocol 2.0 is
+implemented locally; visible Windows+Chrome v2 acceptance remains. Stage 6 adds deterministic
+Hunter pre-ranking and 8+2 selection inside the existing navigation envelope. The complete logical audit is in
 [docs/LOGIC_AUDIT_2026-09-28.md](docs/LOGIC_AUDIT_2026-09-28.md).

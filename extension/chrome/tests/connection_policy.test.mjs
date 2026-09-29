@@ -4,6 +4,7 @@ import test from "node:test";
 import {
   SOCKET_CONNECTING,
   SOCKET_OPEN,
+  isIncompatibleHandshakeClose,
   shouldReuseCollectorSocket,
 } from "../dist/connection_policy.js";
 
@@ -12,6 +13,13 @@ test("same pairing token reuses a connecting socket", () => {
     shouldReuseCollectorSocket("token-a", "token-a", SOCKET_CONNECTING),
     true,
   );
+});
+
+test("incompatible handshake is terminal while authentication errors remain distinct", () => {
+  assert.equal(isIncompatibleHandshakeClose(1008, "incompatible collector extension"), true);
+  assert.equal(isIncompatibleHandshakeClose(1008, "invalid collector message"), true);
+  assert.equal(isIncompatibleHandshakeClose(1008, "authentication failed"), false);
+  assert.equal(isIncompatibleHandshakeClose(1006, ""), false);
 });
 
 test("same pairing token reuses an open socket", () => {

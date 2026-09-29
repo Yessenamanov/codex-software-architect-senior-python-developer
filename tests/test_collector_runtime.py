@@ -145,10 +145,7 @@ def test_searches_push_category_city_price_and_newest_sort_to_olx(tmp_path: Path
 
     searches = ChromeCollectorRuntime(settings, tmp_path)._searches()
 
-    assert [search.search_id for search in searches] == [
-        "notebooks-ekibastuz",
-        "notebooks-astana",
-    ]
+    assert [search.search_id for search in searches] == ["notebooks-ekibastuz"]
     assert all("/noutbuki/" in search.url for search in searches)
     assert searches[0].url.startswith(
         "https://www.olx.kz/elektronika/noutbuki-i-aksesuary/noutbuki/ekibastuz/"

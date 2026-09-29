@@ -109,7 +109,11 @@ class ChromeCollectorLoopbackServer:
             if not isinstance(raw, str):
                 await connection.close(code=1003, reason="text messages required")
                 return
-            hello = parse_client_message(raw)
+            try:
+                hello = parse_client_message(raw)
+            except SourceContractError:
+                await connection.close(code=1008, reason="incompatible collector extension")
+                return
             if not isinstance(hello, HelloMessage) or not self._authenticate(hello):
                 await connection.close(code=1008, reason="authentication failed")
                 return

@@ -1,7 +1,7 @@
 # AI Laptop Hunter Chrome Collector — technical specification
 
-Status: protocol 1.0 collector implemented and live-tested; stale-extension compatibility
-incident documented; protocol 2.0 summary-first deal selection planned but not implemented
+Status: protocol 2.0 implemented in source; visible Windows+Chrome v2 acceptance pending.
+The prior protocol 1.0 collector was live-tested; its stale-worker incident is documented below.
 Decision date: 2026-09-05  
 Owner: AI Laptop Hunter  
 Target: Google Chrome on Windows 10/11, Manifest V3
@@ -119,25 +119,29 @@ Required message families:
 - `collector_health`: extension/browser version, last success, last typed error, CAPTCHA or
   access-denial state, and fixture-contract version.
 
-Current protocol 1.0 parsing is strict: unknown fields are rejected. There is no implicit
+Current protocol 2.0 parsing is strict: unknown fields are rejected. There is no implicit
 minor-version unknown-field compatibility. Missing required fields, invalid types, non-OLX
 hosts, and summary/detail ID mismatches reject that observation. Payload and image-size limits
 are mandatory.
 
 A breaking schema **or semantic** change requires a protocol-version bump. The 2026-09-19 live
 mixed-version incident showed why: a stale cached service worker could still authenticate while
-using older progress semantics. Protocol 2.0 must negotiate an explicit collector
-contract/capability or build identity during hello and reject incompatibility before a run starts.
+using older progress semantics. Protocol 2.0 requires client version `0.2.0`, contract
+`summary-detail-plan-v1`, build `hunter-collector-0.2.0-plan-v1`, and capabilities
+`summary_phase`, `ordered_detail_plan`, `strict_detail_plan`. Incompatibility rejects the hello
+before connection and run start; the loaded extension stops reconnecting and asks for reload/update.
 
 ## 6. Collection workflow
 
 1. Hunter starts the loopback endpoint and scheduler.
 2. The extension connects, authenticates, and receives the current searches revision.
 3. At the requested interval, Hunter creates a durable run ID.
-4. The extension visits each enabled search URL in a controlled tab.
+4. The extension visits one configured search URL in a controlled tab.
 5. The search script waits for a proven completion condition, then extracts visible cards.
-6. In current protocol 1.0, the desktop returns an immediate per-summary detail disposition.
-7. The extension visits accepted unknown/changed listings sequentially and extracts detail data.
+6. The extension submits every valid unique summary and receives `summary_ack`; desktop persists
+   lightweight market evidence before any detail navigation.
+7. The extension sends `summary_phase_complete`; desktop returns one ordered `detail_plan`.
+   Chrome visits only planned IDs in that order, with no replacements.
 8. The desktop validates and persists the observation transactionally.
 9. Seller gating runs before downloading photos or invoking OCR.
 10. The extension closes only tabs it created and reports the final run state.
@@ -298,25 +302,29 @@ is available for real-page fixture validation. Stage E depends on soak-test find
 the chosen extension distribution method. This estimate assumes one developer, OLX.kz
 only, sequential collection, and no CAPTCHA bypass requirement.
 
-## 13. Planned protocol 2.0 — summary-first detail planning
+## 13. Implemented protocol 2.0 — summary-first detail planning
 
-This stage is required for deal-intelligence v1 and is not implemented yet.
+Stage 5 implements the transport boundary. A visible Windows+Chrome v2 acceptance run remains.
 
 Within the same configured/authorized navigation envelope:
 1. extension visits the permitted search page and submits all valid summaries from that page;
 2. desktop acknowledges summaries without opening details immediately;
 3. extension sends `summary_phase_complete`;
-4. desktop performs deterministic pre-ranking and returns an ordered `detail_plan`;
+4. desktop selects eligible new/changed summaries in discovery order, capped by
+   `max_detail_pages`, and returns an ordered `detail_plan`;
 5. extension opens only planned listing details, sequentially and under the existing detail cap;
-6. progress counts accepted detail work exactly as the negotiated protocol defines.
+6. progress reports phase, summaries discovered, details planned, details received, details
+   processed, and the fixed configured detail budget. UI completed/total always means processed
+   details/detail budget. Completion reports all counts and exhaustion reason.
 
-For a detail target of 10 the bootstrap selection target is 8 exploitation + 2 exploration slots.
+Stage 6 will add deterministic Hunter pre-ranking and, for a detail target of 10, 8 exploitation
++ 2 exploration slots.
 If fewer eligible candidates exist, unused slots remain unused; the extension must not create
 extra navigation merely to fill a quota.
 
 Compatibility requirements:
 - `PROTOCOL_VERSION = "2.0"` on both sides;
-- explicit handshake capability/contract identifier;
+- explicit contract/build identity and all required capabilities in hello;
 - strict stale-client rejection before `run_requested`;
 - no semantic reuse of 1.0 message names/fields when their meaning changed;
 - upgrade tests include cached/stale extension simulation.
@@ -324,4 +332,4 @@ Compatibility requirements:
 External policy requirement:
 the submitted provisional request allows one search/category page per run. Multiple configured
 cities must therefore not multiply search-page navigations until written authorization allows it;
-rotate one city/search per run if multi-city support is enabled.
+Stage 5 chooses the first configured city/search; Stage 6 owns rotation within this envelope.

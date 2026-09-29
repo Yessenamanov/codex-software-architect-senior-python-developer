@@ -17,10 +17,13 @@ def test_parses_strict_hello_without_exposing_token() -> None:
         json.dumps(
             {
                 "type": "hello",
-                "protocol_version": "1.0",
+                "protocol_version": "2.0",
                 "request_id": "request-1",
                 "extension_id": "a" * 32,
-                "client_version": "0.1.0",
+                "client_version": "0.2.0",
+                "collector_contract_version": "summary-detail-plan-v1",
+                "client_build_id": "hunter-collector-0.2.0-plan-v1",
+                "capabilities": ["summary_phase", "ordered_detail_plan", "strict_detail_plan"],
                 "token": "secret-value-which-is-long-enough-123456",
             }
         )
@@ -31,13 +34,37 @@ def test_parses_strict_hello_without_exposing_token() -> None:
     assert "secret-value" not in repr(message)
 
 
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("protocol_version", "1.0"),
+        ("collector_contract_version", "legacy"),
+        ("client_build_id", "stale-worker"),
+        ("capabilities", ["summary_phase", "ordered_detail_plan"]),
+        ("unexpected", True),
+    ],
+)
+def test_rejects_stale_or_incomplete_hello(field: str, value: object) -> None:
+    payload: dict[str, object] = {
+        "type": "hello", "protocol_version": "2.0", "request_id": "hello",
+        "extension_id": "a" * 32, "client_version": "0.2.0",
+        "collector_contract_version": "summary-detail-plan-v1",
+        "client_build_id": "hunter-collector-0.2.0-plan-v1",
+        "capabilities": ["summary_phase", "ordered_detail_plan", "strict_detail_plan"],
+        "token": "x" * 32,
+    }
+    payload[field] = value
+    with pytest.raises(SourceContractError):
+        parse_client_message(json.dumps(payload))
+
+
 def test_rejects_unknown_protocol_fields() -> None:
     with pytest.raises(SourceContractError):
         parse_client_message(
             json.dumps(
                 {
                     "type": "ping",
-                    "protocol_version": "1.0",
+                    "protocol_version": "2.0",
                     "request_id": "request-1",
                     "unexpected": True,
                 }
@@ -47,12 +74,12 @@ def test_rejects_unknown_protocol_fields() -> None:
 
 @pytest.mark.parametrize(
     ("field", "value"),
-    (("protocol_version", "1.1"), ("parser_contract_version", "olx.kz-2099-01-01.1")),
+    (("protocol_version", "1.0"), ("parser_contract_version", "olx.kz-2099-01-01.1")),
 )
 def test_rejects_uncoordinated_protocol_or_parser_upgrade(field: str, value: str) -> None:
     payload = {
         "type": "listing_summary",
-        "protocol_version": "1.0",
+        "protocol_version": "2.0",
         "request_id": "request-1",
         "run_id": "run-1",
         "search_id": "search-1",
@@ -76,7 +103,7 @@ def test_rejects_uncoordinated_protocol_or_parser_upgrade(field: str, value: str
 def test_accepts_only_observed_olx_cdn_photo_origins() -> None:
     payload: dict[str, Any] = {
         "type": "listing_detail",
-        "protocol_version": "1.0",
+        "protocol_version": "2.0",
         "request_id": "request-1",
         "run_id": "run-1",
         "parser_contract_version": "olx.kz-2026-09-08.1",

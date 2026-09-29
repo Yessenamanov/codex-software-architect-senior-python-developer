@@ -6,16 +6,19 @@ import { OLX_PARSER_CONTRACT_VERSION } from "../dist/olx_extractor.js";
 import { PROTOCOL_VERSION, buildHello, parseServerMessage } from "../dist/protocol.js";
 
 test("buildHello creates a versioned strict envelope", () => {
-  const message = buildHello("a".repeat(32), "0.1.0", "x".repeat(32), "request-one");
+  const message = buildHello("a".repeat(32), "0.2.0", "x".repeat(32), "request-one");
   assert.equal(message.type, "hello");
-  assert.equal(message.protocol_version, "1.0");
+  assert.equal(message.protocol_version, "2.0");
+  assert.equal(message.collector_contract_version, "summary-detail-plan-v1");
+  assert.equal(message.client_build_id, "hunter-collector-0.2.0-plan-v1");
+  assert.deepEqual(message.capabilities, ["summary_phase", "ordered_detail_plan", "strict_detail_plan"]);
   assert.equal(message.request_id, "request-one");
 });
 
 test("parseServerMessage rejects incompatible versions", () => {
   assert.throws(() =>
     parseServerMessage(
-      JSON.stringify({ type: "pong", protocol_version: "2.0", request_id: "request-one" }),
+      JSON.stringify({ type: "pong", protocol_version: "1.0", request_id: "request-one" }),
     ),
   );
   assert.throws(() =>
@@ -26,7 +29,7 @@ test("parseServerMessage rejects incompatible versions", () => {
 });
 
 test("shared schema versions match the built extension", async () => {
-  const schemaPath = new URL("../../../protocol/chrome_collector_v1.schema.json", import.meta.url);
+  const schemaPath = new URL("../../../protocol/chrome_collector_v2.schema.json", import.meta.url);
   const schema = JSON.parse(await readFile(schemaPath, "utf8"));
   assert.equal(schema.$defs.base.properties.protocol_version.const, PROTOCOL_VERSION);
   assert.equal(
@@ -43,7 +46,7 @@ test("parseServerMessage accepts a bounded OLX run request", () => {
   const message = parseServerMessage(
     JSON.stringify({
       type: "run_requested",
-      protocol_version: "1.0",
+      protocol_version: "2.0",
       request_id: "request-one",
       run_id: "run-one",
       searches: [{ search_id: "gaming", url: "https://www.olx.kz/list/q-rtx/" }],
@@ -62,7 +65,7 @@ test("parseServerMessage rejects a run request outside the OLX origin", () => {
     parseServerMessage(
       JSON.stringify({
         type: "run_requested",
-        protocol_version: "1.0",
+        protocol_version: "2.0",
         request_id: "request-one",
         run_id: "run-one",
         searches: [{ search_id: "bad", url: "https://example.com/list" }],
@@ -80,7 +83,7 @@ test("parseServerMessage rejects unknown fields and deadlines without timezone",
     parseServerMessage(
       JSON.stringify({
         type: "pong",
-        protocol_version: "1.0",
+        protocol_version: "2.0",
         request_id: "request-one",
         unexpected: true,
       }),
@@ -90,7 +93,7 @@ test("parseServerMessage rejects unknown fields and deadlines without timezone",
     parseServerMessage(
       JSON.stringify({
         type: "run_requested",
-        protocol_version: "1.0",
+        protocol_version: "2.0",
         request_id: "request-one",
         run_id: "run-one",
         searches: [{ search_id: "gaming", url: "https://www.olx.kz/list/q-rtx/" }],
@@ -101,4 +104,13 @@ test("parseServerMessage rejects unknown fields and deadlines without timezone",
       }),
     ),
   );
+});
+
+test("detail plan parser rejects duplicate IDs, excess budget, and old disposition", () => {
+  const plan = { type: "detail_plan", protocol_version: "2.0", request_id: "reply",
+    run_id: "run-one", reply_to: "phase", listing_ids: ["id1"], detail_budget: 1 };
+  assert.deepEqual(parseServerMessage(JSON.stringify(plan)).listing_ids, ["id1"]);
+  assert.throws(() => parseServerMessage(JSON.stringify({ ...plan, listing_ids: ["id1", "id1"] })));
+  assert.throws(() => parseServerMessage(JSON.stringify({ ...plan, listing_ids: ["id1", "id2"] })));
+  assert.throws(() => parseServerMessage(JSON.stringify({ ...plan, type: "listing_disposition" })));
 });

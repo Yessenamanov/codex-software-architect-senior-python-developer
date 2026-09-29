@@ -92,7 +92,8 @@ enablement state from source defaults. Rating feedback is stored but does not re
 automatically. Deal-intelligence Stages 1–4B are implemented: Stage 3 remains a pure evaluator,
 Stage 4A persists append-only batches and reads Hot/Potential from the latest deal band, and
 Stage 4B adds current-snapshot structured condition evidence, persisted seller risk, and
-recoverable Hot-transition notifications. Corrective Stage 4B acceptance requires passing CI.
-Stage 5 collector protocol 2.0 is next and has not started. Bootstrap deal intelligence works
+recoverable Hot-transition notifications. Stage 4 is complete. Stage 5 collector protocol 2.0
+implements summary collection, a desktop ordered detail plan, and strict stale-extension rejection;
+visible Windows+Chrome v2 acceptance remains pending. Stage 6 Hunter pre-ranking is next. Bootstrap deal intelligence works
 independently of labels. Do not fabricate page fields,
 seller identities, permissions, access behavior, model quality, or approved limits.

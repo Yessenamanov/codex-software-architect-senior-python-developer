@@ -15,15 +15,17 @@ from ai_laptop_hunter.application.ingestion import IngestOlxListing
 from ai_laptop_hunter.domain.errors import PersistenceError, SourceContractError
 from ai_laptop_hunter.infrastructure.collector.protocol import (
     PROTOCOL_VERSION,
+    DetailPlanMessage,
     ListingAcceptedMessage,
     ListingDetailMessage,
     ListingDetailPayload,
-    ListingDispositionMessage,
     ListingSummaryMessage,
     ListingSummaryPayload,
     RunCompletedMessage,
     RunStartedMessage,
     SearchDefinition,
+    SummaryAckMessage,
+    SummaryPhaseCompleteMessage,
 )
 from ai_laptop_hunter.infrastructure.repositories.listings import SQLiteListingRepository
 from ai_laptop_hunter.infrastructure.sqlite import initialize_database
@@ -102,8 +104,11 @@ class OfflineAutomationAcceptanceService:
     ) -> None:
         coordinator = _coordinator(repository)
         _start(coordinator, run_id)
-        disposition = coordinator.handle(_summary(run_id, price_text))
-        if not isinstance(disposition, ListingDispositionMessage) or not disposition.needs_detail:
+        acknowledgement = coordinator.handle(_summary(run_id, price_text))
+        if (
+            not isinstance(acknowledgement, SummaryAckMessage)
+            or _plan(coordinator, run_id) != (_LISTING_ID,)
+        ):
             raise SourceContractError("Offline acceptance expected listing details")
         accepted = coordinator.handle(_detail(run_id, price_text))
         if (
@@ -117,8 +122,8 @@ class OfflineAutomationAcceptanceService:
     def _unchanged_run(repository: SQLiteListingRepository, run_id: str) -> None:
         coordinator = _coordinator(repository)
         _start(coordinator, run_id)
-        disposition = coordinator.handle(_summary(run_id, "175 000 тг."))
-        if not isinstance(disposition, ListingDispositionMessage) or disposition.needs_detail:
+        acknowledgement = coordinator.handle(_summary(run_id, "175 000 тг."))
+        if not isinstance(acknowledgement, SummaryAckMessage) or _plan(coordinator, run_id):
             raise SourceContractError("Offline acceptance created duplicate detail work")
         coordinator.handle(_completed(run_id, detail_count=0, processed_count=0))
 
@@ -188,6 +193,16 @@ def _summary(run_id: str, price_text: str) -> ListingSummaryMessage:
     )
 
 
+def _plan(coordinator: CollectorRunCoordinator, run_id: str) -> tuple[str, ...]:
+    response = coordinator.handle(SummaryPhaseCompleteMessage(
+        type="summary_phase_complete", protocol_version=PROTOCOL_VERSION,
+        request_id=f"phase-{run_id}", run_id=run_id, discovered_count=1,
+    ))
+    if not isinstance(response, DetailPlanMessage):
+        raise SourceContractError("Offline acceptance did not receive a detail plan")
+    return response.listing_ids
+
+
 def _detail(run_id: str, price_text: str) -> ListingDetailMessage:
     return ListingDetailMessage(
         type="listing_detail",
@@ -217,6 +232,7 @@ def _completed(run_id: str, detail_count: int, processed_count: int) -> RunCompl
         discovered_count=1,
         detail_count=detail_count,
         processed_count=processed_count,
-        target_count=_TARGET_COUNT,
+        planned_count=detail_count,
+        detail_budget=_TARGET_COUNT,
         exhaustion_reason="results_exhausted",
     )

@@ -243,22 +243,30 @@ passed on 2026-09-07. Automated collection stays disabled until OLX access, requ
 retention, and longer-soak gates are recorded. The extension never solves CAPTCHA, conceals
 automation, rotates proxies, contacts sellers, or reads unrelated browser tabs.
 
-## Collector protocol compatibility and planned summary-first ranking
+## Collector protocol 2.0 and summary-first detail planning
 
-The current live collector uses strict protocol 1.0 parsing: unknown fields are rejected rather
-than silently accepted. A 2026-09-19 live incident proved that JSON-shape compatibility is not
-enough: an older cached extension used different progress semantics while still reporting the same
-protocol/client version.
+The installed build last verified in visible Chrome uses protocol 1.0. Source now implements
+strict protocol 2.0; visible Windows+Chrome v2 acceptance is pending. A 2026-09-19 live incident
+proved that JSON shape alone is insufficient: an older cached extension used different progress
+semantics while reporting the same protocol/client version.
 
-Rules for the next collector revision:
-- summary-first global ranking is a breaking transport/semantic change and must be protocol 2.0;
-- hello/ack must negotiate an explicit collector contract/capability or build identity;
-- stale/incompatible clients are rejected before `run_requested`;
-- protocol 2.0 uses summary collection -> ordered desktop detail plan -> detail collection;
-- the change does not grant more OLX traffic. Under the currently submitted envelope, one
-  search page remains one search page and the configured detail cap remains binding;
-- until written approval explicitly allows multiple search pages per run, multiple configured
-  cities must be rotated one search/city per run rather than multiplied within the run.
+Protocol 2.0 requires client version `0.2.0`, contract `summary-detail-plan-v1`, build identity
+`hunter-collector-0.2.0-plan-v1`, and all three capabilities: `summary_phase`,
+`ordered_detail_plan`, `strict_detail_plan`. Invalid or unknown hello fields are rejected before
+`connected=True` and before `run_requested`; the pairing token and extension ID remain reusable.
+
+The flow is `listing_summary` -> `summary_ack` for every unique summary, then
+`summary_phase_complete` -> one `detail_plan` containing ordered listing IDs, then planned
+`listing_detail` -> `listing_accepted`. The Stage 5 planner uses existing city/price/fingerprint
+eligibility and discovery order, capped by `max_detail_pages`. Summary evidence persists even when
+no detail is planned. No detail can be ingested before the plan or outside it.
+
+Progress exposes `phase`, `discovered_count`, `planned_count`, `detail_count`,
+`processed_count`, and `detail_budget`; UI `completed/total` means processed details/configured
+detail budget in every phase. Completion reports the same counts and exhaustion reason. The
+provisional envelope is one search page per run; Stage 5 selects the first configured city when
+several are enabled. Stage 6 will add deterministic Hunter pre-ranking, 8+2 exploit/explore, and
+city rotation while keeping the one-page envelope.
 
 Any future summary-market table is source evidence for retention purposes. Source title/URL and
 other retained source fields follow the same approval-gated redaction policy; permitted

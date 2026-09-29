@@ -1,6 +1,9 @@
 import type { ListingDetailRecord, ListingSummaryRecord } from "./olx_extractor.js";
 
-export const PROTOCOL_VERSION = "1.0" as const;
+export const PROTOCOL_VERSION = "2.0" as const;
+export const COLLECTOR_CONTRACT_VERSION = "summary-detail-plan-v1" as const;
+export const COLLECTOR_BUILD_ID = "hunter-collector-0.2.0-plan-v1" as const;
+export const COLLECTOR_CAPABILITIES = ["summary_phase", "ordered_detail_plan", "strict_detail_plan"] as const;
 export const SERVER_URL = "ws://127.0.0.1:17654" as const;
 
 export type CollectorErrorCode =
@@ -39,7 +42,10 @@ interface RunMessage extends Message {
 export interface HelloMessage extends Message {
   type: "hello";
   extension_id: string;
-  client_version: string;
+  client_version: "0.2.0";
+  collector_contract_version: typeof COLLECTOR_CONTRACT_VERSION;
+  client_build_id: typeof COLLECTOR_BUILD_ID;
+  capabilities: string[];
   token: string;
 }
 
@@ -74,11 +80,17 @@ export interface CancelRunMessage extends RunMessage {
   type: "cancel_run";
 }
 
-export interface ListingDispositionMessage extends RunMessage {
-  type: "listing_disposition";
+export interface SummaryAckMessage extends RunMessage {
+  type: "summary_ack";
   reply_to: string;
   listing_id: string;
-  needs_detail: boolean;
+}
+
+export interface DetailPlanMessage extends RunMessage {
+  type: "detail_plan";
+  reply_to: string;
+  listing_ids: string[];
+  detail_budget: number;
 }
 
 export interface ListingAcceptedMessage extends RunMessage {
@@ -96,7 +108,8 @@ export type ServerMessage =
   | PongMessage
   | RunRequestedMessage
   | CancelRunMessage
-  | ListingDispositionMessage
+  | SummaryAckMessage
+  | DetailPlanMessage
   | ListingAcceptedMessage;
 
 export interface RunStartedMessage extends RunMessage {
@@ -111,6 +124,11 @@ export interface ListingSummaryMessage extends RunMessage {
   listing: ListingSummaryRecord;
 }
 
+export interface SummaryPhaseCompleteMessage extends RunMessage {
+  type: "summary_phase_complete";
+  discovered_count: number;
+}
+
 export interface ListingDetailMessage extends RunMessage {
   type: "listing_detail";
   parser_contract_version: string;
@@ -120,17 +138,21 @@ export interface ListingDetailMessage extends RunMessage {
 
 export interface RunProgressMessage extends RunMessage {
   type: "run_progress";
-  phase: "search" | "detail" | "ingestion";
-  completed: number;
-  total: number;
+  phase: "summary" | "detail" | "ingestion";
+  discovered_count: number;
+  planned_count: number;
+  detail_count: number;
+  processed_count: number;
+  detail_budget: number;
 }
 
 export interface RunCompletedMessage extends RunMessage {
   type: "run_completed";
   discovered_count: number;
+  planned_count: number;
   detail_count: number;
   processed_count: number;
-  target_count: number;
+  detail_budget: number;
   exhaustion_reason: ExhaustionReason;
 }
 
@@ -147,6 +169,7 @@ export interface RunCancelledMessage extends RunMessage {
 export type ClientRunMessage =
   | RunStartedMessage
   | ListingSummaryMessage
+  | SummaryPhaseCompleteMessage
   | ListingDetailMessage
   | RunProgressMessage
   | RunCompletedMessage
@@ -165,12 +188,18 @@ export function buildHello(
   if (token.length < 32) {
     throw new Error("Pairing token is too short");
   }
+  if (clientVersion !== "0.2.0") {
+    throw new Error("Incompatible collector client version");
+  }
   return {
     type: "hello",
     protocol_version: PROTOCOL_VERSION,
     request_id: requestId,
     extension_id: extensionId,
     client_version: clientVersion,
+    collector_contract_version: COLLECTOR_CONTRACT_VERSION,
+    client_build_id: COLLECTOR_BUILD_ID,
+    capabilities: [...COLLECTOR_CAPABILITIES],
     token,
   };
 }
@@ -197,7 +226,7 @@ export function parseServerMessage(raw: string): ServerMessage {
       requireOnlyKeys(message, "type", "protocol_version", "request_id", "run_id");
       requireRunId(message);
       return message as unknown as CancelRunMessage;
-    case "listing_disposition":
+    case "summary_ack":
       requireOnlyKeys(
         message,
         "type",
@@ -206,13 +235,28 @@ export function parseServerMessage(raw: string): ServerMessage {
         "run_id",
         "reply_to",
         "listing_id",
-        "needs_detail",
       );
       requireRunId(message);
       requireBoundedString(message, "reply_to", 128);
       requireBoundedString(message, "listing_id", 64);
-      requireBoolean(message, "needs_detail");
-      return message as unknown as ListingDispositionMessage;
+      return message as unknown as SummaryAckMessage;
+    case "detail_plan":
+      requireOnlyKeys(message, "type", "protocol_version", "request_id", "run_id", "reply_to", "listing_ids", "detail_budget");
+      requireRunId(message);
+      requireBoundedString(message, "reply_to", 128);
+      const detailBudget = boundedInteger(message, "detail_budget", 1, 200);
+      if (!Array.isArray(message.listing_ids) || message.listing_ids.length > detailBudget) {
+        throw new Error("Invalid collector detail plan");
+      }
+      for (const id of message.listing_ids) {
+        if (typeof id !== "string" || !/^[A-Za-z0-9]{1,64}$/u.test(id)) {
+          throw new Error("Invalid collector detail plan ID");
+        }
+      }
+      if (new Set(message.listing_ids).size !== message.listing_ids.length) {
+        throw new Error("Duplicate collector detail plan ID");
+      }
+      return message as unknown as DetailPlanMessage;
     case "listing_accepted":
       requireOnlyKeys(
         message,
@@ -262,7 +306,7 @@ function parseRunRequested(message: Record<string, unknown>): RunRequestedMessag
     throw new Error("Invalid run deadline");
   }
   const searches = message.searches;
-  if (!Array.isArray(searches) || searches.length === 0 || searches.length > 32) {
+  if (!Array.isArray(searches) || searches.length !== 1) {
     throw new Error("Invalid run searches");
   }
   for (const search of searches) {

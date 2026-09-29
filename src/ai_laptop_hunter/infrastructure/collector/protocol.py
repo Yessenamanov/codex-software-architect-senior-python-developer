@@ -20,7 +20,10 @@ from pydantic import (
 from ai_laptop_hunter.domain.errors import SourceContractError
 from ai_laptop_hunter.infrastructure.olx.image_urls import validated_olx_photo_url
 
-PROTOCOL_VERSION: Literal["1.0"] = "1.0"
+PROTOCOL_VERSION: Literal["2.0"] = "2.0"
+COLLECTOR_CONTRACT_VERSION: Literal["summary-detail-plan-v1"] = "summary-detail-plan-v1"
+COLLECTOR_BUILD_ID: Literal["hunter-collector-0.2.0-plan-v1"] = "hunter-collector-0.2.0-plan-v1"
+REQUIRED_CAPABILITIES = frozenset({"summary_phase", "ordered_detail_plan", "strict_detail_plan"})
 OLX_PARSER_CONTRACT_VERSION: Literal["olx.kz-2026-09-08.1"] = "olx.kz-2026-09-08.1"
 MAX_REQUEST_ID_LENGTH = 128
 
@@ -54,7 +57,7 @@ class _StrictModel(BaseModel):
 
 
 class _Message(_StrictModel):
-    protocol_version: Literal["1.0"]
+    protocol_version: Literal["2.0"]
     request_id: str = Field(min_length=1, max_length=MAX_REQUEST_ID_LENGTH)
 
 
@@ -65,8 +68,18 @@ class _RunMessage(_Message):
 class HelloMessage(_Message):
     type: Literal["hello"]
     extension_id: str = Field(pattern=r"^[a-p]{32}$")
-    client_version: str = Field(min_length=1, max_length=32)
+    client_version: Literal["0.2.0"]
+    collector_contract_version: Literal["summary-detail-plan-v1"]
+    client_build_id: Literal["hunter-collector-0.2.0-plan-v1"]
+    capabilities: tuple[Literal["summary_phase", "ordered_detail_plan", "strict_detail_plan"], ...]
     token: SecretStr = Field(min_length=32, max_length=256)
+
+    @field_validator("capabilities")
+    @classmethod
+    def validate_capabilities(cls, value: tuple[str, ...]) -> tuple[str, ...]:
+        if len(value) != len(REQUIRED_CAPABILITIES) or set(value) != REQUIRED_CAPABILITIES:
+            raise ValueError("collector capabilities are incompatible")
+        return value
 
 
 class PingMessage(_Message):
@@ -129,6 +142,11 @@ class ListingSummaryMessage(_RunMessage):
         return _timezone_aware(value, "observation timestamp")
 
 
+class SummaryPhaseCompleteMessage(_RunMessage):
+    type: Literal["summary_phase_complete"]
+    discovered_count: int = Field(ge=0)
+
+
 class ListingDetailMessage(_RunMessage):
     type: Literal["listing_detail"]
     parser_contract_version: Literal["olx.kz-2026-09-08.1"]
@@ -143,17 +161,21 @@ class ListingDetailMessage(_RunMessage):
 
 class RunProgressMessage(_RunMessage):
     type: Literal["run_progress"]
-    phase: Literal["search", "detail", "ingestion"]
-    completed: int = Field(ge=0)
-    total: int = Field(ge=1, le=200)
+    phase: Literal["summary", "detail", "ingestion"]
+    discovered_count: int = Field(ge=0)
+    planned_count: int = Field(ge=0)
+    detail_count: int = Field(ge=0)
+    processed_count: int = Field(ge=0)
+    detail_budget: int = Field(ge=1, le=200)
 
 
 class RunCompletedMessage(_RunMessage):
     type: Literal["run_completed"]
     discovered_count: int = Field(ge=0)
+    planned_count: int = Field(ge=0)
     detail_count: int = Field(ge=0)
     processed_count: int = Field(ge=0, le=200)
-    target_count: int = Field(ge=1, le=200)
+    detail_budget: int = Field(ge=1, le=200)
     exhaustion_reason: ExhaustionReason
 
 
@@ -172,6 +194,7 @@ ClientMessage = Annotated[
     | PingMessage
     | RunStartedMessage
     | ListingSummaryMessage
+    | SummaryPhaseCompleteMessage
     | ListingDetailMessage
     | RunProgressMessage
     | RunCompletedMessage
@@ -211,7 +234,7 @@ class SearchDefinition(_StrictModel):
 
 class RunRequestedMessage(_RunMessage):
     type: Literal["run_requested"] = "run_requested"
-    searches: tuple[SearchDefinition, ...] = Field(min_length=1, max_length=32)
+    searches: tuple[SearchDefinition, ...] = Field(min_length=1, max_length=1)
     deadline: datetime
     max_detail_pages: int = Field(ge=1, le=200)
     navigation_timeout_ms: int = Field(ge=5_000, le=120_000)
@@ -227,11 +250,17 @@ class CancelRunMessage(_RunMessage):
     type: Literal["cancel_run"] = "cancel_run"
 
 
-class ListingDispositionMessage(_RunMessage):
-    type: Literal["listing_disposition"] = "listing_disposition"
+class SummaryAckMessage(_RunMessage):
+    type: Literal["summary_ack"] = "summary_ack"
     reply_to: str = Field(min_length=1, max_length=MAX_REQUEST_ID_LENGTH)
     listing_id: str = Field(min_length=1, max_length=64)
-    needs_detail: bool
+
+
+class DetailPlanMessage(_RunMessage):
+    type: Literal["detail_plan"] = "detail_plan"
+    reply_to: str = Field(min_length=1, max_length=MAX_REQUEST_ID_LENGTH)
+    listing_ids: tuple[str, ...] = Field(max_length=200)
+    detail_budget: int = Field(ge=1, le=200)
 
 
 class ListingAcceptedMessage(_RunMessage):
@@ -249,7 +278,8 @@ ServerMessage = (
     | PongMessage
     | RunRequestedMessage
     | CancelRunMessage
-    | ListingDispositionMessage
+    | SummaryAckMessage
+    | DetailPlanMessage
     | ListingAcceptedMessage
 )
 

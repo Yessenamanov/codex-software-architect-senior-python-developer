@@ -1,6 +1,11 @@
 export const SOCKET_CONNECTING = 0;
 export const SOCKET_OPEN = 1;
 
+export function isIncompatibleHandshakeClose(code: number, reason: string): boolean {
+  return code === 1008 &&
+    (reason === "incompatible collector extension" || reason === "invalid collector message");
+}
+
 /**
  * Reuse an in-flight or authenticated socket for the same persisted pairing token.
  *
