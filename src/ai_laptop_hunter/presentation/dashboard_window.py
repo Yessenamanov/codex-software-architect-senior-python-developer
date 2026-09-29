@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QCloseEvent
 from PySide6.QtWidgets import (
@@ -76,6 +78,7 @@ class DashboardWindow(QMainWindow):
         collector_runtime: ChromeCollectorRuntime | None = None,
         extension_setup: ChromeExtensionSetup | None = None,
         telegram_setup: TelegramSetupService | None = None,
+        on_seller_eligibility_changed: Callable[[], None] | None = None,
     ) -> None:
         super().__init__()
         self._dashboard_repository = dashboard_repository
@@ -91,7 +94,7 @@ class DashboardWindow(QMainWindow):
         self._overview = self._create_overview()
         self._first_run = FirstRunPanel(first_run_service)
         self._first_run.navigate_requested.connect(self._navigate_to_title)
-        self._sellers = SellerPanel(seller_repository)
+        self._sellers = SellerPanel(seller_repository, on_seller_eligibility_changed)
         self._deals = DealsPanel(deal_repository, seed_deal_importer)
         self._calculator = DealCalculatorPanel()
         self._listings = ListingsPanel(listing_repository)

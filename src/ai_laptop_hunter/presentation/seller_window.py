@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import UTC, datetime
 
 from PySide6.QtCore import Qt, QUrl
@@ -32,9 +33,14 @@ from ai_laptop_hunter.infrastructure.repositories.sellers import (
 class SellerPanel(QWidget):
     """Manage seller classification while preserving all collected history."""
 
-    def __init__(self, repository: SQLiteSellerRepository) -> None:
+    def __init__(
+        self,
+        repository: SQLiteSellerRepository,
+        on_eligibility_changed: Callable[[], None] | None = None,
+    ) -> None:
         super().__init__()
         self._repository = repository
+        self._on_eligibility_changed = on_eligibility_changed
         self._items: list[SellerListItem] = []
         self._build_ui()
         self.refresh()
@@ -174,25 +180,31 @@ class SellerPanel(QWidget):
         if reason is None:
             return
         self._repository.set_blacklist(item.internal_id, reason, _now())
-        self.refresh()
+        self._finish_manual_change()
 
     def _unblock_selected(self) -> None:
         item = self._require_selected()
         if item is not None:
             self._repository.clear_blacklist(item.internal_id, _now())
-            self.refresh()
+            self._finish_manual_change()
 
     def _whitelist_selected(self) -> None:
         item = self._require_selected()
         if item is not None:
             self._repository.set_whitelist(item.internal_id, _now())
-            self.refresh()
+            self._finish_manual_change()
 
     def _remove_whitelist_selected(self) -> None:
         item = self._require_selected()
         if item is not None:
             self._repository.clear_whitelist(item.internal_id, _now())
-            self.refresh()
+            self._finish_manual_change()
+
+    def _finish_manual_change(self) -> None:
+        # Repository methods commit before returning; the worker only receives a wake request.
+        if self._on_eligibility_changed is not None:
+            self._on_eligibility_changed()
+        self.refresh()
 
     def _open_profile_selected(self) -> None:
         item = self._require_selected()

@@ -14,14 +14,19 @@ import pytest
 
 from ai_laptop_hunter.application.deal_evaluation_refresh import RefreshDealEvaluations
 from ai_laptop_hunter.application.deal_evaluation_runtime import DealEvaluationRuntime
+from ai_laptop_hunter.domain.errors import PersistenceError
 from ai_laptop_hunter.domain.market_evidence import MarketHardware, SummaryMarketObservation
+from ai_laptop_hunter.domain.quick_sale import QuickSaleMarketEstimator
 from ai_laptop_hunter.infrastructure.repositories.deal_evaluations import (
     SQLiteDealEvaluationRepository,
 )
 from ai_laptop_hunter.infrastructure.repositories.market_summaries import (
     SQLiteMarketSummaryRepository,
 )
+from ai_laptop_hunter.infrastructure.repositories.sellers import SQLiteSellerRepository
 from ai_laptop_hunter.infrastructure.sqlite import initialize_database
+from ai_laptop_hunter.infrastructure.static_knowledge.deal_policy_json import load_deal_policy
+from ai_laptop_hunter.infrastructure.static_knowledge.hardware_json import load_hardware_catalog
 
 NOW = datetime(2026, 9, 29, 12, tzinfo=UTC)
 ROOT = Path(__file__).parents[1]
@@ -129,6 +134,23 @@ def _service(
 
 def _batch_count(connection: sqlite3.Connection) -> int:
     return int(connection.execute("SELECT COUNT(*) FROM deal_evaluation_batches").fetchone()[0])
+
+
+def _link_seller(connection: sqlite3.Connection, listing_id: str) -> int:
+    seller_id = connection.execute(
+        """INSERT INTO sellers (
+               platform, identity_key, display_name, first_seen_at, last_seen_at,
+               created_at, updated_at
+           ) VALUES ('olx.kz', 'test-seller', 'Test seller', ?, ?, ?, ?)""",
+        (NOW.isoformat(),) * 4,
+    ).lastrowid
+    assert seller_id is not None
+    connection.execute(
+        "UPDATE advertisements SET seller_id = ? WHERE listing_id = ?",
+        (seller_id, listing_id),
+    )
+    connection.commit()
+    return seller_id
 
 
 def test_evidence_versioning_is_append_only_and_legacy_rating_is_untouched(tmp_path: Path) -> None:
@@ -356,6 +378,7 @@ def test_no_cross_city_estimate_when_only_other_city_has_comparables(tmp_path: P
 
 def test_band_queries_and_ui_refresh_are_read_only(tmp_path: Path) -> None:
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtCore import Qt
     from PySide6.QtWidgets import QApplication, QPlainTextEdit, QTableView
 
     from ai_laptop_hunter.presentation.opportunities_panel import OpportunitiesPanel
@@ -381,6 +404,8 @@ def test_band_queries_and_ui_refresh_are_read_only(tmp_path: Path) -> None:
         app.processEvents()
         detail = panel.findChild(QPlainTextEdit)
         assert detail is not None
+        assert table.model().headerData(1, Qt.Orientation.Horizontal) == "Цена объявления"
+        assert "Цена продавца:" in detail.toPlainText()
         assert "Подготовка:" in detail.toPlainText()
         assert "Маржа" in detail.toPlainText()
         assert "Неизвестно:" in detail.toPlainText()
@@ -436,6 +461,154 @@ def test_runtime_evaluates_existing_rows_then_accepts_refresh_request(tmp_path: 
         _wait_for_batches(connection, 2)
     finally:
         runtime.stop()
+        connection.close()
+
+
+def test_blacklisting_seller_refreshes_other_candidates_market_evidence(tmp_path: Path) -> None:
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtWidgets import QApplication
+
+    from ai_laptop_hunter.presentation.seller_window import SellerPanel
+
+    app = QApplication.instance() or QApplication([])
+    database_path = tmp_path / "seller-comparable.sqlite3"
+    connection = initialize_database(database_path)
+    _setup(connection)
+    _insert(connection, "comparable-4", price=148_000)
+    seller_id = _link_seller(connection, "comparable-0")
+    market = SQLiteMarketSummaryRepository(connection)
+    target = SQLiteDealEvaluationRepository(connection).current_inputs(("Экибастуз",))[0]
+    assert target.listing_id == "target"
+    estimator = QuickSaleMarketEstimator(
+        load_deal_policy(ROOT / "resources" / "deal_policy.v1.json"),
+        load_hardware_catalog(ROOT / "resources" / "hardware_catalog.v1.json"),
+    )
+    first_estimate = estimator.estimate(
+        target.market_candidate, market.comparables_in_city(target.city_key), as_of=NOW
+    )
+    assert first_estimate is not None
+    assert "comparable-0" in first_estimate.comparable_listing_ids
+    runtime = DealEvaluationRuntime(
+        database_path,
+        ROOT / "resources" / "deal_policy.v1.json",
+        ROOT / "resources" / "hardware_catalog.v1.json",
+        ("Экибастуз",),
+    )
+    panel: SellerPanel | None = None
+    try:
+        runtime.start()
+        _wait_for_batches(connection, 1)
+        previous_batch = _batch_count(connection)
+        panel = SellerPanel(
+            SQLiteSellerRepository(connection), on_eligibility_changed=runtime.request_run
+        )
+        panel._table.selectRow(0)
+        with patch(
+            "ai_laptop_hunter.presentation.seller_window._reason_dialog", return_value="manual"
+        ):
+            panel._ignore.click()
+        app.processEvents()
+        _wait_for_batches(connection, previous_batch + 1)
+        assert connection.execute(
+            "SELECT eligibility_status FROM advertisements WHERE listing_id = 'comparable-0'"
+        ).fetchone() == ("filtered_blacklist",)
+        assert connection.execute(
+            "SELECT blacklist_status FROM sellers WHERE internal_id = ?", (seller_id,)
+        ).fetchone() == (1,)
+        second_estimate = estimator.estimate(
+            target.market_candidate, market.comparables_in_city(target.city_key), as_of=NOW
+        )
+        assert second_estimate is not None
+        assert "comparable-0" not in second_estimate.comparable_listing_ids
+        assert connection.execute(
+            "SELECT quick_sale_base_minor FROM deal_evaluations "
+            "WHERE batch_id = ? AND listing_id = 'target'", (previous_batch + 1,)
+        ).fetchone() == (second_estimate.quick_sale_base,)
+        assert connection.execute(
+            "SELECT quick_sale_base_minor FROM deal_evaluations "
+            "WHERE batch_id = ? AND listing_id = 'target'", (previous_batch,)
+        ).fetchone() == (first_estimate.quick_sale_base,)
+    finally:
+        if panel is not None:
+            panel.close()
+        runtime.stop()
+        connection.close()
+
+
+def test_seller_panel_requests_refresh_only_after_successful_manual_mutation(
+    tmp_path: Path,
+) -> None:
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtWidgets import QApplication
+
+    from ai_laptop_hunter.presentation.seller_window import SellerPanel
+
+    app = QApplication.instance() or QApplication([])
+    database_path = tmp_path / "seller-actions.sqlite3"
+    connection = initialize_database(database_path)
+    reader = sqlite3.connect(database_path)
+    panel: SellerPanel | None = None
+    try:
+        _insert(connection, "seller-listing", price=100_000)
+        seller_id = _link_seller(connection, "seller-listing")
+        callbacks: list[tuple[int, int, str]] = []
+
+        def record_committed_status() -> None:
+            row = reader.execute(
+                """SELECT s.blacklist_status, s.whitelist_status, a.eligibility_status
+                   FROM sellers AS s JOIN advertisements AS a ON a.seller_id = s.internal_id
+                   WHERE s.internal_id = ?""",
+                (seller_id,),
+            ).fetchone()
+            assert row is not None
+            callbacks.append(row)
+
+        panel = SellerPanel(
+            SQLiteSellerRepository(connection), on_eligibility_changed=record_committed_status
+        )
+        panel.refresh()
+        app.processEvents()
+        assert callbacks == []
+        actions = (
+            (panel._ignore, (1, 0, "filtered_blacklist")),
+            (panel._unblock, (0, 0, "eligible")),
+            (panel._whitelist, (0, 1, "eligible")),
+            (panel._remove_whitelist, (0, 0, "eligible")),
+        )
+        for button, expected in actions:
+            panel._table.selectRow(0)
+            with patch(
+                "ai_laptop_hunter.presentation.seller_window._reason_dialog", return_value="manual"
+            ):
+                button.click()
+            app.processEvents()
+            assert callbacks[-1] == expected
+        assert len(callbacks) == 4
+        panel.refresh()
+        assert len(callbacks) == 4
+        connection.execute(
+            """CREATE TRIGGER reject_manual_blacklist BEFORE UPDATE OF eligibility_status
+               ON advertisements WHEN NEW.eligibility_status = 'filtered_blacklist'
+               BEGIN SELECT RAISE(ABORT, 'test rollback'); END"""
+        )
+        connection.commit()
+        panel._table.selectRow(0)
+        with (
+            patch(
+                "ai_laptop_hunter.presentation.seller_window._reason_dialog",
+                return_value="manual",
+            ),
+            pytest.raises(PersistenceError),
+        ):
+            panel._blacklist_selected()
+        assert len(callbacks) == 4
+        assert reader.execute(
+            "SELECT blacklist_status FROM sellers WHERE internal_id = ?", (seller_id,)
+        ).fetchone() == (0,)
+    finally:
+        if panel is not None:
+            panel.close()
+        reader.close()
         connection.close()
 
 

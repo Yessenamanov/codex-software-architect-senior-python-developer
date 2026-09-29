@@ -245,6 +245,7 @@ def main() -> int:
             collector,
             extension_setup,
             telegram_setup,
+            on_seller_eligibility_changed=evaluation_runtime.request_run,
         )
         lifecycle = DesktopLifecycle(application, window, settings.desktop)
         notification_dispatcher = WindowsNotificationDispatcher(

@@ -56,7 +56,7 @@ class OpportunitiesPanel(QWidget):
         self._model = PagedTableModel[OpportunityItem](
             (
                 "Объявление",
-                "Цена покупки",
+                "Цена объявления",
                 "Продажа, база",
                 "Маржа, база",
                 "Ликвидность",
@@ -157,7 +157,7 @@ def _explain(item: OpportunityItem) -> str:
         item.quick_sale_low_minor, item.quick_sale_base_minor, item.quick_sale_high_minor
     )
     lines = [
-        f"Покупка: {_money(item.asking_price_minor)} · Быстрая продажа (мин/база/макс): "
+        f"Цена продавца: {_money(item.asking_price_minor)} · Быстрая продажа (мин/база/макс): "
         f"{quick_sale_range}",
         f"Подготовка: {_money(item.baseline_reserve_minor)} · Ремонт: "
         f"{_money(item.unit_repair_reserve_minor)} · Зарядка/аксессуары: "
