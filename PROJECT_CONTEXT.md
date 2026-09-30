@@ -195,7 +195,7 @@ Owner-confirmed on 2026-09-30; accepted live-run evidence is recorded in section
 
 Design: `APPROVED / DESIGN COMPLETE`.
 
-Stage 6A deterministic summary pre-ranking: `IMPLEMENTED / PUSHED / VERIFIED`.
+Stage 6A deterministic summary pre-ranking: `VERIFIED / PUSHED`.
 Accepted source commit: `4a7659ef967bf6b3956e0c544a1d71f2a2658ccd`.
 - all eligible summaries are ranked after the summary phase completes;
 - exploit pool contains only usable estimates (estimate exists and asking price is known/positive);
@@ -215,7 +215,8 @@ Owner-locked geography: search only cities explicitly enabled by the owner;
 no automatic geography expansion; no nationwide fallback with zero selected cities.
 Stage 6A does not change search settings or city selection.
 
-Stage 6B rotation across owner-enabled cities: `IMPLEMENTED LOCALLY, PENDING CTO VERIFICATION`.
+Stage 6B rotation across owner-enabled cities: `VERIFIED / PUSHED`.
+Accepted Stage 6B source commit: `08fe190e076b52b137fd165bea96ff445587226d`.
 - one run selects exactly one city in the current owner-configured order;
 - `collector/state.json` persists `last_successful_city` only after successful completion,
   including zero-result runs; failed, cancelled, and interrupted runs do not advance;
@@ -226,11 +227,14 @@ Stage 6B rotation across owner-enabled cities: `IMPLEMENTED LOCALLY, PENDING CTO
 - zero enabled cities fail with a UI-visible configuration error before collection navigation;
 - legacy state without the city field remains valid; persistence uses atomic file replacement;
 - Stage 6A ranking, Protocol 2.0, Chrome, detail budget, and navigation delay are unchanged.
-Stage 7 and ML remain out of scope.
+Stage 6 is `CLOSED`. Stage 7A human-label binding is the next accepted scope; ML remains deferred.
 
 ### Stage 7
 
-`NOT STARTED`
+Stage 7A — training-safe human labels: `IMPLEMENTED LOCALLY, PENDING CTO VERIFICATION`.
+Targeted local tests: 232 passed, including migration, evaluation evidence, exact label binding,
+Qt clicks/rollback, and Stage 1–6 regression checks. Full gate remains deferred to CTO review.
+No ML, exporter, trainer, splitter, collector changes, commit, push or package in Stage 7A.
 
 Personalization only after bootstrap behavior is accepted:
 - learn only from human labels;
@@ -386,7 +390,7 @@ Current provisional envelope:
 
 Multiple configured cities must **not** multiply search pages.
 
-Current Stage 6B local behavior:
+Accepted Stage 6B behavior:
 - one owner-enabled city/search per run, rotating only after successful completion.
 
 Owner-locked geography:
@@ -394,7 +398,7 @@ Owner-locked geography:
 - if only one city is enabled, only that city is searched;
 - zero enabled cities cause a clear configuration failure; no nationwide/category-wide fallback;
 - Stage 6B rotates across owner-enabled cities while keeping one search page per run;
-- Stage 6B is `IMPLEMENTED LOCALLY, PENDING CTO VERIFICATION`.
+- Stage 6B is `VERIFIED / PUSHED`; Stage 6 is `CLOSED`.
 
 Do not increase traffic merely to improve ranking.
 
@@ -600,9 +604,75 @@ Human labels:
 
 Labels are append-only.
 
+Stage 7A reuses `listing_label_events`, `SQLiteRatingFeedbackRepository`, and
+`RatingFeedbackPanel`. Migration `0013_human_deal_label_binding.sql` adds nullable
+`deal_evaluation_id REFERENCES deal_evaluations(id) ON DELETE RESTRICT` without rebuilding
+or backfilling legacy rows. New INSERTs require a matching listing/evaluation; triggers reject
+UPDATE, DELETE and REPLACE, including replacement of linked evaluations/batches.
+
+New writes receive the exact displayed evaluation ID. One short `BEGIN IMMEDIATE` transaction
+checks current active/seller eligibility, evaluation existence, matching listing identity,
+evaluation eligibility/band and supported evidence before appending. A newer evaluation never
+substitutes the displayed ID. Relabels append events; latest projection uses event ID order.
+All four persisted bands are reviewable. SYSTEM band/price/time and latest HUMAN label are
+separate; legacy/unbound labels are marked and unsupported evaluations disable label actions.
+
+Evaluator identity: `stage7a.1.0.0`. Evidence schema participates in the batch input fingerprint,
+along with policy/catalog identity and actual evidence. Unchanged pre-Stage7 inputs can produce
+their first evidence-bearing batch; subsequent identical Stage7A refreshes deduplicate. Wall-clock
+time is not hashed. Float values are rounded to 12 decimal places only for fingerprinting to
+avoid recency-weight arithmetic noise; stored aggregates retain their original values. Actual
+time-dependent estimate/sample changes can still create a batch. Domain deal outputs are unchanged.
+
+Immutable `deal_evaluations.provenance_json.evaluation_evidence` schema:
+
+```text
+schema_version: "1"
+candidate:
+  listing_id, city_key, asking_price_minor, currency_code,
+  economic_currency_code (KZT), price_unit (minor),
+  hardware: cpu, gpu, gpu_kind, ram_gb, ssd_gb, brand, family, device_class, exact_model_key
+  eligibility_status, snapshot_id, market_run_id, is_gaming,
+  known_charger_cost_minor, known_extra_costs_minor,
+  summary_parser_version, summary_catalog_version, summary_knowledge_version,
+  summary_evidence_quality
+condition:
+  signals, confidence, source, analyzer_version, parser_version, reason_codes, conflicts
+seller:
+  risk, risk_source, seller_type, commercial_score, commercial_confidence, confidence_threshold
+market_estimate: null OR
+  quick_sale_low, quick_sale_base, quick_sale_high, comparator_level,
+  physical_comparable_count, effective_sample_size, excluded_outlier_count, market_confidence,
+  q50, q80, price_spread_ratio, comparable_listing_ids, level_counts,
+  coverage_limited, coverage_reasons, exclusion_counts
+```
+
+Evidence is built from the actual candidate, condition/seller projections and estimate used
+during evaluation, never reconstructed on click. Unknown scalar fields are null; collection
+fields are arrays (count entries are `[code, count]` pairs). Asking price is the evaluator input;
+non-KZT source currency is recorded but its asking price remains unknown for KZT economics.
+No raw descriptions, HTML, images, photo URLs or duplicated comparable objects are copied.
+
+Counts distinguish all human events, distinct labelled listings, distinct listings with at least
+one bound label, latest HUMAN distribution, and legacy/unbound events. Counts retain historical
+labels even when a listing is subsequently filtered; reviewable rows retain current eligibility.
+
 Rough calibration guidance:
-- `50–100` labels: initial calibration;
-- around `300`: more reliable personalization.
+- `50–100` distinct usable bound listings: initial calibration;
+- around `300`: more meaningful personalization.
+
+These are guidance only, never an automatic training threshold. Labels are saved for future
+personalization; no model is being trained yet.
+
+Future dataset contract (documentation/tests only; no exporter/trainer/splitter yet):
+- target = explicit HUMAN label only; system DealBand is never the target;
+- all events/relabels for the same listing identity stay in one identity group;
+- chronological cutoff; no listing identity appears in both train and holdout;
+- features come only from linked immutable evaluation/evaluation_evidence;
+- no joins to newer mutable advertisements, market_summaries or sellers for training examples;
+- repeated relabels never become independent identities;
+- metrics count at most one example per listing under the future fixed dataset rule;
+- legacy unbound labels are excluded from training by default.
 
 The program must remain useful before labels.
 
@@ -672,9 +742,12 @@ As of 2026-09-30:
 - Stage 5 Windows package job: `SUCCESS`
 - Stage 5 visible Windows+Chrome acceptance: `PASSED / ACCEPTED`
 - Stage 6 design: `APPROVED / DESIGN COMPLETE`
-- Stage 6A pre-ranking: `IMPLEMENTED / PUSHED / VERIFIED`
-- Stage 6B city rotation: `IMPLEMENTED LOCALLY, PENDING CTO VERIFICATION`
-- Stage 7: `NOT STARTED`
+- Stage 6A pre-ranking: `VERIFIED / PUSHED`
+- Stage 6B city rotation: `VERIFIED / PUSHED`
+- Stage 6B accepted source: `08fe190e076b52b137fd165bea96ff445587226d`
+- Stage 6: `CLOSED`
+- Stage 7A: `IMPLEMENTED LOCALLY, PENDING CTO VERIFICATION`
+- Stage 7B / ML: `NOT STARTED`
 
 Stage 5 visible acceptance is complete. This does not authorize a new deployment or release.
 
@@ -698,9 +771,9 @@ Do not infer these from repository defaults or old screenshots.
 
 **WIP = 1**
 
-**Stage 6B CTO verification**.
+**Stage 7A CTO verification**.
 
-Stage 6A is implemented, pushed, and verified. Stage 6B city rotation is implemented locally;
-targeted collector/runtime/settings tests and static checks are the verification boundary.
-The full suite, Chrome suite, Windows packaging, CI, and live OLX collection remain deferred.
-Stage 7 remains `NOT STARTED`.
+Stage 6A and Stage 6B are verified/pushed; Stage 6 is closed. Stage 7A is implemented locally
+with targeted migration/evidence/feedback/Qt and regression tests. CTO review precedes one full
+gate. Full suite, Chrome suite, Windows packaging, CI and live OLX collection remain deferred.
+No commit/push authorization and no Stage 7B or ML implementation.

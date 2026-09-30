@@ -8,6 +8,7 @@ import logging
 from dataclasses import asdict
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 from ai_laptop_hunter.application.analysis_persistence import ANALYZER_VERSION
 from ai_laptop_hunter.application.condition_adapter import ConditionProjection, adapt_condition
@@ -21,6 +22,7 @@ from ai_laptop_hunter.domain.geography import normalize_city
 from ai_laptop_hunter.domain.quick_sale import QuickSaleEstimate, QuickSaleMarketEstimator
 from ai_laptop_hunter.domain.sellers import SellerEligibility
 from ai_laptop_hunter.infrastructure.repositories.deal_evaluations import (
+    EVALUATION_EVIDENCE_SCHEMA_VERSION,
     EvaluationInput,
     EvaluationVersion,
     SQLiteDealEvaluationRepository,
@@ -32,7 +34,7 @@ from ai_laptop_hunter.infrastructure.static_knowledge.deal_policy_json import lo
 from ai_laptop_hunter.infrastructure.static_knowledge.hardware_json import load_hardware_catalog
 
 LOGGER = logging.getLogger(__name__)
-EVALUATOR_VERSION = "stage4b.1.0.0"
+EVALUATOR_VERSION = "stage7a.1.0.0"
 
 
 class RefreshDealEvaluations:
@@ -127,9 +129,14 @@ class RefreshDealEvaluations:
                 "seller_type": seller.seller_type,
                 "seller_commercial_score": seller.commercial_score,
                 "seller_commercial_confidence": seller.commercial_confidence,
+                "evaluation_evidence": _evaluation_evidence(
+                    source, candidate, condition, seller, self._seller_confidence_threshold
+                ),
             }
             accepted.append((source, candidate, provenance))
-            fingerprints.append(_candidate_fingerprint(source, estimate, candidate, provenance))
+            fingerprints.append(
+                {"listing_id": source.listing_id, "provenance": _fingerprint_value(provenance)}
+            )
         results: tuple[DealEvaluation, ...] = evaluate_deal_batch(
             (candidate for _, candidate, _ in accepted), policy, catalog
         )
@@ -156,35 +163,71 @@ class RefreshDealEvaluations:
         )
 
 
-def _candidate_fingerprint(
+def _evaluation_evidence(
     source: EvaluationInput,
-    estimate: QuickSaleEstimate | None,
     candidate: DealCandidate,
-    provenance: dict[str, object],
+    condition: ConditionProjection,
+    seller: SellerRiskProjection,
+    seller_confidence_threshold: float | None,
 ) -> dict[str, object]:
-    market: dict[str, object] | None = None
-    if estimate is not None:
-        market = {
-            "low": estimate.quick_sale_low,
-            "base": estimate.quick_sale_base,
-            "high": estimate.quick_sale_high,
-            "confidence": estimate.market_confidence,
-            "comparable_ids": estimate.comparable_listing_ids,
-            "coverage_limited": estimate.coverage_limited,
-            "coverage_reasons": estimate.coverage_reasons,
-        }
+    """Freeze the actual inputs; never reconstruct features from mutable rows on a click."""
     return {
-        "listing_id": source.listing_id,
-        "city": source.city_key,
-        "asking_price_minor": source.asking_price_minor,
-        "hardware": asdict(source.hardware),
-        "eligibility": source.eligibility_status,
-        "market": market,
-        "condition_signals": candidate.condition_signals,
-        "condition_confidence": candidate.condition_confidence,
-        "seller_risk": candidate.seller_risk,
-        "provenance": provenance,
+        "schema_version": EVALUATION_EVIDENCE_SCHEMA_VERSION,
+        "candidate": {
+            "listing_id": candidate.listing_id,
+            "city_key": source.city_key,
+            "asking_price_minor": candidate.asking_price_minor,
+            "currency_code": source.currency_code,
+            "economic_currency_code": "KZT",
+            "price_unit": "minor",
+            "hardware": asdict(candidate.hardware),
+            "eligibility_status": candidate.seller_eligibility.value,
+            "snapshot_id": source.snapshot_id,
+            "market_run_id": source.market_run_id,
+            "is_gaming": candidate.is_gaming,
+            "known_charger_cost_minor": candidate.known_charger_cost_minor,
+            "known_extra_costs_minor": candidate.known_extra_costs_minor,
+            "summary_parser_version": source.summary_parser_version,
+            "summary_catalog_version": source.summary_catalog_version,
+            "summary_knowledge_version": source.summary_knowledge_version,
+            "summary_evidence_quality": source.summary_evidence_quality,
+        },
+        "condition": {
+            "signals": candidate.condition_signals,
+            "confidence": candidate.condition_confidence,
+            "source": condition.source,
+            "analyzer_version": source.condition_analyzer_version,
+            "parser_version": condition.parser_version,
+            "reason_codes": condition.reason_codes,
+            "conflicts": condition.conflicts,
+        },
+        "seller": {
+            "risk": candidate.seller_risk,
+            "risk_source": seller.source,
+            "seller_type": seller.seller_type,
+            "commercial_score": seller.commercial_score,
+            "commercial_confidence": seller.commercial_confidence,
+            "confidence_threshold": seller_confidence_threshold,
+        },
+        "market_estimate": (
+            None if candidate.quick_sale_estimate is None else asdict(candidate.quick_sale_estimate)
+        ),
     }
+
+
+def _fingerprint_value(value: Any) -> Any:
+    """Ignore floating arithmetic noise from uniform recency-weight decay, not evidence changes.
+
+    Persist original aggregate values; only hash floats at a stable precision. Time itself
+    is not an input identity, but time-induced sample exclusion/estimate changes still are.
+    """
+    if isinstance(value, float):
+        return round(value, 12)
+    if isinstance(value, dict):
+        return {key: _fingerprint_value(item) for key, item in value.items()}
+    if isinstance(value, (tuple, list)):
+        return [_fingerprint_value(item) for item in value]
+    return value
 
 
 def _current_condition(source: EvaluationInput) -> ConditionProjection:

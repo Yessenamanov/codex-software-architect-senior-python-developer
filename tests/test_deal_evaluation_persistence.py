@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import sqlite3
 import time
+from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from unittest.mock import patch
@@ -13,13 +15,21 @@ from unittest.mock import patch
 import pytest
 
 from ai_laptop_hunter.application.analysis_persistence import ANALYZER_VERSION
-from ai_laptop_hunter.application.deal_evaluation_refresh import RefreshDealEvaluations
+from ai_laptop_hunter.application.deal_evaluation_refresh import (
+    EVALUATOR_VERSION,
+    RefreshDealEvaluations,
+    _current_condition,
+    _current_seller_risk,
+)
 from ai_laptop_hunter.application.deal_evaluation_runtime import DealEvaluationRuntime
 from ai_laptop_hunter.domain.condition_evidence import ConditionEvidenceExtractor
+from ai_laptop_hunter.domain.deal_evaluation import DealCandidate, evaluate_deal_batch
 from ai_laptop_hunter.domain.errors import PersistenceError
 from ai_laptop_hunter.domain.market_evidence import MarketHardware, SummaryMarketObservation
 from ai_laptop_hunter.domain.quick_sale import QuickSaleMarketEstimator
+from ai_laptop_hunter.domain.sellers import SellerEligibility
 from ai_laptop_hunter.infrastructure.repositories.deal_evaluations import (
+    EvaluationVersion,
     SQLiteDealEvaluationRepository,
 )
 from ai_laptop_hunter.infrastructure.repositories.market_summaries import (
@@ -223,13 +233,15 @@ def test_evidence_versioning_is_append_only_and_legacy_rating_is_untouched(tmp_p
         target_input = next(item for item in current_inputs if item.listing_id == "target")
         assert target_input.hardware.gpu == "Intel Iris Xe Graphics"
         assert target_input.asking_price_minor == 100_000
-        connection.execute(
-            """INSERT INTO listing_label_events (listing_id, label, reason_code, labelled_at)
-               VALUES ('target', 'bad', 'condition', '2026-09-01')"""
-        )
-        connection.commit()
         service = _service(connection)
         assert service.execute(enabled_cities=("Экибастуз",), as_of=NOW)
+        connection.execute(
+            """INSERT INTO listing_label_events (
+                   listing_id, deal_evaluation_id, label, reason_code, labelled_at
+               ) SELECT listing_id, id, 'bad', 'condition', '2026-09-01'
+                 FROM deal_evaluations WHERE listing_id = 'target'"""
+        )
+        connection.commit()
         assert not service.execute(enabled_cities=("Экибастуз",), as_of=NOW + timedelta(minutes=1))
         assert _batch_count(connection) == 1
         rows = connection.execute(
@@ -419,7 +431,7 @@ def test_evaluator_version_change_creates_a_new_batch(tmp_path: Path) -> None:
             assert service.execute(enabled_cities=("Экибастуз",), as_of=NOW)
         assert connection.execute(
             "SELECT evaluator_version FROM deal_evaluation_batches ORDER BY id"
-        ).fetchall() == [("stage4b.1.0.0",), ("stage4b.1.0.1",)]
+        ).fetchall() == [(EVALUATOR_VERSION,), ("stage4b.1.0.1",)]
     finally:
         connection.close()
 
@@ -700,5 +712,262 @@ def test_invalid_listing_does_not_erase_valid_batch(tmp_path: Path) -> None:
             ("target",)
         ]
         assert connection.execute("PRAGMA integrity_check").fetchone() == ("ok",)
+    finally:
+        connection.close()
+
+
+def test_stage7a_freezes_full_actual_evidence_and_ignores_later_mutable_state(
+    tmp_path: Path,
+) -> None:
+    connection = initialize_database(tmp_path / "immutable-evidence.sqlite3")
+    try:
+        _setup(connection)
+        seller_id = _link_seller(connection, "target")
+        connection.execute(
+            "UPDATE sellers SET seller_type = 'private', commercial_score = 15, "
+            "commercial_confidence = 0.95 WHERE internal_id = ?",
+            (seller_id,),
+        )
+        connection.commit()
+        snapshot_id = int(
+            connection.execute(
+                "SELECT MAX(id) FROM listing_snapshots WHERE listing_id = 'target'"
+            ).fetchone()[0]
+        )
+        _condition_analysis(
+            connection, snapshot_id, "слабая батарея; не слабая батарея; без зарядки"
+        )
+        evaluations = SQLiteDealEvaluationRepository(connection)
+        market = SQLiteMarketSummaryRepository(connection)
+        source = evaluations.current_inputs(("Экибастуз",))[0]
+        condition = _current_condition(source)
+        seller = _current_seller_risk(source, 0.8)
+        estimate = QuickSaleMarketEstimator(
+            load_deal_policy(ROOT / "resources/deal_policy.v1.json"),
+            load_hardware_catalog(ROOT / "resources/hardware_catalog.v1.json"),
+        ).estimate(source.market_candidate, market.comparables_in_city(source.city_key), as_of=NOW)
+        assert estimate is not None
+        service = RefreshDealEvaluations(
+            evaluations,
+            market,
+            ROOT / "resources/deal_policy.v1.json",
+            ROOT / "resources/hardware_catalog.v1.json",
+            0.8,
+        )
+        assert service.execute(enabled_cities=("Экибастуз",), as_of=NOW)
+        original = connection.execute(
+            "SELECT provenance_json FROM deal_evaluations WHERE listing_id = 'target'"
+        ).fetchone()[0]
+        evidence = json.loads(original)["evaluation_evidence"]
+        assert evidence["schema_version"] == "1"
+        candidate = evidence["candidate"]
+        assert candidate["listing_id"] == "target"
+        assert candidate["city_key"] == "экибастуз"
+        assert candidate["asking_price_minor"] == 100000
+        assert (
+            candidate["currency_code"],
+            candidate["economic_currency_code"],
+            candidate["price_unit"],
+        ) == ("KZT", "KZT", "minor")
+        assert candidate["hardware"] == asdict(HARDWARE)
+        assert candidate["eligibility_status"] == "eligible"
+        assert (candidate["snapshot_id"], candidate["market_run_id"]) == (snapshot_id, "run-one")
+        assert candidate["summary_parser_version"] == "parser-1"
+        assert evidence["condition"] == {
+            "signals": list(condition.signals),
+            "confidence": condition.confidence,
+            "source": condition.source,
+            "analyzer_version": ANALYZER_VERSION,
+            "parser_version": condition.parser_version,
+            "reason_codes": list(condition.reason_codes),
+            "conflicts": list(condition.conflicts),
+        }
+        assert condition.signals and condition.conflicts
+        assert evidence["seller"] == {
+            "risk": seller.risk,
+            "risk_source": seller.source,
+            "seller_type": "private",
+            "commercial_score": 15,
+            "commercial_confidence": 0.95,
+            "confidence_threshold": 0.8,
+        }
+        assert evidence["market_estimate"] == json.loads(json.dumps(asdict(estimate)))
+        assert set(evidence["market_estimate"]) == {
+            "quick_sale_low",
+            "quick_sale_base",
+            "quick_sale_high",
+            "comparator_level",
+            "physical_comparable_count",
+            "effective_sample_size",
+            "excluded_outlier_count",
+            "market_confidence",
+            "q50",
+            "q80",
+            "price_spread_ratio",
+            "comparable_listing_ids",
+            "level_counts",
+            "coverage_limited",
+            "coverage_reasons",
+            "exclusion_counts",
+        }
+        for private_text in ("слабая батарея", "экран разбит", "private/photo", "https://"):
+            assert private_text not in original
+        connection.execute(
+            "UPDATE market_summaries SET asking_price_minor = 300000, cpu = 'changed'"
+        )
+        connection.execute("UPDATE sellers SET seller_type = 'commercial', commercial_score = 99")
+        connection.execute("UPDATE advertisements SET title = 'Changed', current_price_minor = 1")
+        connection.commit()
+        assert service.execute(enabled_cities=("Экибастуз",), as_of=NOW + timedelta(minutes=1))
+        assert connection.execute(
+            "SELECT provenance_json FROM deal_evaluations WHERE id = 1"
+        ).fetchone() == (original,)
+    finally:
+        connection.close()
+
+
+@pytest.mark.parametrize("currency", ["KZT", "USD"])
+def test_stage7a_missing_estimate_and_currency_semantics_are_explicit(
+    tmp_path: Path,
+    currency: str,
+) -> None:
+    connection = initialize_database(tmp_path / "unknown-evidence.sqlite3")
+    try:
+        _insert(connection, "target", price=100000, detail=True)
+        connection.execute("UPDATE market_summaries SET currency_code = ?", (currency,))
+        connection.commit()
+        _service(connection).execute(enabled_cities=("Экибастуз",), as_of=NOW)
+        evidence = json.loads(
+            connection.execute("SELECT provenance_json FROM deal_evaluations").fetchone()[0]
+        )["evaluation_evidence"]
+        assert evidence["market_estimate"] is None
+        assert evidence["candidate"]["currency_code"] == currency
+        assert evidence["candidate"]["asking_price_minor"] == (
+            100000 if currency == "KZT" else None
+        )
+        assert evidence["seller"]["confidence_threshold"] is None
+    finally:
+        connection.close()
+
+
+def test_stage7a_first_upgrade_then_dedup_preserves_deterministic_results(tmp_path: Path) -> None:
+    connection = initialize_database(tmp_path / "upgrade-version.sqlite3")
+    try:
+        _setup(connection)
+        repository = SQLiteDealEvaluationRepository(connection)
+        source = repository.current_inputs(("Экибастуз",))[0]
+        policy = load_deal_policy(ROOT / "resources/deal_policy.v1.json")
+        catalog = load_hardware_catalog(ROOT / "resources/hardware_catalog.v1.json")
+        estimate = QuickSaleMarketEstimator(policy, catalog).estimate(
+            source.market_candidate,
+            SQLiteMarketSummaryRepository(connection).comparables_in_city(source.city_key),
+            as_of=NOW,
+        )
+        condition = _current_condition(source)
+        seller = _current_seller_risk(source, None)
+        candidate = DealCandidate(
+            source.listing_id,
+            source.asking_price_minor,
+            estimate,
+            source.hardware,
+            SellerEligibility(source.eligibility_status),
+            condition.confidence,
+            seller.risk,
+            condition_signals=condition.signals,
+        )
+        expected = evaluate_deal_batch((candidate,), policy, catalog)[0]
+        # Genuine pre-Stage7 contract: same business inputs/results, old evaluator, no evidence.
+        version = EvaluationVersion(
+            "stage4b.1.0.0",
+            "1",
+            hashlib.sha256((ROOT / "resources/deal_policy.v1.json").read_bytes()).hexdigest(),
+            "1",
+            hashlib.sha256((ROOT / "resources/hardware_catalog.v1.json").read_bytes()).hexdigest(),
+        )
+        # Match the actual old refresh fingerprint contract, without evaluation_evidence.
+        provenance: dict[str, object] = {
+            "condition_source": condition.source,
+            "condition_analyzer_version": source.condition_analyzer_version,
+            "condition_parser_version": condition.parser_version,
+            "condition_reason_codes": condition.reason_codes,
+            "condition_conflicts": condition.conflicts,
+            "seller_risk_source": seller.source,
+            "seller_type": seller.seller_type,
+            "seller_commercial_score": seller.commercial_score,
+            "seller_commercial_confidence": seller.commercial_confidence,
+        }
+        legacy_market = (
+            None
+            if estimate is None
+            else {
+                "low": estimate.quick_sale_low,
+                "base": estimate.quick_sale_base,
+                "high": estimate.quick_sale_high,
+                "confidence": estimate.market_confidence,
+                "comparable_ids": estimate.comparable_listing_ids,
+                "coverage_limited": estimate.coverage_limited,
+                "coverage_reasons": estimate.coverage_reasons,
+            }
+        )
+        payload = {
+            "version": asdict(version),
+            "scope": {"mode": "enabled_cities", "cities": ("экибастуз",)},
+            "candidates": [
+                {
+                    "listing_id": source.listing_id,
+                    "city": source.city_key,
+                    "asking_price_minor": source.asking_price_minor,
+                    "hardware": asdict(source.hardware),
+                    "eligibility": source.eligibility_status,
+                    "market": legacy_market,
+                    "condition_signals": candidate.condition_signals,
+                    "condition_confidence": candidate.condition_confidence,
+                    "seller_risk": candidate.seller_risk,
+                    "provenance": provenance,
+                }
+            ],
+            "failed_listing_ids": [],
+        }
+        legacy_digest = hashlib.sha256(
+            json.dumps(payload, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode(
+                "utf-8"
+            )
+        ).hexdigest()
+        assert repository.append_batch(
+            evaluated_at=NOW,
+            enabled_cities=("экибастуз",),
+            input_sha256=legacy_digest,
+            version=version,
+            rows=((source, expected, provenance),),
+        )
+        service = _service(connection)
+        assert service.execute(enabled_cities=("Экибастуз",), as_of=NOW)
+        assert not service.execute(enabled_cities=("Экибастуз",), as_of=NOW)
+        for hours in (0.1, 1, 6, 24):
+            assert not service.execute(
+                enabled_cities=("Экибастуз",), as_of=NOW + timedelta(hours=hours)
+            )
+        assert _batch_count(connection) == 2
+        cursor = connection.execute("SELECT * FROM deal_evaluations ORDER BY id")
+        old, new = cursor.fetchall()
+        columns = [column[0] for column in cursor.description]
+        for index, column in enumerate(columns):
+            if column not in {"id", "batch_id", "provenance_json"}:
+                assert old[index] == new[index], column
+        assert "evaluation_evidence" not in json.loads(old[-1])
+        assert json.loads(new[-1])["evaluation_evidence"]["schema_version"] == "1"
+        assert connection.execute(
+            "SELECT evaluator_version FROM deal_evaluation_batches ORDER BY id"
+        ).fetchall() == [("stage4b.1.0.0",), (EVALUATOR_VERSION,)]
+        # Identity includes evidence schema and metadata even if decision values are unchanged.
+        with patch(
+            "ai_laptop_hunter.application.deal_evaluation_refresh.EVALUATION_EVIDENCE_SCHEMA_VERSION",
+            "2",
+        ):
+            assert service.execute(enabled_cities=("Экибастуз",), as_of=NOW)
+            assert not service.execute(enabled_cities=("Экибастуз",), as_of=NOW)
+        connection.execute("UPDATE market_summaries SET last_run_id = 'different-run'")
+        connection.commit()
+        assert service.execute(enabled_cities=("Экибастуз",), as_of=NOW)
     finally:
         connection.close()

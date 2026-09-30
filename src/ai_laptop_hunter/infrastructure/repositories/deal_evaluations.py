@@ -12,6 +12,8 @@ from ai_laptop_hunter.domain.deal_evaluation import DealEvaluation
 from ai_laptop_hunter.domain.geography import normalize_city
 from ai_laptop_hunter.domain.market_evidence import MarketCandidate, MarketHardware
 
+EVALUATION_EVIDENCE_SCHEMA_VERSION = "1"
+
 
 @dataclass(frozen=True, slots=True)
 class EvaluationInput:
@@ -27,6 +29,11 @@ class EvaluationInput:
     seller_type: str | None = None
     seller_commercial_score: int | None = None
     seller_commercial_confidence: float | None = None
+    currency_code: str | None = "KZT"
+    summary_parser_version: str | None = None
+    summary_catalog_version: str | None = None
+    summary_knowledge_version: str | None = None
+    summary_evidence_quality: str | None = None
 
     @property
     def market_candidate(self) -> MarketCandidate:
@@ -219,7 +226,8 @@ class SQLiteDealEvaluationRepository:
                     WHERE r.snapshot_id = (SELECT MAX(s.id) FROM listing_snapshots AS s
                                            WHERE s.listing_id = a.listing_id)
                     ORDER BY r.id DESC LIMIT 1),
-                   s.seller_type, s.commercial_score, s.commercial_confidence
+                   s.seller_type, s.commercial_score, s.commercial_confidence,
+                   m.parser_version, m.catalog_version, m.knowledge_version, m.evidence_quality
             FROM advertisements AS a
             JOIN market_summaries AS m ON m.listing_id = a.listing_id
             LEFT JOIN sellers AS s ON s.internal_id = a.seller_id
@@ -256,6 +264,11 @@ class SQLiteDealEvaluationRepository:
                 seller_type=_optional_text(row[18]),
                 seller_commercial_score=_optional_int(row[19]),
                 seller_commercial_confidence=(None if row[20] is None else float(row[20])),
+                currency_code=_optional_text(row[5]),
+                summary_parser_version=_optional_text(row[21]),
+                summary_catalog_version=_optional_text(row[22]),
+                summary_knowledge_version=_optional_text(row[23]),
+                summary_evidence_quality=_optional_text(row[24]),
             )
             for row in rows
         )

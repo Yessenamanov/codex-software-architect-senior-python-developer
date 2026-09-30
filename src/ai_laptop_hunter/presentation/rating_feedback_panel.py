@@ -40,22 +40,33 @@ class RatingFeedbackPanel(QWidget):
 
         help_text = QLabel(
             "Откройте объявление, оцените его своим решением и сохраните основную причину. "
-            "Эти метки не меняют рейтинг сейчас — они станут проверочными примерами для "
-            "настройки модели после накопления достаточного объёма данных."
+            "Метки сохраняются для будущей персонализации. Модель пока не обучается. "
+            "Ориентир: 50–100 разных объявлений с привязанными метками для первой калибровки, "
+            "около 300 — для более содержательной персонализации."
         )
         help_text.setWordWrap(True)
         layout.addWidget(help_text)
         self._progress_text = QLabel()
+        self._progress_text.setWordWrap(True)
         self._progress_text.setObjectName("ratingFeedbackProgress")
         layout.addWidget(self._progress_text)
         self._progress = QProgressBar()
         self._progress.setRange(0, _TARGET)
         layout.addWidget(self._progress)
 
-        self._table = QTableWidget(0, 7)
+        self._table = QTableWidget(0, 8)
         self._table.setObjectName("ratingFeedbackTable")
         self._table.setHorizontalHeaderLabels(
-            ["Объявление", "Цена", "Город", "Рейтинг", "Моя оценка", "Причина", "Наблюдение"]
+            [
+                "Объявление",
+                "Цена оценки",
+                "Город",
+                "Система",
+                "Моя оценка",
+                "Причина",
+                "Оценка выполнена",
+                "Привязка метки",
+            ]
         )
         self._table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self._table.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
@@ -82,6 +93,9 @@ class RatingFeedbackPanel(QWidget):
         self._notes.setPlaceholderText("Короткое пояснение, если нужно")
         details.addWidget(self._notes, 1)
         layout.addLayout(details)
+        self._binding_text = QLabel()
+        self._binding_text.setWordWrap(True)
+        layout.addWidget(self._binding_text)
 
         actions = QHBoxLayout()
         self._label_buttons: list[QPushButton] = []
@@ -115,22 +129,33 @@ class RatingFeedbackPanel(QWidget):
         for row, item in enumerate(self._items):
             values = (
                 item.title,
-                _money(item.current_price_minor, item.currency_code),
+                _money(item.asking_price_minor, item.currency_code),
                 item.location_text or "—",
-                "—" if item.system_rating is None else str(item.system_rating),
+                "—" if item.system_band is None else item.system_band.title(),
                 _label(item.label),
                 _reason(item.reason),
-                item.last_seen_at,
+                item.evaluated_at or "—",
+                (
+                    "Legacy / без привязки"
+                    if item.legacy_label
+                    else f"Оценка #{item.human_deal_evaluation_id}"
+                    if item.human_deal_evaluation_id is not None
+                    else "—"
+                ),
             )
             for column, value in enumerate(values):
                 self._table.setItem(row, column, QTableWidgetItem(value))
             if item.listing_id == selected_id:
                 selected_row = row
+        self._table.resizeColumnsToContents()
         progress = self._repository.progress()
-        self._progress.setValue(min(progress.labelled_total, _TARGET))
-        self._progress.setFormat(f"{progress.labelled_total} из {_TARGET} размечено")
+        self._progress.setValue(min(progress.bound_listing_total, _TARGET))
+        self._progress.setFormat(f"{progress.bound_listing_total} привязанных · ориентир {_TARGET}")
         self._progress_text.setText(
-            f"Доступно: {progress.eligible_total} · Размечено: {progress.labelled_total} · "
+            f"Доступно: {progress.eligible_total} · Событий: {progress.event_total} · "
+            f"Разных объявлений: {progress.labelled_total} · "
+            f"С привязкой: {progress.bound_listing_total} · "
+            f"Legacy: {progress.legacy_event_total} · "
             f"Горячих: {progress.hot} · Потенциальных: {progress.potential} · "
             f"Обычных: {progress.ordinary} · Плохих: {progress.bad}"
         )
@@ -138,16 +163,20 @@ class RatingFeedbackPanel(QWidget):
             self._table.selectRow(selected_row)
         elif self._items:
             self._table.selectRow(0)
-        else:
-            self._selection_changed()
+        self._selection_changed()
 
     def _selection_changed(self) -> None:
         item = self._selected()
-        enabled = item is not None
+        enabled = item is not None and item.can_label
         for button in self._label_buttons:
             button.setEnabled(enabled)
         self._open.setEnabled(
             item is not None and QUrl(item.source_url).scheme().lower() in {"http", "https"}
+        )
+        self._binding_text.setText(
+            f"Новая метка будет привязана к оценке #{item.deal_evaluation_id}."
+            if item is not None and item.can_label
+            else "Для сохранения новой метки требуется текущая оценка с поддерживаемыми данными."
         )
         if item is None:
             self._notes.clear()
@@ -163,11 +192,14 @@ class RatingFeedbackPanel(QWidget):
 
     def _save(self, label: ListingLabel) -> None:
         item = self._selected()
-        reason = self._reason.currentData()
-        if item is None or not isinstance(reason, LabelReason):
+        if item is None or not item.can_label or item.deal_evaluation_id is None:
             return
         try:
-            self._repository.record(item.listing_id, label, reason, self._notes.text())
+            # Qt serializes StrEnum user data as a string.
+            reason = LabelReason(self._reason.currentData())
+            self._repository.record(
+                item.listing_id, item.deal_evaluation_id, label, reason, self._notes.text()
+            )
         except (ApplicationError, ValueError) as error:
             QMessageBox.warning(self, "Оценка не сохранена", str(error))
             return
@@ -190,10 +222,10 @@ def _money(value: int | None, currency: str | None) -> str:
 def _label(value: ListingLabel | None) -> str:
     return {
         None: "Не размечено",
-        ListingLabel.HOT: "Горячее",
-        ListingLabel.POTENTIAL: "Потенциальное",
-        ListingLabel.ORDINARY: "Обычное",
-        ListingLabel.BAD: "Плохое",
+        ListingLabel.HOT: "Hot",
+        ListingLabel.POTENTIAL: "Potential",
+        ListingLabel.ORDINARY: "Ordinary",
+        ListingLabel.BAD: "Bad",
     }[value]
 
 
