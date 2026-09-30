@@ -1,0 +1,677 @@
+# PROJECT_CONTEXT.md
+
+## 0. Purpose and authority
+
+Project: **AI Laptop Hunter**
+
+This file is the canonical project context for approved facts, constraints, decisions, current durable state, and the next active outcome.
+
+Authority:
+1. latest explicit owner decision;
+2. current Project Instructions;
+3. this `PROJECT_CONTEXT.md`;
+4. other approved project sources.
+
+Actual code, Git state, tests, packaged artifacts, deployment and live behavior override stale implementation documentation.
+
+Historical handoff/status/specification documents may remain useful as evidence or chronology, but they are not canonical when they conflict with this file.
+
+Truth labels used when needed:
+- **FACT** — evidenced or owner-confirmed.
+- **INFERENCE** — reasoned from facts.
+- **HYPOTHESIS** — idea to test.
+- **UNKNOWN** — not established.
+
+Never publish an inference, hypothesis, stale memory, or historical document as current fact.
+
+---
+
+## 1. Operating model
+
+- **Main/CTO:** ChatGPT.
+- **Implementation executor:** Codex.
+- **WIP:** 1 material outcome at a time.
+- Main/CTO owns discovery, decisions, task scoping, verification, release continuity, and final `LIVE VERIFIED` status.
+- Codex reports are not accepted as proof by themselves.
+- No commit, push, deploy, production-data deletion, or external-system mutation without explicit owner authorization.
+- Prefer minimal, reversible, evidence-based changes.
+- Do not add architecture, services, frameworks, databases, analytics, documents, or process merely because they are available.
+- Work/agents/Graphify/JEV/Figma/Canva/plugins are optional and used only when they materially improve the current outcome.
+
+---
+
+## 2. Repository and current Git state
+
+**FACT — verified 2026-09-30**
+
+Repository:
+
+`Yessenamanov/codex-software-architect-senior-python-developer`
+
+Active branch:
+
+`fix/live-chrome-pairing-2026-09-15`
+
+Current branch HEAD:
+
+`e8035570a4bd615fa82cd7d7330d1bfa7038c3f5`
+
+Commit:
+
+`fix(collector): enforce ordered plans and correct exhaustion reporting`
+
+Parent:
+
+`908a07d2b359f1293ac025362292a552bc73d215`
+
+GitHub comparison of branch vs `e8035570...` is `identical` with `ahead_by=0` and `behind_by=0`.
+
+`PROJECT_CONTEXT.md` did not exist in the branch when this context was established.
+
+Before each Codex task:
+- verify exact branch;
+- verify exact HEAD;
+- verify tracked working tree is clean;
+- do not assume `main` is needed;
+- do not create/use a worktree unless there is a concrete reason.
+
+Known local residue from earlier work:
+- old untracked directories matching `stage4b-*` may exist;
+- do not delete them blindly;
+- when relevant, inspect once and confirm they are temporary before deleting or ignoring them;
+- do not mix that cleanup into unrelated business logic.
+
+---
+
+## 3. CI / package evidence
+
+**FACT — verified 2026-09-30**
+
+GitHub Actions run:
+
+`36672551543`
+
+All required jobs succeeded:
+- `Chrome extension / Node 22` — SUCCESS
+- `Windows / Python 3.12` — SUCCESS
+- `Package Windows application` — SUCCESS
+
+Therefore:
+- Stage 5 corrective source is CI-green;
+- current package build gate is green;
+- do not run additional GitHub Actions without a concrete reason.
+
+CI success does **not** prove visible live Windows+Chrome acceptance.
+
+---
+
+## 4. Product goal
+
+AI Laptop Hunter helps identify laptop resale opportunities using collected marketplace evidence and deterministic deal analysis.
+
+Primary owner buying objective:
+1. fast resale;
+2. then maximize profit.
+
+The system must remain useful before personalization/ML exists.
+
+Do not confuse:
+- asking price with sold price;
+- disappearance of a listing with a sale;
+- one city's market with another city's market;
+- weak summary evidence with stronger detail/OCR evidence.
+
+---
+
+## 5. Current stage
+
+### Completed
+
+**Stage 1 — hardware understanding**
+- CPU/GPU normalization;
+- hardware catalog;
+- aliases;
+- safe model recognition;
+- no naive substring matching.
+
+**Stage 2 — market understanding**
+- market summaries;
+- same-city comparables;
+- quick-sale range;
+- evidence weighting;
+- confidence;
+- no automatic cross-city pooling;
+- listing disappearance is not treated as sale.
+
+**Stage 3 — deal economics**
+- purchase price;
+- baseline preparation cost;
+- repair/accessory reserves;
+- quick-sale value;
+- margin low/base/high;
+- liquidity;
+- confidence;
+- hard rejects;
+- Hot / Potential / Ordinary / Bad;
+- deterministic domain engine.
+
+**Stage 4A — persisted evaluations**
+- append-only deal evaluation batches/history;
+- Hot/Potential UI reads persisted deal band;
+- evaluation refresh on startup / collector success / seller decisions.
+
+**Stage 4B — condition / seller / notifications**
+- structured condition evidence;
+- current latest snapshot only;
+- hard defects require explicit evidence;
+- OCR-only hard defect does not hard-reject;
+- seller risk from persisted Seller Intelligence;
+- Hot transition notifications;
+- Windows + Telegram;
+- crash recovery / idempotency;
+- corrective condition parser accepted.
+
+### Stage 5
+
+**FACT**
+
+Protocol 2.0 summary-first collection is implemented in source.
+
+Corrective commit:
+
+`e8035570a4bd615fa82cd7d7330d1bfa7038c3f5`
+
+Code + CI status:
+
+`ACCEPTED`
+
+Visible Windows + Chrome Protocol 2.0 acceptance:
+
+`PASSED / ACCEPTED`
+
+Owner-confirmed on 2026-09-30; accepted live-run evidence is recorded in section 9.
+
+### Stage 6
+
+`NOT STARTED`
+
+Next outcome: `Stage 6 DESIGN / PRE-IMPLEMENTATION`.
+Stage 6 design and implementation have not started.
+
+Planned Stage 6 scope:
+- deterministic Hunter pre-ranking;
+- choose best details only after reviewing all summaries;
+- target selection approximately `8 exploit + 2 exploration`;
+- preserve current navigation/traffic envelope;
+- one search page per run;
+- city rotation across enabled cities;
+- no ML;
+- deterministic and explainable behavior.
+
+### Stage 7
+
+`NOT STARTED`
+
+Personalization only after bootstrap behavior is accepted:
+- learn only from human labels;
+- use an untouched identity/time holdout;
+- never train on the system's own predictions.
+
+---
+
+## 6. Stage 5 collector contract
+
+Protocol:
+
+`2.0`
+
+Chrome client/package/manifest version:
+
+`0.2.1`
+
+Collector contract:
+
+`summary-detail-plan-v1`
+
+Build identity:
+
+`hunter-collector-0.2.1-plan-v1`
+
+Required capabilities:
+- `summary_phase`
+- `ordered_detail_plan`
+- `strict_detail_plan`
+
+Expected flow:
+
+`listing_summary`
+→ `summary_ack`
+→ ...
+→ `summary_phase_complete`
+→ one ordered `detail_plan`
+→ only planned `listing_detail`
+→ `listing_accepted`
+→ `run_completed`
+
+Stage 5 planner is intentionally simple:
+- eligible new/changed summaries;
+- discovery order;
+- first `max_detail_pages`.
+
+No Stage 6 ranking exists yet.
+
+---
+
+## 7. Stage 5 corrective behavior
+
+### Ordered detail plan
+
+Desktop coordinator uses explicit plan position.
+
+Example plan:
+
+`A, B, C`
+
+Valid sequence:
+- A accepted;
+- C rejected as out-of-order;
+- B accepted;
+- C accepted.
+
+Out-of-order detail:
+- must not write to SQLite;
+- must not advance plan position;
+- must not change counters.
+
+Plan position advances only after successful ingestion.
+
+### Exhaustion semantics
+
+`request_budget_exhausted`
+means the real aggregate protective navigation-attempt budget was exhausted.
+
+If a planned detail becomes unavailable after bounded retries while aggregate budget remains:
+- stop detail phase at the accepted prefix;
+- report `results_exhausted`;
+- do not replace it with another listing.
+
+Counters:
+- `planned_count` = full issued plan size;
+- `detail_count` = details actually accepted.
+
+---
+
+## 8. Stale extension protection
+
+Historical live issue:
+- old Chrome service worker could remain loaded after extension files changed;
+- desktop and Chrome could then use mismatched semantics.
+
+Current protection:
+- stale client/build `0.2.0` / `hunter-collector-0.2.0-plan-v1` must be rejected before `connected=True`;
+- required current identity is `0.2.1` / `hunter-collector-0.2.1-plan-v1`;
+- pairing token is preserved;
+- manifest key / extension ID are preserved.
+
+After updating packaged extension:
+1. open `chrome://extensions`;
+2. find AI Laptop Hunter Collector;
+3. press **Reload**.
+
+Do not re-pair without evidence that pairing itself is broken.
+
+Historical error:
+
+`SourceContractError: Collector progress target changed during the run`
+
+Known historical cause:
+- stale service worker sent old progress semantics.
+
+Do not weaken desktop validation to mask this class of incompatibility.
+
+---
+
+## 9. Accepted Stage 5 visible live run
+
+**FACT — owner-confirmed Stage 5 acceptance: `PASSED / ACCEPTED`.**
+
+- Windows build: accepted source HEAD `e8035570a4bd615fa82cd7d7330d1bfa7038c3f5`.
+- Chrome extension: `0.2.1`, Protocol `2.0`.
+- City: Ekibastuz.
+- Run ID: `3514b4b3c88b4b8b9c6a522ebd325431`.
+- Completion: `2026-09-30 12:01:33.863743 +05:00`.
+- Summaries persisted: `40`, linked to this run ID.
+- `detail_count`: `10`, derived from 10 distinct accepted detail snapshots linked to this run's summaries.
+- `processed_count`: `10`, derived from 10 new advertisements with corresponding snapshots.
+- Owner-visible UI: completed `10/10`; no visible runtime failure.
+- Protocol/contract errors: none recorded for this run.
+
+The issued `detail_plan` and `exhaustion_reason` are not persisted. Post-hoc ordered-plan
+reconstruction is therefore unavailable; this is not a Stage 5 acceptance blocker.
+Do not reopen Stage 5 or add protocol persistence solely for post-hoc audit.
+
+Temporary search diagnostics were removed after acceptance; collector behavior is restored
+to the accepted source baseline. The next outcome is Stage 6 design before implementation.
+
+---
+
+## 10. OLX traffic / collection envelope
+
+Current provisional envelope:
+- one category/search page per run;
+- maximum 10 detail pages;
+- minimum 10 seconds between navigation;
+- scheduled collection disabled until written OLX permission exists.
+
+Multiple configured cities must **not** multiply search pages.
+
+Current Stage 5 behavior:
+- first configured city/search only.
+
+Stage 6 responsibility:
+- rotate among enabled cities while keeping one search page per run.
+
+Do not increase traffic merely to improve ranking.
+
+---
+
+## 11. Owner buying policy
+
+Budget:
+- typical range about `40k–150/180k KZT`;
+- `180k KZT` is a soft ceiling, not an automatic hard reject.
+
+Priority:
+1. fast resale;
+2. maximum profit.
+
+Margin guidance:
+- `15k KZT net` — clearly interesting;
+- `8–10k KZT` can still be profitable, especially if fast and no stronger alternative exists;
+- do not automatically classify `8–10k` as Bad.
+
+Old hardware:
+- age alone is not a reject reason.
+
+Gaming and office laptops:
+- same economic logic;
+- compare within appropriate class.
+
+Soft brand preference:
+1. Dell
+2. Lenovo
+3. Asus
+4. HP
+5. Acer
+6. others
+
+HYDRA / no-name brands:
+- unfavorable signal, not a substitute for actual economics/evidence.
+
+Condition:
+acceptable:
+- scuffs;
+- scratches;
+- weak battery;
+- missing charger if economics remain strong.
+
+Meaningful negative:
+- missing keyboard key.
+
+Hard reject only with positive explicit evidence of:
+- cracked/broken display;
+- liquid damage;
+- no boot;
+- no display;
+- severe motherboard/power fault;
+- parts only.
+
+Baseline preparation cost:
+
+`10,000 KZT` always.
+
+Minor repair fallback:
+
+usually `+5,000 KZT` per unit when no better known real cost exists.
+
+Known real costs override fallback estimates.
+
+Quick-sale time:
+- `<=7 days` — excellent;
+- `8–21 days` — normal;
+- `>21 days` — worse.
+
+Geography:
+- default: Ekibastuz;
+- optional: Astana, Almaty, Pavlodar + Aksu;
+- no automatic expansion.
+
+v1 comparables:
+- same-city only.
+
+---
+
+## 12. Deal bands
+
+### Hot
+
+Strong margin + low risk + liquidity.
+
+### Potential
+
+Any of:
+- margin `>=15k`;
+- margin `8–15k` with fast expected resale and no stronger option;
+- high margin with material uncertainty.
+
+### Ordinary
+
+Positive economics but lower priority.
+
+### Bad
+
+- hard reject;
+- or confidently negative economics.
+
+Rule:
+
+`unknown != Bad`
+
+---
+
+## 13. Market and evidence rules
+
+- Asking price is not sold price.
+- Quick-sale estimates must be conservative.
+- Do not infer sale from disappearance.
+- Do not mix cities for v1 comparables.
+- Historical seed deals must not automatically enter live market samples.
+- Summary-only hardware evidence is weaker than detail/OCR evidence.
+- Mutable advertisement-derived GPU projections may become stale and must not become evaluation truth merely because they exist in ads.
+
+---
+
+## 14. Condition evidence rules
+
+Current parser:
+
+`condition-rules-v2`
+
+Current analyzer:
+
+`evidence-first-v4-condition-rules-v2`
+
+`no_boot` and `no_display` are distinct evidence signals, even if later mapped into a shared Stage 3 policy code.
+
+Local negations must be respected, e.g.:
+- `не донор`;
+- `не на запчасти`;
+- `не сломана петля`;
+- `не слабая батарея`;
+- `не сгорела плата`;
+- `не отсутствует клавиша`;
+- `не без зарядки`.
+
+A component-level claim such as `корпус без дефектов` is not a global clean-condition claim.
+
+OCR-only hard defect:
+- not sufficient for hard reject.
+
+Conflicting evidence:
+- lower confidence;
+- do not activate hard signal.
+
+---
+
+## 15. Seller Intelligence
+
+Current Chrome contract does not provide a stable seller ID.
+
+Therefore:
+- unknown seller remains eligible for review;
+- seller risk used in deal evaluation comes from persisted Seller Intelligence;
+- do not infer seller identity from display name.
+
+Priority:
+1. manual whitelist;
+2. manual blacklist;
+3. automatic classification.
+
+---
+
+## 16. Notifications
+
+Hot transition creates a durable notification.
+
+Transition rules:
+- non-Hot → Hot = notify;
+- Hot → Hot = no duplicate;
+- Hot → non-Hot → Hot = may notify again.
+
+Idempotency key is tied to the exact evaluation.
+
+Pending Hot notification becomes superseded if:
+- listing is no longer Hot;
+- seller is no longer eligible.
+
+Windows and Telegram notification text uses:
+- asking price;
+- quick-sale range;
+- margin;
+- confidence;
+- URL.
+
+Do not use legacy numeric rating as notification truth.
+
+---
+
+## 17. Human labels / future learning
+
+Human labels:
+- `hot`
+- `potential`
+- `ordinary`
+- `bad`
+
+Labels are append-only.
+
+Rough calibration guidance:
+- `50–100` labels: initial calibration;
+- around `300`: more reliable personalization.
+
+The program must remain useful before labels.
+
+Never train on the system's own predictions.
+
+---
+
+## 18. Codex execution rules for this project
+
+Codex works only on the active project branch unless explicitly told otherwise.
+
+For each material task:
+- verify exact branch;
+- verify exact HEAD;
+- verify tracked tree is clean;
+- keep scope narrow;
+- one material outcome;
+- no unrelated cleanup;
+- targeted tests during implementation;
+- full gate once before requesting commit authorization;
+- Chrome suite only when Chrome/protocol changes;
+- migration tests only when schema migration changes;
+- Windows package only when packaging/runtime assets/dependencies/migrations/extension packaging/version/entrypoints/release milestone justify it.
+
+After ordinary business-logic changes, do not wait for Windows packaging without reason.
+
+After push, do not poll CI repeatedly. Main/CTO checks CI.
+
+After three materially similar failures:
+- stop repeating the same hypothesis;
+- inspect assumptions/environment;
+- choose a different diagnostic path.
+
+No commit, push, deploy, destructive action, or external mutation without explicit owner authorization.
+
+---
+
+## 19. Installed build history
+
+The last earlier live-tested Windows build was based on:
+
+`b1bfc319febd1d4db89131245f16afe1b9010fc1`
+
+Installer tag:
+
+`windows-test-b1bfc319febd1d4db89131245f16afe1b9010fc1`
+
+That build belongs to the old Protocol 1 era and is not sufficient for Stage 5 acceptance.
+
+The accepted Stage 5 visible run used the Windows build from the current corrective HEAD;
+see section 9 for its accepted live evidence.
+
+---
+
+## 20. Current release-state ledger
+
+As of 2026-09-30:
+
+- Stage 1: `ACCEPTED`
+- Stage 2: `ACCEPTED`
+- Stage 3: `ACCEPTED`
+- Stage 4A: `ACCEPTED`
+- Stage 4B: `ACCEPTED`
+- Stage 5 source: `IMPLEMENTED`
+- Stage 5 local/CI gates: `VERIFIED`
+- Stage 5 branch: `PUSHED`
+- Stage 5 Windows package job: `SUCCESS`
+- Stage 5 visible Windows+Chrome acceptance: `PASSED / ACCEPTED`
+- Stage 6: `DESIGN / PRE-IMPLEMENTATION` (design and implementation not started)
+- Stage 7: `NOT STARTED`
+
+Stage 5 visible acceptance is complete. This does not authorize a new deployment or release.
+
+---
+
+## 21. Known unknowns / do not assume
+
+**UNKNOWN unless freshly verified:**
+- user's current locally installed Windows build version;
+- user's currently loaded Chrome service-worker instance;
+- local tracked/untracked state on the user's machine beyond GitHub branch state;
+- changes to local SQLite contents after the accepted live run recorded in section 9;
+- current local configured cities/searches unless observed during acceptance;
+- any OLX permission beyond the documented provisional restrictions.
+
+Do not infer these from repository defaults or old screenshots.
+
+---
+
+## 22. One next outcome
+
+**WIP = 1**
+
+**Stage 6 DESIGN / PRE-IMPLEMENTATION**.
+
+Stage 5 is accepted. Stage 6 design and implementation have not started.
+Do not implement Stage 6 before its design is approved.
