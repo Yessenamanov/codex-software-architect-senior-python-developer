@@ -3,15 +3,22 @@ from datetime import UTC, datetime, timedelta
 from hashlib import sha256
 from pathlib import Path
 
+import pytest
+
 from ai_laptop_hunter.application.collector_run import CollectorRunCoordinator
 from ai_laptop_hunter.application.ingestion import IngestOlxListing
 from ai_laptop_hunter.application.market_summary import ObserveMarketSummary
 from ai_laptop_hunter.application.quick_sale_market import EstimateQuickSaleForListing
+from ai_laptop_hunter.application.summary_detail_plan import PlanSummaryDetails
+from ai_laptop_hunter.domain.errors import SourceContractError
 from ai_laptop_hunter.domain.geography import normalize_city
+from ai_laptop_hunter.domain.listings import ListingSummary
 from ai_laptop_hunter.domain.quick_sale import QuickSaleMarketEstimator
+from ai_laptop_hunter.domain.summary_pre_rank import SummaryPreRanker
 from ai_laptop_hunter.infrastructure.collector.protocol import (
     PROTOCOL_VERSION,
     DetailPlanMessage,
+    ListingAcceptedMessage,
     ListingDetailMessage,
     ListingDetailPayload,
     ListingSummaryMessage,
@@ -38,9 +45,11 @@ TITLE = "Dell Latitude 7420 Intel Core i5-1135G7 Intel Iris Xe 16 GB RAM 512 GB 
 def _coordinator(connection: sqlite3.Connection, times: list[datetime]) -> CollectorRunCoordinator:
     listings = SQLiteListingRepository(connection)
     market = SQLiteMarketSummaryRepository(connection)
+    catalog = load_hardware_catalog(ROOT / "resources" / "hardware_catalog.v1.json")
+    policy = load_deal_policy(ROOT / "resources" / "deal_policy.v1.json")
     observer = ObserveMarketSummary(
         market,
-        load_hardware_catalog(ROOT / "resources" / "hardware_catalog.v1.json"),
+        catalog,
         load_knowledge_base(ROOT / "resources" / "knowledge_base.json"),
     )
     return CollectorRunCoordinator(
@@ -48,6 +57,9 @@ def _coordinator(connection: sqlite3.Connection, times: list[datetime]) -> Colle
         IngestOlxListing(listings),
         allowed_cities=("Экибастуз",),
         market_observer=observer,
+        summary_planner=PlanSummaryDetails(
+            market, QuickSaleMarketEstimator(policy, catalog), SummaryPreRanker(policy)
+        ),
         clock=lambda: times[0],
     )
 
@@ -347,4 +359,104 @@ def test_persisted_same_city_estimate_never_reads_seed_deals(tmp_path: Path) -> 
     assert estimate.comparable_listing_ids == ("a", "b", "c", "d")
     assert estimate.coverage_limited is True
     assert market.candidate("missing") is None
+    connection.close()
+
+
+@pytest.mark.parametrize("budget", [2, 5, 10])
+def test_ranked_plan_uses_all_summaries_and_preserves_strict_detail_flow(
+    tmp_path: Path, budget: int
+) -> None:
+    connection = initialize_database(tmp_path / "ranked.sqlite3")
+    coordinator = _coordinator(connection, [NOW])
+    _start(coordinator, "ranked", max_detail_pages=budget)
+    summaries = (
+        _summary("ranked", listing_id="weak", price="150 000 тг."),
+        _summary("ranked", listing_id="unknownFirst", title="Notebook"),
+        *(_summary("ranked", listing_id=f"known{index}", price="100 000 тг.")
+          for index in range(9)),
+        _summary("ranked", listing_id="unknownSecond", title="Notebook"),
+        _summary("ranked", listing_id="strong", price="60 000 тг."),
+        _summary("ranked", listing_id="outside", city="Астана - Сегодня"),
+    )
+    for summary in summaries:
+        assert isinstance(coordinator.handle(summary), SummaryAckMessage)
+    assert coordinator.snapshot().state == "summary"
+    assert connection.execute("SELECT COUNT(*) FROM market_summaries").fetchone() == (13,)
+    before_plan = list(connection.iterdump())
+    before_changes = connection.total_changes
+    plan = _plan(coordinator, "ranked", count=len(summaries))
+    slots = 2 if budget == 10 else int(budget >= 5)
+    expected = ("strong",) + tuple(f"known{index}" for index in range(budget - slots - 1))
+    expected += ("unknownFirst", "unknownSecond")[:slots]
+    assert plan.listing_ids == expected
+    assert plan.detail_budget == budget
+    assert connection.total_changes == before_changes
+    assert list(connection.iterdump()) == before_plan
+    assert connection.execute("SELECT COUNT(*) FROM deal_evaluations").fetchone() == (0,)
+
+    def detail_for(listing_id: str) -> ListingDetailMessage:
+        summary = next(item.listing for item in summaries if item.listing.listing_id == listing_id)
+        detail = _detail("ranked")
+        return detail.model_copy(update={"listing": detail.listing.model_copy(update={
+            "listing_id": listing_id,
+            "listing_url": summary.listing_url,
+            "title": summary.title,
+            "price_text": summary.price_text,
+        })})
+
+    before_snapshot = coordinator.snapshot()
+    with pytest.raises(SourceContractError, match="out of order"):
+        coordinator.handle(detail_for(expected[1]))
+    with pytest.raises(SourceContractError, match="unrequested"):
+        coordinator.handle(detail_for("weak"))
+    assert connection.total_changes == before_changes
+    assert list(connection.iterdump()) == before_plan
+    assert coordinator.snapshot() == before_snapshot
+    for listing_id in expected:
+        accepted = coordinator.handle(detail_for(listing_id))
+        assert isinstance(accepted, ListingAcceptedMessage)
+        assert accepted.counts_toward_limit
+    assert connection.execute("SELECT COUNT(*) FROM listing_snapshots").fetchone() == (budget,)
+    connection.close()
+
+
+def test_planner_reads_each_city_once_and_never_pools_other_cities(tmp_path: Path) -> None:
+    connection = initialize_database(tmp_path / "city-ranking.sqlite3")
+    coordinator = _coordinator(connection, [NOW])
+    _start(coordinator, "cities")
+    coordinator.handle(_summary("cities", listing_id="candidate"))
+    catalog = load_hardware_catalog(ROOT / "resources" / "hardware_catalog.v1.json")
+    policy = load_deal_policy(ROOT / "resources" / "deal_policy.v1.json")
+    market = SQLiteMarketSummaryRepository(connection)
+    observer = ObserveMarketSummary(
+        market, catalog, load_knowledge_base(ROOT / "resources" / "knowledge_base.json")
+    )
+    for index in range(8):
+        observer.execute(
+            ListingSummary(
+                f"other-city-{index}", "https://www.olx.kz/", TITLE, "500 000 тг.",
+                "Астана - Сегодня", None,
+            ),
+            observed_at=NOW, run_id="older", source_parser_version="test",
+            search_minimum_price_minor=None, search_maximum_price_minor=None,
+            search_bounds_known=True,
+        )
+    assert EstimateQuickSaleForListing(
+        market, QuickSaleMarketEstimator(policy, catalog)
+    ).execute("candidate", as_of=NOW) is None
+    assert _plan(coordinator, "cities").listing_ids == ("candidate",)
+    queries: list[str] = []
+    connection.set_trace_callback(queries.append)
+    planner = PlanSummaryDetails(
+        market, QuickSaleMarketEstimator(policy, catalog), SummaryPreRanker(policy)
+    )
+    summaries = tuple(
+        ListingSummary(listing_id, "https://www.olx.kz/", TITLE, "175 000 тг.",
+                       "Экибастуз - Сегодня", None)
+        for listing_id in ("candidate", "missing")
+    )
+    before_changes = connection.total_changes
+    assert planner.execute(summaries, max_detail_pages=5, as_of=NOW) == ("candidate", "missing")
+    assert len([query for query in queries if "SELECT m.listing_id" in query]) == 1
+    assert connection.total_changes == before_changes
     connection.close()

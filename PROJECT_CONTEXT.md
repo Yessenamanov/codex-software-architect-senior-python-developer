@@ -193,20 +193,28 @@ Owner-confirmed on 2026-09-30; accepted live-run evidence is recorded in section
 
 ### Stage 6
 
-`NOT STARTED`
+Design: `APPROVED / DESIGN COMPLETE`.
 
-Next outcome: `Stage 6 DESIGN / PRE-IMPLEMENTATION`.
-Stage 6 design and implementation have not started.
+Stage 6A deterministic summary pre-ranking: `IMPLEMENTED LOCALLY, PENDING CTO VERIFICATION`.
+- all eligible summaries are ranked after the summary phase completes;
+- exploit pool contains only usable estimates (estimate exists and asking price is known/positive);
+  order: margin low descending, margin base descending,
+  confidence high/medium/low, comparator A/B/C/D, policy brand preference, discovery order;
+- preliminary margins subtract asking price and the existing policy baseline preparation cost;
+- exploration: no usable estimate, then ambiguous/incomplete hardware, then any remainder;
+  preserve discovery order within each category;
+- exploration slots: 2 for budget >=10, 1 for budget 5–9, 0 below 5;
+  fill all remaining capacity from unselected candidates in exploration order, without duplicates;
+- preliminary economics are ephemeral selection inputs, never final deal bands or notifications;
+- targeted local verification: 65 tests passed; corrective Python files pass Ruff;
+  production ranker passes strict mypy;
+- Protocol 2.0, Chrome, final evaluations, and the navigation/traffic envelope are unchanged.
 
-Planned Stage 6 scope:
-- deterministic Hunter pre-ranking;
-- choose best details only after reviewing all summaries;
-- target selection approximately `8 exploit + 2 exploration`;
-- preserve current navigation/traffic envelope;
-- one search page per run;
-- city rotation across enabled cities;
-- no ML;
-- deterministic and explainable behavior.
+Owner-locked geography: search only cities explicitly enabled by the owner;
+no automatic geography expansion. Stage 6A does not change search settings or city selection.
+
+Stage 6B rotation across owner-enabled cities: `NOT STARTED`.
+Stage 7 and ML remain out of scope.
 
 ### Stage 7
 
@@ -253,12 +261,13 @@ Expected flow:
 → `listing_accepted`
 → `run_completed`
 
-Stage 5 planner is intentionally simple:
+Stage 5 baseline planner was intentionally simple:
 - eligible new/changed summaries;
 - discovery order;
 - first `max_detail_pages`.
 
-No Stage 6 ranking exists yet.
+Stage 6A now replaces the desktop selection step with deterministic summary pre-ranking
+after all summaries arrive; the strict ordered detail flow above remains unchanged.
 
 ---
 
@@ -351,7 +360,7 @@ reconstruction is therefore unavailable; this is not a Stage 5 acceptance blocke
 Do not reopen Stage 5 or add protocol persistence solely for post-hoc audit.
 
 Temporary search diagnostics were removed after acceptance; collector behavior is restored
-to the accepted source baseline. The next outcome is Stage 6 design before implementation.
+to the accepted source baseline. Current Stage 6A status is recorded in section 5.
 
 ---
 
@@ -368,8 +377,11 @@ Multiple configured cities must **not** multiply search pages.
 Current Stage 5 behavior:
 - first configured city/search only.
 
-Stage 6 responsibility:
-- rotate among enabled cities while keeping one search page per run.
+Owner-locked geography:
+- search only cities explicitly enabled by the owner; no automatic geography expansion;
+- if only one city is enabled, only that city is searched;
+- Stage 6B will rotate across owner-enabled cities while keeping one search page per run;
+- Stage 6B is `NOT STARTED`; Stage 6A preserves the current city-selection behavior.
 
 Do not increase traffic merely to improve ranking.
 
@@ -646,7 +658,9 @@ As of 2026-09-30:
 - Stage 5 branch: `PUSHED`
 - Stage 5 Windows package job: `SUCCESS`
 - Stage 5 visible Windows+Chrome acceptance: `PASSED / ACCEPTED`
-- Stage 6: `DESIGN / PRE-IMPLEMENTATION` (design and implementation not started)
+- Stage 6 design: `APPROVED / DESIGN COMPLETE`
+- Stage 6A pre-ranking: `IMPLEMENTED LOCALLY, PENDING CTO VERIFICATION`
+- Stage 6B city rotation: `NOT STARTED`
 - Stage 7: `NOT STARTED`
 
 Stage 5 visible acceptance is complete. This does not authorize a new deployment or release.
@@ -671,7 +685,8 @@ Do not infer these from repository defaults or old screenshots.
 
 **WIP = 1**
 
-**Stage 6 DESIGN / PRE-IMPLEMENTATION**.
+**Stage 6A CTO verification**.
 
-Stage 5 is accepted. Stage 6 design and implementation have not started.
-Do not implement Stage 6 before its design is approved.
+Stage 6 design is approved. Stage 6A is implemented locally with targeted tests passing.
+The full gate remains deferred until Main/CTO reviews the implementation and requests it.
+Stage 6B city rotation and Stage 7 remain `NOT STARTED`.

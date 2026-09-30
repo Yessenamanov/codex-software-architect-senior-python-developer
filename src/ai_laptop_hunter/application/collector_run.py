@@ -12,6 +12,7 @@ from uuid import uuid4
 
 from ai_laptop_hunter.application.ingestion import IngestOlxListing
 from ai_laptop_hunter.application.market_summary import ObserveMarketSummary
+from ai_laptop_hunter.application.summary_detail_plan import PlanSummaryDetails
 from ai_laptop_hunter.domain.errors import SourceContractError
 from ai_laptop_hunter.domain.geography import normalize_city
 from ai_laptop_hunter.domain.listings import ListingDetails, ListingSummary
@@ -68,6 +69,7 @@ class CollectorRunCoordinator:
         minimum_price: int | None = None,
         maximum_price: int | None = None,
         market_observer: ObserveMarketSummary | None = None,
+        summary_planner: PlanSummaryDetails | None = None,
         clock: Callable[[], datetime] | None = None,
     ) -> None:
         self._repository = repository
@@ -77,6 +79,7 @@ class CollectorRunCoordinator:
         self._minimum_price = minimum_price
         self._maximum_price = maximum_price
         self._market_observer = market_observer
+        self._summary_planner = summary_planner
         self._clock = clock or (lambda: datetime.now(UTC))
         self._search_bounds: dict[str, tuple[int | None, int | None, bool]] = {}
         self._run_id: str | None = None
@@ -206,7 +209,15 @@ class CollectorRunCoordinator:
             self._require_state(message.run_id, "summary")
             if message.discovered_count != len(self._summaries):
                 raise SourceContractError("Summary phase discovery count does not match summaries")
-            self._detail_plan = tuple(self._eligible_ids[: self._target_count])
+            self._detail_plan = (
+                tuple(self._eligible_ids[: self._target_count])
+                if self._summary_planner is None
+                else self._summary_planner.execute(
+                    tuple(self._summaries[listing_id] for listing_id in self._eligible_ids),
+                    max_detail_pages=self._target_count,
+                    as_of=self._clock(),
+                )
+            )
             self._state = "detail"
             self._phase = "detail"
             return DetailPlanMessage(
