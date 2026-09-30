@@ -20,9 +20,9 @@ def test_parses_strict_hello_without_exposing_token() -> None:
                 "protocol_version": "2.0",
                 "request_id": "request-1",
                 "extension_id": "a" * 32,
-                "client_version": "0.2.0",
+                "client_version": "0.2.1",
                 "collector_contract_version": "summary-detail-plan-v1",
-                "client_build_id": "hunter-collector-0.2.0-plan-v1",
+                "client_build_id": "hunter-collector-0.2.1-plan-v1",
                 "capabilities": ["summary_phase", "ordered_detail_plan", "strict_detail_plan"],
                 "token": "secret-value-which-is-long-enough-123456",
             }
@@ -38,6 +38,8 @@ def test_parses_strict_hello_without_exposing_token() -> None:
     ("field", "value"),
     [
         ("protocol_version", "1.0"),
+        ("client_version", "0.2.0"),
+        ("client_build_id", "hunter-collector-0.2.0-plan-v1"),
         ("collector_contract_version", "legacy"),
         ("client_build_id", "stale-worker"),
         ("capabilities", ["summary_phase", "ordered_detail_plan"]),
@@ -47,9 +49,9 @@ def test_parses_strict_hello_without_exposing_token() -> None:
 def test_rejects_stale_or_incomplete_hello(field: str, value: object) -> None:
     payload: dict[str, object] = {
         "type": "hello", "protocol_version": "2.0", "request_id": "hello",
-        "extension_id": "a" * 32, "client_version": "0.2.0",
+        "extension_id": "a" * 32, "client_version": "0.2.1",
         "collector_contract_version": "summary-detail-plan-v1",
-        "client_build_id": "hunter-collector-0.2.0-plan-v1",
+        "client_build_id": "hunter-collector-0.2.1-plan-v1",
         "capabilities": ["summary_phase", "ordered_detail_plan", "strict_detail_plan"],
         "token": "x" * 32,
     }

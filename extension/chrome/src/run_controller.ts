@@ -157,8 +157,6 @@ export class CollectorRunController {
           processed_count: 0, detail_budget: request.max_detail_pages,
         }));
       }
-    } else {
-      exhaustionReason = "request_budget_exhausted";
     }
     const plan = await Promise.race([
       this.transport.requestDetailPlan(envelope({
@@ -179,8 +177,8 @@ export class CollectorRunController {
       await this.politeDelay(request.minimum_delay_ms, request);
       const detailResult = await this.collectOneDetail(listing, request);
       if (detailResult === null) {
-        exhaustionReason = "request_budget_exhausted";
-        continue;
+        // No skip acknowledgement exists: only the accepted plan prefix may be submitted.
+        break;
       }
       const accepted = await this.transport.submitDetail(
         detailMessage(request.run_id, detailResult), request.navigation_timeout_ms,

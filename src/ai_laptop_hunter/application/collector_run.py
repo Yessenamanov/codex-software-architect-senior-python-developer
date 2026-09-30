@@ -92,6 +92,7 @@ class CollectorRunCoordinator:
         self._summaries: dict[str, ListingSummary] = {}
         self._eligible_ids: list[str] = []
         self._detail_plan: tuple[str, ...] | None = None
+        self._detail_plan_position = 0
         self._detail_ingested: set[str] = set()
         self._processed_ids: set[str] = set()
 
@@ -135,6 +136,7 @@ class CollectorRunCoordinator:
         self._summaries.clear()
         self._eligible_ids.clear()
         self._detail_plan = None
+        self._detail_plan_position = 0
         self._detail_ingested.clear()
         self._processed_ids.clear()
         return message
@@ -357,6 +359,11 @@ class CollectorRunCoordinator:
             raise SourceContractError("Collector sent unrequested listing details")
         if listing.listing_id in self._detail_ingested:
             raise SourceContractError("Collector repeated listing details in one run")
+        if (
+            self._detail_plan_position >= len(self._detail_plan)
+            or listing.listing_id != self._detail_plan[self._detail_plan_position]
+        ):
+            raise SourceContractError("Collector sent listing details out of order")
         if message.observed_at.tzinfo is None:
             raise SourceContractError("Collector observation timestamp has no timezone")
         result = self._ingestion.execute(
@@ -375,6 +382,7 @@ class CollectorRunCoordinator:
         if result.created_snapshot and self._observation_recorded is not None:
             self._observation_recorded(result)
         self._detail_ingested.add(listing.listing_id)
+        self._detail_plan_position += 1
         counts_toward_limit = (
             result.created_snapshot
             and listing.listing_id not in self._processed_ids

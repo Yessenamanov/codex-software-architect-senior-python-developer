@@ -250,8 +250,8 @@ strict protocol 2.0; visible Windows+Chrome v2 acceptance is pending. A 2026-09-
 proved that JSON shape alone is insufficient: an older cached extension used different progress
 semantics while reporting the same protocol/client version.
 
-Protocol 2.0 requires client version `0.2.0`, contract `summary-detail-plan-v1`, build identity
-`hunter-collector-0.2.0-plan-v1`, and all three capabilities: `summary_phase`,
+Protocol 2.0 requires client version `0.2.1`, contract `summary-detail-plan-v1`, build identity
+`hunter-collector-0.2.1-plan-v1`, and all three capabilities: `summary_phase`,
 `ordered_detail_plan`, `strict_detail_plan`. Invalid or unknown hello fields are rejected before
 `connected=True` and before `run_requested`; the pairing token and extension ID remain reusable.
 
@@ -259,14 +259,19 @@ The flow is `listing_summary` -> `summary_ack` for every unique summary, then
 `summary_phase_complete` -> one `detail_plan` containing ordered listing IDs, then planned
 `listing_detail` -> `listing_accepted`. The Stage 5 planner uses existing city/price/fingerprint
 eligibility and discovery order, capped by `max_detail_pages`. Summary evidence persists even when
-no detail is planned. No detail can be ingested before the plan or outside it.
+no detail is planned. No detail can be ingested before the plan or outside it. An explicit desktop
+plan position
+accepts only the next ID and advances after successful ingestion; rejected details have no
+persistence or counter effects. An unavailable planned detail stops Chrome at the accepted
+prefix: `results_exhausted` below the aggregate attempt budget, `request_budget_exhausted` only
+at actual aggregate budget exhaustion. The issued plan count remains unchanged.
 
 Progress exposes `phase`, `discovered_count`, `planned_count`, `detail_count`,
 `processed_count`, and `detail_budget`; UI `completed/total` means processed details/configured
 detail budget in every phase. Completion reports the same counts and exhaustion reason. The
 provisional envelope is one search page per run; Stage 5 selects the first configured city when
-several are enabled. Stage 6 will add deterministic Hunter pre-ranking, 8+2 exploit/explore, and
-city rotation while keeping the one-page envelope.
+several are enabled. Only after visible Stage 5 acceptance, Stage 6 will add deterministic Hunter
+pre-ranking, 8+2 exploit/explore, and city rotation while keeping the one-page envelope.
 
 Any future summary-market table is source evidence for retention purposes. Source title/URL and
 other retained source fields follow the same approval-gated redaction policy; permitted

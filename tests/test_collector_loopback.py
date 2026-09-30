@@ -55,9 +55,9 @@ async def _authenticate(websocket: Any, extension_id: str, token: str) -> None:
         "protocol_version": "2.0",
         "request_id": "one",
         "extension_id": extension_id,
-        "client_version": "0.2.0",
+        "client_version": "0.2.1",
         "collector_contract_version": "summary-detail-plan-v1",
-        "client_build_id": "hunter-collector-0.2.0-plan-v1",
+        "client_build_id": "hunter-collector-0.2.1-plan-v1",
         "capabilities": ["summary_phase", "ordered_detail_plan", "strict_detail_plan"],
         "token": token,
     }
@@ -80,6 +80,9 @@ async def _exercise_contract_reconnect(tmp_path: Path, port: int) -> None:
     try:
         for override in (
             {"protocol_version": "1.0"},
+            {"client_version": "0.2.0", "client_build_id": "hunter-collector-0.2.0-plan-v1"},
+            {"client_version": "0.2.0"},
+            {"client_build_id": "hunter-collector-0.2.0-plan-v1"},
             {"collector_contract_version": "stale"},
             {"client_build_id": "stale"},
             {"capabilities": ["summary_phase"]},
@@ -87,9 +90,9 @@ async def _exercise_contract_reconnect(tmp_path: Path, port: int) -> None:
             async with connect(url, origin=origin) as websocket:
                 hello = {
                     "type": "hello", "protocol_version": "2.0", "request_id": "hello",
-                    "extension_id": extension_id, "client_version": "0.2.0",
+                    "extension_id": extension_id, "client_version": "0.2.1",
                     "collector_contract_version": "summary-detail-plan-v1",
-                    "client_build_id": "hunter-collector-0.2.0-plan-v1",
+                    "client_build_id": "hunter-collector-0.2.1-plan-v1",
                     "capabilities": ["summary_phase", "ordered_detail_plan", "strict_detail_plan"],
                     "token": token,
                 }

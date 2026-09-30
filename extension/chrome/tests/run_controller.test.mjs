@@ -52,7 +52,7 @@ class Transport {
     this.sent.push(message);
     if (this.onPlan) await this.onPlan();
     return { type: "detail_plan", run_id: message.run_id, reply_to: message.request_id,
-      listing_ids: this.planIds, detail_budget: 2 };
+      listing_ids: this.planIds, detail_budget: this.detailBudget ?? 2 };
   }
   async submitDetail(message) {
     this.sent.push(message);
@@ -118,14 +118,67 @@ test("cancellation while awaiting plan opens no details", async () => {
   assert.equal(transport.sent.at(-1).type, "run_cancelled");
 });
 
-test("missing planned listing is not replaced", async () => {
+for (const [code, attempts] of [["listing_removed", 1], ["navigation_timeout", 3]]) {
+  test(`${code} below aggregate budget stops the plan with truthful counters`, async () => {
+    const browser = new Browser();
+    const original = browser.collectDetail.bind(browser);
+    browser.collectDetail = async (url) => {
+      if (url === listing("id1").listing_url) {
+        browser.detailCalls.push(url);
+        throw new BrowserCollectionError(code, "unavailable");
+      }
+      return original(url);
+    };
+    const transport = new Transport();
+    transport.planIds = ["id3", "id1", "id2"];
+    transport.detailBudget = 3;
+    const controller = new CollectorRunController(browser, transport, () => Date.parse(observedAt), async () => {});
+    await controller.start({ ...request(), max_detail_pages: 3 });
+    assert.deepEqual(browser.detailCalls, [listing("id3").listing_url,
+      ...Array(attempts).fill(listing("id1").listing_url)]);
+    const completed = transport.sent.at(-1);
+    assert.equal(completed.type, "run_completed");
+    assert.equal(completed.discovered_count, 3);
+    assert.equal(completed.planned_count, 3);
+    assert.equal(completed.detail_count, 1);
+    assert.equal(completed.processed_count, 1);
+    assert.equal(completed.detail_budget, 3);
+    assert.equal(completed.exhaustion_reason, "results_exhausted");
+    assert.doesNotMatch(controller.status.detail, /защитный лимит/);
+  });
+}
+
+test("aggregate navigation budget counts retries and completes with accepted prefix", async () => {
   const browser = new Browser();
-  browser.detailError = new BrowserCollectionError("listing_removed", "gone");
+  browser.listings = Array.from({ length: 172 }, (_, index) => listing(`id${index}`));
+  const original = browser.collectDetail.bind(browser);
+  const attempts = new Map();
+  browser.collectDetail = async (url) => {
+    const attempt = (attempts.get(url) ?? 0) + 1;
+    attempts.set(url, attempt);
+    if (attempt < 3) {
+      browser.detailCalls.push(url);
+      throw new BrowserCollectionError("navigation_timeout", "retry");
+    }
+    return original(url);
+  };
   const transport = new Transport();
-  await new CollectorRunController(browser, transport, () => Date.parse(observedAt)).start(request());
-  assert.equal(browser.detailCalls.length, 2);
-  assert.equal(transport.sent.at(-1).detail_count, 0);
-  assert.equal(transport.sent.at(-1).exhaustion_reason, "request_budget_exhausted");
+  transport.planIds = browser.listings.map((item) => item.listing_id);
+  transport.detailBudget = 172;
+  const controller = new CollectorRunController(browser, transport, () => Date.parse(observedAt), async () => {});
+  await controller.start({ ...request(), max_detail_pages: 172 });
+  assert.equal(browser.searchCalls.length + browser.detailCalls.length, 512);
+  assert.equal(attempts.get(listing("id170").listing_url), 1);
+  assert.equal(attempts.has(listing("id171").listing_url), false);
+  const completed = transport.sent.at(-1);
+  assert.equal(completed.type, "run_completed");
+  assert.equal(completed.discovered_count, 172);
+  assert.equal(completed.planned_count, 172);
+  assert.equal(completed.detail_count, 170);
+  assert.equal(completed.processed_count, 170);
+  assert.equal(completed.detail_budget, 172);
+  assert.equal(completed.exhaustion_reason, "request_budget_exhausted");
+  assert.match(controller.status.detail, /защитный лимит/);
 });
 
 test("CAPTCHA remains a circuit breaker", async () => {

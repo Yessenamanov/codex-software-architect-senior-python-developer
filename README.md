@@ -293,6 +293,7 @@ Stage 4A stores append-only/versioned deal evaluations with policy/catalog conte
 reads Hot/Potential from the latest persisted batch. Stage 4B implements current-snapshot,
 rule-aware condition assertions, persisted seller-risk provenance, and recoverable Hot-transition
 notifications through migration 0012. Stage 4 is complete. Stage 5 collector protocol 2.0 is
-implemented locally; visible Windows+Chrome v2 acceptance remains. Stage 6 adds deterministic
+source complete after corrective; visible Windows+Chrome v2 acceptance remains. Only after Stage 5
+acceptance, Stage 6 adds deterministic
 Hunter pre-ranking and 8+2 selection inside the existing navigation envelope. The complete logical audit is in
 [docs/LOGIC_AUDIT_2026-09-28.md](docs/LOGIC_AUDIT_2026-09-28.md).

@@ -1,6 +1,7 @@
 # AI Laptop Hunter Chrome Collector — technical specification
 
-Status: protocol 2.0 implemented in source; visible Windows+Chrome v2 acceptance pending.
+Status: Stage 4 complete; Stage 5 source implementation complete after corrective;
+visible Windows+Chrome Protocol 2.0 acceptance pending. Stage 6 starts only after Stage 5 acceptance.
 The prior protocol 1.0 collector was live-tested; its stale-worker incident is documented below.
 Decision date: 2026-09-05  
 Owner: AI Laptop Hunter  
@@ -106,18 +107,23 @@ couples installation to the final extension ID.
 
 ### 5.2 Message contract
 
-Required message families:
+Implemented strict Protocol 2.0 messages:
 
-- `hello` / `hello_ack`: version and capability negotiation.
-- `searches_snapshot`: full enabled search configuration with revision number.
-- `run_requested`: run ID, search IDs, and deadline.
-- `run_started`, `run_progress`, `run_completed`, `run_failed`, `run_cancelled`.
-- `listing_summary`: source URL, stable listing ID, title, explicit price text, location/date
-  text, preview image URL, source search ID, observed timestamp, parser contract version.
-- `listing_detail`: matching listing ID/URL, title, explicit price text, description,
-  publication text, photo URLs, source timestamp, parser contract version.
-- `collector_health`: extension/browser version, last success, last typed error, CAPTCHA or
-  access-denial state, and fixture-contract version.
+- `hello` / `hello_ack`: exact client, contract, build, and capability validation.
+- `ping` / `pong`: authenticated connection liveness.
+- `run_requested`: one search, run ID, deadline, detail budget, timeout, and minimum delay.
+- `cancel_run`: desktop cancellation request.
+- `run_started`: extension acknowledgement of run start.
+- `listing_summary` / `summary_ack`: summary evidence and persistence acknowledgement.
+- `summary_phase_complete` / `detail_plan`: summary count and one ordered desktop plan.
+- `listing_detail` / `listing_accepted`: planned detail and transactional ingestion acknowledgement.
+- `run_progress`: phase and discovery, plan, detail, processed, and budget counters.
+- `run_completed`: truthful final counters and exhaustion reason.
+- `run_failed`: typed terminal failure.
+- `run_cancelled`: terminal cancellation acknowledgement.
+
+Historical/planned concepts `searches_snapshot` and `collector_health` are not implemented
+Protocol 2.0 messages. Search configuration travels in `run_requested`.
 
 Current protocol 2.0 parsing is strict: unknown fields are rejected. There is no implicit
 minor-version unknown-field compatibility. Missing required fields, invalid types, non-OLX
@@ -126,22 +132,27 @@ are mandatory.
 
 A breaking schema **or semantic** change requires a protocol-version bump. The 2026-09-19 live
 mixed-version incident showed why: a stale cached service worker could still authenticate while
-using older progress semantics. Protocol 2.0 requires client version `0.2.0`, contract
-`summary-detail-plan-v1`, build `hunter-collector-0.2.0-plan-v1`, and capabilities
+using older progress semantics. Protocol 2.0 requires client version `0.2.1`, contract
+`summary-detail-plan-v1`, build `hunter-collector-0.2.1-plan-v1`, and capabilities
 `summary_phase`, `ordered_detail_plan`, `strict_detail_plan`. Incompatibility rejects the hello
 before connection and run start; the loaded extension stops reconnecting and asks for reload/update.
 
 ## 6. Collection workflow
 
 1. Hunter starts the loopback endpoint and scheduler.
-2. The extension connects, authenticates, and receives the current searches revision.
+2. The extension connects and authenticates with the exact current client/build identity.
 3. At the requested interval, Hunter creates a durable run ID.
 4. The extension visits one configured search URL in a controlled tab.
 5. The search script waits for a proven completion condition, then extracts visible cards.
 6. The extension submits every valid unique summary and receives `summary_ack`; desktop persists
    lightweight market evidence before any detail navigation.
 7. The extension sends `summary_phase_complete`; desktop returns one ordered `detail_plan`.
-   Chrome visits only planned IDs in that order, with no replacements.
+   Chrome visits only planned IDs in that order, with no replacements. Desktop accepts only
+   the next not-yet-ingested ID; rejected details do not advance the plan or write to SQLite.
+   If a planned detail is unavailable after bounded retries, Chrome ends the detail phase with
+   the accepted prefix. It reports `results_exhausted` below the aggregate navigation budget;
+   `request_budget_exhausted` means the aggregate protective attempt budget was exhausted.
+   `planned_count` retains the full issued plan size and `detail_count` counts accepted details.
 8. The desktop validates and persists the observation transactionally.
 9. Seller gating runs before downloading photos or invoking OCR.
 10. The extension closes only tabs it created and reports the final run state.
@@ -304,7 +315,8 @@ only, sequential collection, and no CAPTCHA bypass requirement.
 
 ## 13. Implemented protocol 2.0 — summary-first detail planning
 
-Stage 5 implements the transport boundary. A visible Windows+Chrome v2 acceptance run remains.
+Stage 5 source implementation is complete after corrective. A visible Windows+Chrome Protocol 2.0
+acceptance run remains; Stage 6 starts only after Stage 5 acceptance.
 
 Within the same configured/authorized navigation envelope:
 1. extension visits the permitted search page and submits all valid summaries from that page;

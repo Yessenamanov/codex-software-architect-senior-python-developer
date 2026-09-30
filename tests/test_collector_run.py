@@ -88,6 +88,74 @@ def test_plan_budget_is_discovery_order_not_processed_count(tmp_path: Path) -> N
     connection.close()
 
 
+@pytest.mark.parametrize("reject_out_of_order", [False, True])
+def test_detail_plan_accepts_only_the_next_id_without_rejected_writes(
+    tmp_path: Path, reject_out_of_order: bool
+) -> None:
+    connection = initialize_database(tmp_path / "application.sqlite3")
+    recorded: list[ObservationResult] = []
+    repository = SQLiteListingRepository(connection)
+    coordinator = CollectorRunCoordinator(repository, IngestOlxListing(repository), recorded.append)
+    _start(coordinator, "ordered-run", max_detail_pages=3)
+    for listing_id in ("fixture1", "fixture2", "fixture3"):
+        coordinator.handle(_summary("ordered-run", "100 000 тг.", listing_id))
+    assert _plan(coordinator, "ordered-run", 3).listing_ids == (
+        "fixture1", "fixture2", "fixture3"
+    )
+    first = coordinator.handle(_detail("ordered-run", "100 000 тг."))
+    assert isinstance(first, ListingAcceptedMessage)
+
+    if reject_out_of_order:
+        before_database = list(connection.iterdump())
+        before_changes = connection.total_changes
+        before_snapshot = coordinator.snapshot()
+        with pytest.raises(SourceContractError, match="out of order"):
+            coordinator.handle(_detail("ordered-run", "90 000 тг.", "fixture3"))
+        assert list(connection.iterdump()) == before_database
+        assert connection.total_changes == before_changes
+        assert coordinator.snapshot() == before_snapshot
+        assert len(recorded) == 1
+
+    with pytest.raises(SourceContractError, match="repeated"):
+        coordinator.handle(_detail("ordered-run", "100 000 тг."))
+    for listing_id in ("fixture2", "fixture3"):
+        accepted = coordinator.handle(_detail("ordered-run", "100 000 тг.", listing_id))
+        assert isinstance(accepted, ListingAcceptedMessage)
+        assert accepted.counts_toward_limit is True
+    coordinator.handle(RunProgressMessage(
+        type="run_progress",
+        protocol_version=PROTOCOL_VERSION, request_id="ordered-progress", run_id="ordered-run",
+        phase="detail", discovered_count=3, planned_count=3, detail_count=3,
+        processed_count=3, detail_budget=3,
+    ))
+    coordinator.handle(RunCompletedMessage(
+        type="run_completed",
+        protocol_version=PROTOCOL_VERSION, request_id="ordered-completed", run_id="ordered-run",
+        discovered_count=3, planned_count=3, detail_count=3, processed_count=3,
+        detail_budget=3, exhaustion_reason="target_reached",
+    ))
+    assert coordinator.snapshot().completed == 3
+    assert len(recorded) == 3
+    assert connection.execute("SELECT COUNT(*) FROM advertisements").fetchone() == (3,)
+    assert connection.execute("SELECT COUNT(*) FROM listing_snapshots").fetchone() == (3,)
+    assert connection.execute("SELECT COUNT(*) FROM price_history").fetchone() == (0,)
+
+    # Reuse the coordinator: a new run starts at position zero and ignores old-run details.
+    _start(coordinator, "next-ordered-run", max_detail_pages=1)
+    coordinator.handle(_summary("next-ordered-run", "90 000 тг."))
+    assert _plan(coordinator, "next-ordered-run").listing_ids == ("fixture1",)
+    before_changes = connection.total_changes
+    assert coordinator.handle(_detail("ordered-run", "80 000 тг.")) is None
+    assert connection.total_changes == before_changes
+    accepted = coordinator.handle(_detail("next-ordered-run", "90 000 тг."))
+    assert isinstance(accepted, ListingAcceptedMessage)
+    assert accepted.price_changed is True
+    coordinator.handle(_completed(
+        "next-ordered-run", detail_count=1, processed_count=1, target_count=1
+    ))
+    connection.close()
+
+
 def test_cancellation_is_terminal_and_clears_active_contract(tmp_path: Path) -> None:
     connection = initialize_database(tmp_path / "application.sqlite3")
     coordinator = _coordinator(SQLiteListingRepository(connection))
@@ -396,7 +464,9 @@ def _summary(
     )
 
 
-def _detail(run_id: str, price_text: str) -> ListingDetailMessage:
+def _detail(
+    run_id: str, price_text: str, listing_id: str = "fixture1"
+) -> ListingDetailMessage:
     return ListingDetailMessage(
         type="listing_detail",
         protocol_version=PROTOCOL_VERSION,
@@ -405,8 +475,8 @@ def _detail(run_id: str, price_text: str) -> ListingDetailMessage:
         parser_contract_version="olx.kz-2026-09-08.1",
         observed_at=NOW,
         listing=ListingDetailPayload(
-            listing_id="fixture1",
-            listing_url=LISTING_URL,
+            listing_id=listing_id,
+            listing_url=LISTING_URL.replace("fixture1", listing_id),
             title="Example notebook",
             price_text=price_text,
             description="Intel Core i5, 16 GB RAM, 512 GB SSD",

@@ -94,6 +94,7 @@ Stage 4A persists append-only batches and reads Hot/Potential from the latest de
 Stage 4B adds current-snapshot structured condition evidence, persisted seller risk, and
 recoverable Hot-transition notifications. Stage 4 is complete. Stage 5 collector protocol 2.0
 implements summary collection, a desktop ordered detail plan, and strict stale-extension rejection;
-visible Windows+Chrome v2 acceptance remains pending. Stage 6 Hunter pre-ranking is next. Bootstrap deal intelligence works
+visible Windows+Chrome v2 acceptance remains pending. Stage 5 source is complete after corrective;
+Stage 6 Hunter pre-ranking starts only after Stage 5 acceptance. Bootstrap deal intelligence works
 independently of labels. Do not fabricate page fields,
 seller identities, permissions, access behavior, model quality, or approved limits.

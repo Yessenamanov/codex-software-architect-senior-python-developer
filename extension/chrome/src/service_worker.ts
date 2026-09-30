@@ -10,7 +10,7 @@ import {
 import { CollectorRunController } from "./run_controller.js";
 import { WebSocketRunTransport } from "./run_transport.js";
 
-const CLIENT_VERSION = "0.2.0";
+const CLIENT_VERSION = "0.2.1";
 const TOKEN_KEY = "pairingToken";
 const KEEPALIVE_MILLISECONDS = 20_000;
 const RECONNECT_ALARM = "collector-reconnect";

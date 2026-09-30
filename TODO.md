@@ -18,7 +18,8 @@ collector disabled until its acceptance gates pass:
    knowledge, same-city quick-sale ranges, pure deal economics, and versioned evaluation history
    with real Hot/Potential UI, current-snapshot condition evidence, persisted seller risk, and
    recoverable Hot-transition notifications. Stage 4 is complete. Stage 5 protocol 2.0 is
-   implemented locally; visible Windows+Chrome v2 acceptance remains. Stage 6 ranking is next.
+   source complete after corrective; visible Windows+Chrome v2 acceptance remains. Stage 6 ranking
+   starts only after Stage 5 acceptance.
 5. **Personal calibration (after bootstrap acceptance):** export human labels and evaluate any
    learned policy on an untouched identity/time holdout. Labels improve personalization; they do
    not block the bootstrap policy.

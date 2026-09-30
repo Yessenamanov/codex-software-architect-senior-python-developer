@@ -1,4 +1,4 @@
-# Current state — 2026-09-29
+# Current state — 2026-09-30
 
 This file is the authoritative continuation snapshot. Historical handoff/status files remain useful
 as chronology, but this document supersedes their old branch, release-candidate, live-collector,
@@ -23,8 +23,12 @@ Stage 3 corrective commit is:
 Its GitHub Actions run `36421163991` completed successfully on 2026-09-28: Windows/Python,
 Chrome extension, and Windows packaging all passed. Stage 4B implementation is based on
 `39c655cd7852ce7374ea48cc183fb108397a43ea` with a corrective condition-parser pass.
-Stage 4 is complete. Stage 5 protocol 2.0 is implemented in source; a visible Windows+Chrome v2
-acceptance run has not occurred.
+Stage 4 is complete. Stage 5 Protocol 2.0 source implementation is complete after corrective;
+visible Windows+Chrome Protocol 2.0 acceptance is still pending. Stage 6 starts only after
+Stage 5 acceptance. The corrective is based on `908a07d2b359f1293ac025362292a552bc73d215`.
+Desktop requires client `0.2.1`, contract `summary-detail-plan-v1`, and build
+`hunter-collector-0.2.1-plan-v1`; stale Stage 5 `0.2.0` is rejected before connected state.
+Pairing tokens and the manifest key/extension ID remain reusable.
 
 Do not infer the user's current local configuration from repository defaults. Source defaults
 remain conservative/disabled where documented; a user's installed configuration is private local
@@ -56,7 +60,11 @@ Implemented now:
 - Chrome Manifest V3 collection with pairing/reconnect, bounded navigation, cancellation and
   circuit breakers;
 - collector protocol `2.0`: one search summary page, summary evidence persistence, a deterministic
-  desktop ordered detail plan, then only planned detail navigation;
+  desktop ordered detail plan, then only planned detail navigation; desktop enforces the next
+  plan ID with an explicit position advanced only after successful ingestion;
+- unavailable planned details stop collection at the accepted plan prefix with truthful counters;
+  `request_budget_exhausted` is reserved for actual aggregate navigation-attempt exhaustion,
+  while unavailable/removed details below that budget complete as `results_exhausted`;
 - transactional SQLite listing/snapshot/price history;
 - durable background photo/OCR analysis queue;
 - evidence-first CPU/GPU/RAM/SSD extraction with catalog normalization and source conflicts;
@@ -183,10 +191,11 @@ Stage 4B is complete.
    hard-reject handling, batch scarcity, and explainable Hot/Potential/Ordinary/Bad bands.
 4. **Stage 4 implemented:** 4A versioned evaluation persistence + real Hot/Potential UI; 4B
    current-snapshot condition/seller evidence and recoverable Hot notifications.
-5. **Implemented — Stage 5:** collector protocol `2.0`: summary phase -> desktop ordered detail
-   plan -> detail phase, with explicit handshake capability/build identity and stale-client
+5. **Source complete after corrective — Stage 5:** collector protocol `2.0`: summary phase ->
+   desktop ordered detail plan -> detail phase, with explicit handshake capability/build identity and stale-client
    rejection. Local gates verify code; visible Windows+Chrome v2 acceptance is pending.
-6. **Next — Stage 6:** deterministic Hunter pre-ranking and 8+2 exploitation/exploration
+6. **Next, only after Stage 5 acceptance — Stage 6:** deterministic Hunter pre-ranking and
+   8+2 exploitation/exploration
    inside the approved navigation envelope. Stage 5 selects the first configured city/search;
    Stage 6 owns rotation across enabled cities without adding search pages per run.
 7. **Stage 7:** only after bootstrap behavior is validated, add export/holdout-based personalized
