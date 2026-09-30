@@ -1,15 +1,33 @@
 import asyncio
+import json
 import socket
 import time
+from collections.abc import Callable
 from dataclasses import replace
+from datetime import UTC, datetime
 from pathlib import Path
+from threading import Event, Thread
 from typing import cast
-from unittest.mock import Mock
+from unittest.mock import AsyncMock, Mock
 
-from ai_laptop_hunter.application.collector_run import CollectorRunSnapshot, RunState
-from ai_laptop_hunter.application.collector_runtime import ChromeCollectorRuntime
+import pytest
+
+from ai_laptop_hunter.application.collector_run import (
+    CollectorRunCoordinator,
+    CollectorRunSnapshot,
+    RunState,
+)
+from ai_laptop_hunter.application.collector_runtime import (
+    ChromeCollectorRuntime,
+    _RuntimeStateStore,
+    _select_city,
+)
+from ai_laptop_hunter.application.collector_service import ChromeCollectorRunService
 from ai_laptop_hunter.config.loader import load_settings
+from ai_laptop_hunter.config.models import ApplicationSettings
+from ai_laptop_hunter.domain.errors import ConfigurationError, PersistenceError
 from ai_laptop_hunter.infrastructure.collector.loopback import ChromeCollectorLoopbackServer
+from ai_laptop_hunter.infrastructure.collector.protocol import SearchDefinition
 
 
 class _DownstreamWork:
@@ -175,11 +193,15 @@ def test_runtime_search_settings_update_applies_without_restart(tmp_path: Path) 
     assert "filter_float_price%3Ato%5D=250000" in search.url
 
 
-def test_nationwide_search_supports_empty_and_one_sided_price_range(tmp_path: Path) -> None:
+def test_empty_cities_reject_search_and_one_sided_price_range_is_preserved(tmp_path: Path) -> None:
     base = load_settings(Path("config/default.toml"), data_root=tmp_path)
     minimum_only = replace(base, search=replace(base.search, cities=(), minimum_price=75_000))
-    url = ChromeCollectorRuntime(minimum_only, tmp_path)._searches()[0].url
-    assert "/noutbuki/?" in url
+    runtime = ChromeCollectorRuntime(minimum_only, tmp_path)
+    with pytest.raises(ConfigurationError, match="город"):
+        runtime._searches()
+    runtime.update_search_settings(replace(minimum_only.search, cities=("Экибастуз",)))
+    url = runtime._searches()[0].url
+    assert "/noutbuki/ekibastuz/?" in url
     assert "filter_float_price%3Afrom%5D=75000" in url
     assert "filter_float_price%3Ato" not in url
 
@@ -230,12 +252,476 @@ def test_successful_run_requests_evaluation_refresh(tmp_path: Path) -> None:
         task = asyncio.create_task(asyncio.sleep(0, result=result))
         await task
         runtime._active_run = task
+        runtime._active_run_city = "Экибастуз"
         runtime._observe_active_run(server)
 
     asyncio.run(observe("completed"))
     asyncio.run(observe("cancelled"))
 
     assert requested == ["refresh"]
+
+
+def _enabled_settings(tmp_path: Path, cities: tuple[str, ...]) -> ApplicationSettings:
+    base = load_settings(Path("config/default.toml"), data_root=tmp_path)
+    return replace(
+        base,
+        olx=replace(base.olx, enabled=True),
+        chrome_collector=replace(base.chrome_collector, enabled=True),
+        search=replace(base.search, cities=cities),
+    )
+
+
+async def _finish_run(
+    runtime: ChromeCollectorRuntime,
+    state: RunState = "completed",
+    error: BaseException | None = None,
+) -> tuple[SearchDefinition, ...]:
+    service = Mock(spec=ChromeCollectorRunService)
+    service.run_once = AsyncMock(
+        return_value=CollectorRunSnapshot("run", state, None, 0, 0, None, None, None),
+        side_effect=error,
+    )
+    settings = runtime._current_settings()
+    runtime._start_run(service, Mock(spec=CollectorRunCoordinator))
+    assert runtime._active_run is not None
+    await asyncio.gather(runtime._active_run, return_exceptions=True)
+    runtime._observe_active_run(cast(ChromeCollectorLoopbackServer, Mock(connected=True)))
+    service.run_once.assert_awaited_once()
+    assert service.run_once.call_args.kwargs == {
+        "run_timeout_seconds": settings.chrome_collector.run_timeout_seconds,
+        "max_detail_pages": settings.chrome_collector.max_detail_pages,
+        "navigation_timeout_ms": settings.chrome_collector.navigation_timeout_ms,
+        "minimum_delay_ms": settings.chrome_collector.minimum_delay_ms,
+    }
+    return cast(tuple[SearchDefinition, ...], service.run_once.call_args.args[0])
+
+
+@pytest.mark.parametrize(
+    ("cities", "expected"),
+    [
+        (("Экибастуз",), ["ekibastuz"] * 4),
+        (("Экибастуз", "Павлодар", "Астана"), ["ekibastuz", "pavlodar", "astana", "ekibastuz"]),
+    ],
+)
+def test_successful_zero_result_runs_rotate_one_search_in_owner_order(
+    tmp_path: Path, cities: tuple[str, ...], expected: list[str]
+) -> None:
+    runtime = ChromeCollectorRuntime(_enabled_settings(tmp_path, cities), tmp_path)
+    for slug in expected:
+        searches = asyncio.run(_finish_run(runtime))
+        assert len(searches) == 1
+        assert searches[0].search_id == f"notebooks-{slug}"
+        assert f"/noutbuki/{slug}/?" in searches[0].url
+        assert runtime.snapshot().state == "succeeded"
+        assert runtime.snapshot().completed == 0
+        assert runtime._active_run_city is None
+
+
+@pytest.mark.parametrize("state", ["failed", "cancelled"])
+def test_failed_or_cancelled_result_does_not_advance(tmp_path: Path, state: RunState) -> None:
+    runtime = ChromeCollectorRuntime(
+        _enabled_settings(tmp_path, ("Экибастуз", "Павлодар", "Астана")), tmp_path
+    )
+    asyncio.run(_finish_run(runtime))
+    state_path = tmp_path / "collector" / "state.json"
+    previous = state_path.read_bytes()
+    for _ in range(2):
+        searches = asyncio.run(_finish_run(runtime, state))
+        assert searches[0].search_id == "notebooks-pavlodar"
+        assert runtime.snapshot().state == state
+        assert state_path.read_bytes() == previous
+    assert runtime._searches()[0].search_id == "notebooks-pavlodar"
+
+
+@pytest.mark.parametrize("error", [ConnectionError("disconnected"), asyncio.CancelledError()])
+def test_exception_or_task_cancellation_does_not_advance(
+    tmp_path: Path, error: BaseException
+) -> None:
+    runtime = ChromeCollectorRuntime(_enabled_settings(tmp_path, ("Экибастуз", "Астана")), tmp_path)
+    asyncio.run(_finish_run(runtime, error=error))
+    assert runtime.snapshot().state in {"failed", "cancelled"}
+    assert not (tmp_path / "collector" / "state.json").exists()
+    assert runtime._searches()[0].search_id == "notebooks-ekibastuz"
+
+
+def test_restart_and_pause_resume_cancel_preserve_rotation(tmp_path: Path) -> None:
+    settings = _enabled_settings(tmp_path, ("Экибастуз", "Павлодар", "Астана"))
+    runtime = ChromeCollectorRuntime(settings, tmp_path)
+    asyncio.run(_finish_run(runtime))
+    for action in (runtime.pause, runtime.resume, runtime.cancel_run):
+        action()
+        restored = ChromeCollectorRuntime(settings, tmp_path)
+        assert restored._searches()[0].search_id == "notebooks-pavlodar"
+        assert restored.snapshot().last_success_at == runtime.snapshot().last_success_at
+    asyncio.run(_finish_run(restored))
+    assert ChromeCollectorRuntime(settings, tmp_path)._searches()[0].search_id == "notebooks-astana"
+
+
+@pytest.mark.parametrize(
+    ("cities", "last_city", "expected"),
+    [
+        (("Павлодар", "Астана"), "Экибастуз", "Павлодар"),
+        (("Астана", "Экибастуз", "Павлодар"), "Экибастуз", "Павлодар"),
+        (("Экибастуз", "Павлодар", "Астана"), "Павлодар", "Астана"),
+        (("Экибастуз", "Астана"), "  ЭКИБАСТУЗ  ", "Астана"),
+        (("  Экибастуз  ",), "ЭКИБАСТУЗ", "  Экибастуз  "),
+        (("Экибастуз", "Астана"), None, "Экибастуз"),
+    ],
+)
+def test_city_selection_uses_current_enabled_values_and_order(
+    cities: tuple[str, ...], last_city: str | None, expected: str
+) -> None:
+    assert _select_city(cities, last_city) == expected
+
+
+def test_settings_removal_reorder_and_addition_apply_between_runs(tmp_path: Path) -> None:
+    settings = _enabled_settings(tmp_path, ("Экибастуз", "Павлодар"))
+    runtime = ChromeCollectorRuntime(settings, tmp_path)
+    asyncio.run(_finish_run(runtime))
+    runtime.update_search_settings(replace(settings.search, cities=("Астана", "Павлодар")))
+    assert asyncio.run(_finish_run(runtime))[0].search_id == "notebooks-astana"
+    runtime.update_search_settings(
+        replace(settings.search, cities=("Павлодар", "Экибастуз", "Астана"))
+    )
+    assert asyncio.run(_finish_run(runtime))[0].search_id == "notebooks-pavlodar"
+    runtime.update_search_settings(
+        replace(settings.search, cities=("Павлодар", "Алматы", "Экибастуз", "Астана"))
+    )
+    assert asyncio.run(_finish_run(runtime))[0].search_id == "notebooks-almaty"
+
+
+def test_settings_changed_during_run_do_not_change_persisted_run_city(tmp_path: Path) -> None:
+    settings = _enabled_settings(tmp_path, ("Экибастуз", "Павлодар"))
+    settings = replace(
+        settings, search=replace(settings.search, minimum_price=50_000, maximum_price=200_000)
+    )
+    updated_search = replace(
+        settings.search, cities=("Астана", "Алматы"), minimum_price=70_000, maximum_price=250_000
+    )
+    runtime = ChromeCollectorRuntime(settings, tmp_path)
+
+    async def exercise() -> None:
+        service = Mock(spec=ChromeCollectorRunService)
+        service.run_once = AsyncMock(
+            return_value=CollectorRunSnapshot("run", "completed", None, 0, 0, None, None, None)
+        )
+        coordinator = Mock(spec=CollectorRunCoordinator)
+        update_started = Event()
+        update_finished = Event()
+        update_errors: list[BaseException] = []
+
+        def update_owner_settings() -> None:
+            try:
+                if runtime._settings_lock.acquire(blocking=False):
+                    runtime._settings_lock.release()
+                    raise AssertionError("Run fixation did not hold the settings lock")
+                update_started.set()
+                runtime.update_search_settings(updated_search)
+            except BaseException as error:
+                update_errors.append(error)
+            finally:
+                update_started.set()
+                update_finished.set()
+
+        updater = Thread(target=update_owner_settings, daemon=True)
+
+        def begin_update_during_fixation(**_filters: object) -> None:
+            updater.start()
+            assert update_started.wait(2)
+            # The settings lock is held until the active city and task are fixed.
+            assert not update_finished.is_set()
+
+        coordinator.update_filters.side_effect = begin_update_during_fixation
+        runtime._start_run(service, coordinator)
+        updater.join(2)
+        assert not updater.is_alive(), "Owner update deadlocked after run fixation"
+        assert update_finished.is_set()
+        assert not update_errors
+        assert runtime._active_run_city == "Экибастуз"
+        assert runtime._active_run is not None
+        await runtime._active_run
+        runtime._observe_active_run(cast(ChromeCollectorLoopbackServer, Mock(connected=True)))
+        coordinator.update_filters.assert_called_once_with(
+            allowed_cities=settings.search.cities,
+            minimum_price=settings.search.minimum_price,
+            maximum_price=settings.search.maximum_price,
+        )
+        search = service.run_once.call_args.args[0][0]
+        assert search.search_id == "notebooks-ekibastuz"
+        assert "filter_float_price%3Afrom%5D=50000" in search.url
+        assert "filter_float_price%3Ato%5D=200000" in search.url
+        assert service.run_once.call_args.kwargs == {
+            "run_timeout_seconds": settings.chrome_collector.run_timeout_seconds,
+            "max_detail_pages": settings.chrome_collector.max_detail_pages,
+            "navigation_timeout_ms": settings.chrome_collector.navigation_timeout_ms,
+            "minimum_delay_ms": settings.chrome_collector.minimum_delay_ms,
+        }
+
+    asyncio.run(exercise())
+    payload = json.loads((tmp_path / "collector" / "state.json").read_text(encoding="utf-8"))
+    assert payload["last_successful_city"] == "Экибастуз"
+    assert runtime._searches()[0].search_id == "notebooks-astana"
+    next_search = asyncio.run(_finish_run(runtime))[0]
+    assert next_search.search_id == "notebooks-astana"
+    assert "filter_float_price%3Afrom%5D=70000" in next_search.url
+    assert "filter_float_price%3Ato%5D=250000" in next_search.url
+
+
+@pytest.mark.parametrize("action", ["cancel_run", "pause", "stop"])
+def test_cancel_pause_or_shutdown_before_completion_observation_does_not_advance(
+    tmp_path: Path, action: str
+) -> None:
+    settings = _enabled_settings(tmp_path, ("Экибастуз", "Астана"))
+    runtime = ChromeCollectorRuntime(settings, tmp_path)
+
+    async def exercise() -> None:
+        service = Mock(spec=ChromeCollectorRunService)
+        service.run_once = AsyncMock(
+            return_value=CollectorRunSnapshot("run", "completed", None, 0, 0, None, None, None)
+        )
+        runtime._start_run(service, Mock(spec=CollectorRunCoordinator))
+        assert runtime._active_run is not None
+        await runtime._active_run
+        getattr(runtime, action)()
+        runtime._observe_active_run(cast(ChromeCollectorLoopbackServer, Mock(connected=True)))
+
+    asyncio.run(exercise())
+    assert runtime._last_successful_city is None
+    assert runtime.snapshot().last_success_at is None
+    assert runtime._searches()[0].search_id == "notebooks-ekibastuz"
+    restored = ChromeCollectorRuntime(settings, tmp_path)
+    assert restored._searches()[0].search_id == "notebooks-ekibastuz"
+
+
+@pytest.mark.parametrize("cities", [(), ("!!!",)])
+def test_invalid_city_configuration_never_calls_collection_service(
+    tmp_path: Path, cities: tuple[str, ...]
+) -> None:
+    settings = _enabled_settings(tmp_path, cities)
+    runtime = ChromeCollectorRuntime(settings, tmp_path)
+    service = Mock(spec=ChromeCollectorRunService)
+    coordinator = Mock(spec=CollectorRunCoordinator)
+    runtime._start_run(service, coordinator)
+    snapshot = runtime.snapshot()
+    assert snapshot.state == "failed"
+    assert snapshot.error is not None
+    assert "город" in snapshot.error
+    assert runtime._active_run is None
+    assert runtime._active_run_city is None
+    service.run_once.assert_not_called()
+    coordinator.update_filters.assert_not_called()
+    assert not (tmp_path / "collector" / "state.json").exists()
+
+
+def test_zero_cities_fail_immediately_without_connected_chrome(tmp_path: Path) -> None:
+    work = _DownstreamWork()
+    runtime = ChromeCollectorRuntime(
+        _enabled_settings(tmp_path, ()), tmp_path, downstream_work=work
+    )
+    runtime.request_run()
+    snapshot = runtime.snapshot()
+    assert snapshot.state == "failed"
+    assert snapshot.connected is False
+    assert snapshot.error is not None
+    assert "город" in snapshot.error
+    assert not runtime._run_requested.is_set()
+    assert work.events == []
+
+
+@pytest.mark.parametrize("city_field", [{}, {"last_successful_city": None}])
+def test_legacy_and_null_city_state_load_and_rotate_from_first_city(
+    tmp_path: Path, city_field: dict[str, None]
+) -> None:
+    state_path = tmp_path / "collector" / "state.json"
+    state_path.parent.mkdir()
+    timestamp = datetime.now(UTC)
+    state_path.write_text(
+        json.dumps({"paused": False, "last_success_at": timestamp.isoformat(), **city_field}),
+        encoding="utf-8",
+    )
+    settings = _enabled_settings(tmp_path, ("Экибастуз", "Павлодар"))
+    runtime = ChromeCollectorRuntime(settings, tmp_path)
+    assert runtime.snapshot().error is None
+    assert runtime.snapshot().last_success_at == timestamp
+    assert runtime._searches()[0].search_id == "notebooks-ekibastuz"
+    asyncio.run(_finish_run(runtime))
+    restored = ChromeCollectorRuntime(settings, tmp_path)
+    assert restored._searches()[0].search_id == "notebooks-pavlodar"
+
+
+def test_state_replace_failure_is_atomic_and_does_not_advance(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    settings = _enabled_settings(tmp_path, ("Экибастуз", "Павлодар", "Астана"))
+    runtime = ChromeCollectorRuntime(settings, tmp_path)
+    asyncio.run(_finish_run(runtime))
+    state_path = tmp_path / "collector" / "state.json"
+    previous = state_path.read_bytes()
+
+    def fail_replace(source: Path, target: Path) -> None:
+        assert source == state_path.with_suffix(".tmp")
+        assert target == state_path
+        assert json.loads(source.read_text(encoding="utf-8"))["last_successful_city"] == "Павлодар"
+        raise OSError("replace failed")
+
+    with monkeypatch.context() as patch:
+        patch.setattr("ai_laptop_hunter.application.collector_runtime.os.replace", fail_replace)
+        asyncio.run(_finish_run(runtime))
+    assert runtime.snapshot().state == "failed"
+    assert state_path.read_bytes() == previous
+    assert not state_path.with_suffix(".tmp").exists()
+    assert runtime._searches()[0].search_id == "notebooks-pavlodar"
+    restored = ChromeCollectorRuntime(settings, tmp_path)
+    assert restored._searches()[0].search_id == "notebooks-pavlodar"
+    asyncio.run(_finish_run(runtime))
+    assert runtime._searches()[0].search_id == "notebooks-astana"
+
+
+def test_invalid_persisted_city_is_rejected(tmp_path: Path) -> None:
+    state_path = tmp_path / "state.json"
+    state_path.write_text('{"paused": false, "last_successful_city": 42}', encoding="utf-8")
+    with pytest.raises(PersistenceError, match="state is invalid"):
+        _RuntimeStateStore(state_path).load()
+
+
+def test_supervisor_reports_zero_cities_without_navigation_and_recovers_after_owner_update(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    settings = _enabled_settings(tmp_path, ())
+    server = Mock(connected=True, start=AsyncMock(), stop=AsyncMock())
+    monkeypatch.setattr(
+        "ai_laptop_hunter.application.collector_runtime.ChromeCollectorLoopbackServer",
+        Mock(return_value=server),
+    )
+    run_once = AsyncMock(
+        return_value=CollectorRunSnapshot("run", "completed", None, 0, 0, None, None, None)
+    )
+    monkeypatch.setattr(ChromeCollectorRunService, "run_once", run_once)
+    runtime = ChromeCollectorRuntime(settings, tmp_path)
+    runtime.start()
+    try:
+        _wait_for_state(runtime, "ready")
+        runtime.request_run()
+        _wait_for_state(runtime, "failed")
+        snapshot = runtime.snapshot()
+        assert snapshot.error is not None
+        assert "город" in snapshot.error
+        run_once.assert_not_called()
+        runtime.update_search_settings(replace(settings.search, cities=("Павлодар", "Астана")))
+        runtime.request_run()
+        _wait_for_state(runtime, "succeeded")
+        run_once.assert_awaited_once()
+        searches = run_once.call_args.args[0]
+        assert len(searches) == 1
+        assert searches[0].search_id == "notebooks-pavlodar"
+        assert runtime._searches()[0].search_id == "notebooks-astana"
+    finally:
+        runtime.stop()
+    assert runtime._thread is None
+
+
+@pytest.mark.parametrize("updated_cities", [("Астана",), ()])
+def test_owner_update_before_run_fixation_never_uses_stale_supervisor_settings(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, updated_cities: tuple[str, ...]
+) -> None:
+    settings = _enabled_settings(tmp_path, ("Экибастуз",))
+    settings = replace(
+        settings, search=replace(settings.search, minimum_price=50_000, maximum_price=200_000)
+    )
+    updated_search = replace(
+        settings.search, cities=updated_cities, minimum_price=70_000, maximum_price=250_000
+    )
+    store = _RuntimeStateStore(tmp_path / "collector" / "state.json")
+    store.save(False, datetime.now(UTC), "Павлодар")
+    previous_state = (tmp_path / "collector" / "state.json").read_bytes()
+    before_fixation = Event()
+    update_finished = Event()
+    fixation_finished = Event()
+    completion_finished = Event()
+    update_errors: list[BaseException] = []
+    runtime = ChromeCollectorRuntime(settings, tmp_path, run_completed=completion_finished.set)
+    server = Mock(connected=True, start=AsyncMock(), stop=AsyncMock())
+    coordinator = Mock(spec=CollectorRunCoordinator)
+    monkeypatch.setattr(
+        "ai_laptop_hunter.application.collector_runtime.ChromeCollectorLoopbackServer",
+        Mock(return_value=server),
+    )
+    monkeypatch.setattr(
+        "ai_laptop_hunter.application.collector_runtime.CollectorRunCoordinator",
+        Mock(return_value=coordinator),
+    )
+    run_once = AsyncMock(
+        return_value=CollectorRunSnapshot("run", "completed", None, 0, 0, None, None, None)
+    )
+    monkeypatch.setattr(ChromeCollectorRunService, "run_once", run_once)
+    original_start = cast(Callable[..., None], runtime._start_run)
+
+    def gate_start(
+        service: ChromeCollectorRunService,
+        run_coordinator: CollectorRunCoordinator,
+        *captured_settings: ApplicationSettings,
+    ) -> None:
+        # Preserve any old supervisor argument to reproduce the original stale window.
+        before_fixation.set()
+        assert update_finished.wait(2), "Owner update deadlocked before run fixation"
+        original_start(service, run_coordinator, *captured_settings)
+        fixation_finished.set()
+
+    monkeypatch.setattr(runtime, "_start_run", gate_start)
+
+    def update_owner_settings() -> None:
+        try:
+            assert before_fixation.wait(2), "Supervisor did not reach run fixation"
+            runtime.update_search_settings(updated_search)
+        except BaseException as error:
+            update_errors.append(error)
+        finally:
+            update_finished.set()
+
+    updater = Thread(target=update_owner_settings, daemon=True)
+    updater.start()
+    runtime.start()
+    try:
+        runtime.request_run()
+        assert fixation_finished.wait(3), "Run fixation deadlocked after owner update"
+        updater.join(2)
+        assert not updater.is_alive()
+        assert not update_errors
+        if updated_cities:
+            assert completion_finished.wait(2), "Fixed run did not complete"
+            run_once.assert_awaited_once()
+            searches = run_once.call_args.args[0]
+            assert len(searches) == 1
+            assert searches[0].search_id == "notebooks-astana"
+            assert "/noutbuki/astana/?" in searches[0].url
+            assert "filter_float_price%3Afrom%5D=70000" in searches[0].url
+            assert "filter_float_price%3Ato%5D=250000" in searches[0].url
+            coordinator.update_filters.assert_called_once_with(
+                allowed_cities=updated_search.cities,
+                minimum_price=updated_search.minimum_price,
+                maximum_price=updated_search.maximum_price,
+            )
+            assert run_once.call_args.kwargs == {
+                "run_timeout_seconds": settings.chrome_collector.run_timeout_seconds,
+                "max_detail_pages": settings.chrome_collector.max_detail_pages,
+                "navigation_timeout_ms": settings.chrome_collector.navigation_timeout_ms,
+                "minimum_delay_ms": settings.chrome_collector.minimum_delay_ms,
+            }
+        else:
+            snapshot = runtime.snapshot()
+            assert snapshot.state == "failed"
+            assert snapshot.error is not None
+            assert "город" in snapshot.error
+            assert runtime._active_run is None
+            assert runtime._active_run_city is None
+            run_once.assert_not_called()
+            coordinator.update_filters.assert_not_called()
+            assert runtime._last_successful_city == "Павлодар"
+            assert (tmp_path / "collector" / "state.json").read_bytes() == previous_state
+    finally:
+        runtime.stop()
+        updater.join(2)
+    assert runtime._thread is None
 
 
 def _unused_tcp_port() -> int:

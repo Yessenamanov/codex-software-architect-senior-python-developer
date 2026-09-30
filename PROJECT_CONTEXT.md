@@ -195,7 +195,8 @@ Owner-confirmed on 2026-09-30; accepted live-run evidence is recorded in section
 
 Design: `APPROVED / DESIGN COMPLETE`.
 
-Stage 6A deterministic summary pre-ranking: `IMPLEMENTED LOCALLY, PENDING CTO VERIFICATION`.
+Stage 6A deterministic summary pre-ranking: `IMPLEMENTED / PUSHED / VERIFIED`.
+Accepted source commit: `4a7659ef967bf6b3956e0c544a1d71f2a2658ccd`.
 - all eligible summaries are ranked after the summary phase completes;
 - exploit pool contains only usable estimates (estimate exists and asking price is known/positive);
   order: margin low descending, margin base descending,
@@ -211,9 +212,20 @@ Stage 6A deterministic summary pre-ranking: `IMPLEMENTED LOCALLY, PENDING CTO VE
 - Protocol 2.0, Chrome, final evaluations, and the navigation/traffic envelope are unchanged.
 
 Owner-locked geography: search only cities explicitly enabled by the owner;
-no automatic geography expansion. Stage 6A does not change search settings or city selection.
+no automatic geography expansion; no nationwide fallback with zero selected cities.
+Stage 6A does not change search settings or city selection.
 
-Stage 6B rotation across owner-enabled cities: `NOT STARTED`.
+Stage 6B rotation across owner-enabled cities: `IMPLEMENTED LOCALLY, PENDING CTO VERIFICATION`.
+- one run selects exactly one city in the current owner-configured order;
+- `collector/state.json` persists `last_successful_city` only after successful completion,
+  including zero-result runs; failed, cancelled, and interrupted runs do not advance;
+- restart continues after the persisted city; if removed, selection starts at the first enabled city;
+- the active run retains its selected city across settings changes;
+- run fixation and owner setting updates are serialized; city, URL, filters, price bounds,
+  and run options use one current snapshot with lock order `_settings_lock` -> `_state_lock`;
+- zero enabled cities fail with a UI-visible configuration error before collection navigation;
+- legacy state without the city field remains valid; persistence uses atomic file replacement;
+- Stage 6A ranking, Protocol 2.0, Chrome, detail budget, and navigation delay are unchanged.
 Stage 7 and ML remain out of scope.
 
 ### Stage 7
@@ -374,14 +386,15 @@ Current provisional envelope:
 
 Multiple configured cities must **not** multiply search pages.
 
-Current Stage 5 behavior:
-- first configured city/search only.
+Current Stage 6B local behavior:
+- one owner-enabled city/search per run, rotating only after successful completion.
 
 Owner-locked geography:
 - search only cities explicitly enabled by the owner; no automatic geography expansion;
 - if only one city is enabled, only that city is searched;
-- Stage 6B will rotate across owner-enabled cities while keeping one search page per run;
-- Stage 6B is `NOT STARTED`; Stage 6A preserves the current city-selection behavior.
+- zero enabled cities cause a clear configuration failure; no nationwide/category-wide fallback;
+- Stage 6B rotates across owner-enabled cities while keeping one search page per run;
+- Stage 6B is `IMPLEMENTED LOCALLY, PENDING CTO VERIFICATION`.
 
 Do not increase traffic merely to improve ranking.
 
@@ -659,8 +672,8 @@ As of 2026-09-30:
 - Stage 5 Windows package job: `SUCCESS`
 - Stage 5 visible Windows+Chrome acceptance: `PASSED / ACCEPTED`
 - Stage 6 design: `APPROVED / DESIGN COMPLETE`
-- Stage 6A pre-ranking: `IMPLEMENTED LOCALLY, PENDING CTO VERIFICATION`
-- Stage 6B city rotation: `NOT STARTED`
+- Stage 6A pre-ranking: `IMPLEMENTED / PUSHED / VERIFIED`
+- Stage 6B city rotation: `IMPLEMENTED LOCALLY, PENDING CTO VERIFICATION`
 - Stage 7: `NOT STARTED`
 
 Stage 5 visible acceptance is complete. This does not authorize a new deployment or release.
@@ -685,8 +698,9 @@ Do not infer these from repository defaults or old screenshots.
 
 **WIP = 1**
 
-**Stage 6A CTO verification**.
+**Stage 6B CTO verification**.
 
-Stage 6 design is approved. Stage 6A is implemented locally with targeted tests passing.
-The full gate remains deferred until Main/CTO reviews the implementation and requests it.
-Stage 6B city rotation and Stage 7 remain `NOT STARTED`.
+Stage 6A is implemented, pushed, and verified. Stage 6B city rotation is implemented locally;
+targeted collector/runtime/settings tests and static checks are the verification boundary.
+The full suite, Chrome suite, Windows packaging, CI, and live OLX collection remain deferred.
+Stage 7 remains `NOT STARTED`.
