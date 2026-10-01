@@ -276,10 +276,18 @@ sets the pointer. A refresh can therefore omit legacy listings from the latest H
 until reobservation; general listing/history access remains available. There is no MAX(snapshot.id)
 fallback. Retention redacts source fields in place;
 the pointer remains valid, and reobservation restores/reuses the exact snapshot ID.
-Stage 7B — reproducible human-labelled dataset + feature contract: `IN PROGRESS`.
+Stage 7B — reproducible human-labelled dataset + feature contract: `ACCEPTED / CLOSED`.
+Accepted source: `2bcac5a2c205d6261b6093c0ae4bdf9060383f6c`; CTO remote review clean.
+CI run `36847329868`: Python, Chrome and Windows package `completed / success`
+(one GitHub job check on 2026-10-01).
 Read-only immutable sources, latest bound human event per listing, canonical semantic features,
 SHA-256 identity and an explicit chronological split. No ML model yet; no UI, migration,
-live-ranking change, commit/push, collector work or Windows packaging in this stage.
+live-ranking change or collector work in this stage.
+
+Stage 7C — first offline personalization trainer: `IN PROGRESS`.
+One regularized multinomial logistic regression candidate, using optional
+`training = ["scikit-learn==1.9.1"]`; candidate inference remains sklearn-free.
+No active model, shadow/live inference, UI, ranking, DealBand or notification influence.
 
 Personalization only after bootstrap behavior is accepted:
 - learn only from human labels;
@@ -811,8 +819,11 @@ As of 2026-10-01:
 - Stage 7A accepted source: `63082d2a87fb977a2e5a96b5c331b1f9298726a7`
 - Stage 7A final local gate: 581 passed, Ruff PASS, strict mypy PASS, git diff --check PASS
 - Stage 7A final CI: run `36835528395`, Python / Chrome / Windows package `SUCCESS`
-- Stage 7B dataset + feature contract: `IN PROGRESS`
-- ML model: `NOT STARTED`
+- Stage 7B dataset + feature contract: `ACCEPTED / CLOSED`
+- Stage 7B accepted source: `2bcac5a2c205d6261b6093c0ae4bdf9060383f6c`
+- Stage 7B CI: run `36847329868`, Python / Chrome / Windows package `SUCCESS`
+- Stage 7C offline logistic trainer: `IN PROGRESS`
+- Active / shadow / live model influence: `NONE`
 
 Stage 5 visible acceptance is complete. This does not authorize a new deployment or release.
 
@@ -836,12 +847,32 @@ Do not infer these from repository defaults or old screenshots.
 
 **WIP = 1**
 
-**Stage 7B — training dataset + feature contract**: `IN PROGRESS`.
+**Stage 7C — first personalization model + trainer**: `IN PROGRESS`.
 
-Stage 7A is accepted/closed at `63082d2a87fb977a2e5a96b5c331b1f9298726a7`.
-Build a reproducible, leakage-safe dataset from explicit human labels and their exact immutable
-evaluations/evidence; select one latest bound event per listing at a cutoff. Define one versioned
-feature extractor, deterministic fingerprint/stats and explicit chronological split for Stage 7C.
-Run targeted tests, then one full source gate: pytest, Ruff, strict mypy and git diff --check.
-No ML training/dependencies, UI, DB mutation/migration, live ranking/DealBand changes, Chrome suite,
-Windows packaging, Actions, OLX, commit or push. Stage 7C remains `NOT STARTED`.
+Consume the accepted Stage7B dataset and independent chronological split unchanged.
+Encoder v1 fits numeric median imputation (all missing -> zero), population standardization,
+and sorted categorical vocabularies on TRAIN only. Numeric/boolean missing indicators and
+categorical missing/unknown buckets are explicit; multi-hot codes reuse known evidence-v1 codes.
+CPU/GPU raw names, family and exact_model_key remain semantic fields but are excluded from
+the matrix to limit identity memorization with small training sets.
+Fixed v1 sklearn parameters: lbfgs, L2 (l1_ratio=0), C=1, tol=1e-8, max_iter=2000,
+random_state=0, fit_intercept=True, class_weight=None; one native thread during fitting.
+Two-class train uses sklearn binary logistic; >=3 classes use multinomial loss.
+Output order is explicitly Hot/Potential/Ordinary/Bad; classes absent from train get probability 0.
+Candidate state is immutable encoder statistics/categories and learned coefficients/intercepts;
+pure prediction reuses that encoder, without a mutable estimator, DB joins or pickle persistence.
+Majority HUMAN baseline uses TRAIN labels only, canonical tie-break, same untouched holdout.
+Metrics: accuracy, balanced accuracy over human-present classes, macro F1 over all four classes
+(absent F1=0), canonical confusion matrix, absolute ordinal distance, Hot<->Bad count/rate.
+Empty holdout returns no metrics. Technical minimum is two train identities/classes; guidance
+is technical_only <50, initial_calibration 50-299, meaningful_personalization >=300, never promotion.
+Trainer/encoder versions are "1"; metadata records dataset fingerprint, split, parameters
+and sklearn/NumPy/SciPy versions, without wall clock. Offline fitting uses optional
+`training = ["scikit-learn==1.9.1"]`, installed by quality CI and explicitly by developers
+when training. Core dependencies and Stage 7C Windows/OCR package installs exclude this extra;
+candidate inference is sklearn-free. User-facing training is deferred. Fresh GitHub Windows
+package CI is required after push; local source/metadata checks do not prove frozen-runtime
+absence of sklearn or dependencies independently introduced by OCR.
+Targeted tests, touched-file Ruff/strict mypy and git diff --check only before CTO review.
+No full local suite, Chrome, Windows installer, OLX, manual Actions, migration, UI, live influence,
+model activation, commit or push. Stage 7D disk artifacts remain outside this outcome.
