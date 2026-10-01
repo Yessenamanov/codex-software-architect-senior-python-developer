@@ -227,15 +227,20 @@ Accepted Stage 6B source commit: `08fe190e076b52b137fd165bea96ff445587226d`.
 - zero enabled cities fail with a UI-visible configuration error before collection navigation;
 - legacy state without the city field remains valid; persistence uses atomic file replacement;
 - Stage 6A ranking, Protocol 2.0, Chrome, detail budget, and navigation delay are unchanged.
-Stage 6 is `CLOSED`. Stage 7A human-label binding is the next accepted scope; ML remains deferred.
+Stage 6 is `CLOSED`. Stage 7A human-label binding is accepted; ML remains deferred.
 
 ### Stage 7
 
-Stage 7A — training-safe human labels: `PUSHED CHECKPOINT, NOT FINAL ACCEPTANCE`.
-Checkpoint: `e623b577fc2935ecf16bced24ce49b566deca331`,
+Stage 7A — training-safe human labels: `ACCEPTED / CLOSED`.
+Accepted source: `63082d2a87fb977a2e5a96b5c331b1f9298726a7`.
+Final local gate: 581 passed, Ruff PASS, strict mypy PASS, git diff --check PASS.
+Final CI: run `36835528395`; Python SUCCESS, Chrome SUCCESS, Windows package SUCCESS
+(owner/CTO-supplied acceptance evidence).
+
+Historical checkpoint: `e623b577fc2935ecf16bced24ce49b566deca331`,
 `wip(stage7a): checkpoint human label binding`.
-Independent CTO review found the core architecture sound; corrective/hardening is
-`CORRECTIVE #2 VERIFIED LOCALLY, PENDING FINAL CTO ACCEPTANCE`.
+Independent CTO review found the core architecture sound; corrective/hardening was accepted
+with the final source above.
 Corrective #1 passed 67 targeted tests; its local changes are preserved.
 Combined corrective #1/#2 verification: 101 targeted tests passed, 2 unrelated seller UI tests
 deselected; Ruff and strict mypy passed for all 10 touched Python files. Full gate was not run.
@@ -271,9 +276,10 @@ sets the pointer. A refresh can therefore omit legacy listings from the latest H
 until reobservation; general listing/history access remains available. There is no MAX(snapshot.id)
 fallback. Retention redacts source fields in place;
 the pointer remains valid, and reobservation restores/reuses the exact snapshot ID.
-One final canonical gate remains deferred until CTO corrective review.
-No further commit/push is authorized. Stage 7B / ML remains `NOT STARTED`;
-no exporter, trainer, splitter, collector changes or local Windows packaging in this corrective.
+Stage 7B — reproducible human-labelled dataset + feature contract: `IN PROGRESS`.
+Read-only immutable sources, latest bound human event per listing, canonical semantic features,
+SHA-256 identity and an explicit chronological split. No ML model yet; no UI, migration,
+live-ranking change, commit/push, collector work or Windows packaging in this stage.
 
 Personalization only after bootstrap behavior is accepted:
 - learn only from human labels;
@@ -703,7 +709,7 @@ Rough calibration guidance:
 These are guidance only, never an automatic training threshold. Labels are saved for future
 personalization; no model is being trained yet.
 
-Future dataset contract (documentation/tests only; no exporter/trainer/splitter yet):
+Stage 7B dataset contract (internal, read-only; no exporter/trainer/model/UI):
 - target = explicit HUMAN label only; system DealBand is never the target;
 - all events/relabels for the same listing identity stay in one identity group;
 - chronological cutoff; no listing identity appears in both train and holdout;
@@ -712,6 +718,18 @@ Future dataset contract (documentation/tests only; no exporter/trainer/splitter 
 - repeated relabels never become independent identities;
 - metrics count at most one example per listing under the future fixed dataset rule;
 - legacy unbound labels are excluded from training by default.
+
+Selection v1: at/before an explicit UTC cutoff, choose the latest bound human event per listing
+by `(labelled_at, event_id)`. No fallback to an older event when the selected evidence is invalid.
+Feature schema `PERSONALIZATION_FEATURE_SCHEMA_VERSION = "1"` and selection schema
+`PERSONALIZATION_DATASET_SCHEMA_VERSION = "1"` are separate. One pure extractor preserves
+canonical categories, minor money units, booleans, missing scalars and sorted generic code tuples.
+Malformed/unsupported evidence is excluded with deterministic reason counts; broken evaluation
+ownership/eligibility/time binding fails closed. Fingerprint is SHA-256 of canonical JSON containing
+both versions and sorted selected examples/metadata/features, excluding cutoff/build time/stats.
+Explicit chronological split: train labels `< cutoff`, holdout `>= cutoff`, unique identities and
+zero overlap. Stats expose events/unbound/bound/distinct identities/usable/exclusions plus latest
+bound and usable human distributions; split stats expose counts, distributions and identity overlap.
 
 The program must remain useful before labels.
 
@@ -785,12 +803,16 @@ As of 2026-10-01:
 - Stage 6B city rotation: `VERIFIED / PUSHED`
 - Stage 6B accepted source: `08fe190e076b52b137fd165bea96ff445587226d`
 - Stage 6: `CLOSED`
-- Stage 7A checkpoint: `PUSHED, NOT FINAL ACCEPTANCE`
+- Stage 7A checkpoint: `PUSHED` (historical)
 - Stage 7A checkpoint source: `e623b577fc2935ecf16bced24ce49b566deca331`
 - Stage 7A checkpoint CI: run `36718580417`, Python / Chrome / Windows packaging `SUCCESS`
 - Stage 7A core architecture: `CTO REVIEW SOUND`
-- Stage 7A corrective/hardening: `CORRECTIVE #2 VERIFIED LOCALLY, PENDING FINAL CTO ACCEPTANCE`
-- Stage 7B / ML: `NOT STARTED`
+- Stage 7A: `ACCEPTED / CLOSED`
+- Stage 7A accepted source: `63082d2a87fb977a2e5a96b5c331b1f9298726a7`
+- Stage 7A final local gate: 581 passed, Ruff PASS, strict mypy PASS, git diff --check PASS
+- Stage 7A final CI: run `36835528395`, Python / Chrome / Windows package `SUCCESS`
+- Stage 7B dataset + feature contract: `IN PROGRESS`
+- ML model: `NOT STARTED`
 
 Stage 5 visible acceptance is complete. This does not authorize a new deployment or release.
 
@@ -814,13 +836,12 @@ Do not infer these from repository defaults or old screenshots.
 
 **WIP = 1**
 
-**Stage 7A CTO corrective/hardening review**.
+**Stage 7B — training dataset + feature contract**: `IN PROGRESS`.
 
-Stage 6 is closed. Stage 7A checkpoint `e623b577fc2935ecf16bced24ce49b566deca331` was pushed
-for transport/review, and checkpoint CI run `36718580417` passed all three required jobs.
-The checkpoint is not final Stage 7A acceptance. The current local corrective addresses
-distribution migrations 0013/0014 validation, explicit current snapshot identity and stale-evaluation
-binding with targeted checks only; both correctives are verified locally and ready for final CTO review.
-CTO review of this diff precedes one final canonical gate. Do not run the full suite, Chrome suite,
-Windows packaging, GitHub Actions or live OLX collection in this corrective.
-No further commit/push is authorized; Stage 7B / ML remains `NOT STARTED`.
+Stage 7A is accepted/closed at `63082d2a87fb977a2e5a96b5c331b1f9298726a7`.
+Build a reproducible, leakage-safe dataset from explicit human labels and their exact immutable
+evaluations/evidence; select one latest bound event per listing at a cutoff. Define one versioned
+feature extractor, deterministic fingerprint/stats and explicit chronological split for Stage 7C.
+Run targeted tests, then one full source gate: pytest, Ruff, strict mypy and git diff --check.
+No ML training/dependencies, UI, DB mutation/migration, live ranking/DealBand changes, Chrome suite,
+Windows packaging, Actions, OLX, commit or push. Stage 7C remains `NOT STARTED`.

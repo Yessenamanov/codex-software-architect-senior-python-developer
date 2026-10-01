@@ -12,16 +12,10 @@ from typing import cast
 
 from ai_laptop_hunter.domain.deal_evaluation import DealBand
 from ai_laptop_hunter.domain.errors import PersistenceError
+from ai_laptop_hunter.domain.personalization import ListingLabel as ListingLabel
 from ai_laptop_hunter.infrastructure.repositories.deal_evaluations import (
     EVALUATION_EVIDENCE_SCHEMA_VERSION,
 )
-
-
-class ListingLabel(StrEnum):
-    HOT = "hot"
-    POTENTIAL = "potential"
-    ORDINARY = "ordinary"
-    BAD = "bad"
 
 
 class LabelReason(StrEnum):
