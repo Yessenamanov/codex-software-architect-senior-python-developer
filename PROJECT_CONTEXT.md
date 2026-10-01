@@ -43,7 +43,7 @@ Never publish an inference, hypothesis, stale memory, or historical document as 
 
 ## 2. Repository and current Git state
 
-**FACT — verified 2026-09-30**
+**FACT — verified 2026-10-01 before the development-push CI corrective**
 
 Repository:
 
@@ -53,21 +53,20 @@ Active branch:
 
 `fix/live-chrome-pairing-2026-09-15`
 
-Current branch HEAD:
+Infrastructure HEAD before this corrective:
 
-`e8035570a4bd615fa82cd7d7330d1bfa7038c3f5`
+`03f3a3caca24b130aa63281a1e7896de1777dc58`
 
-Commit:
+Stage 7C: `ACCEPTED / CLOSED`.
 
-`fix(collector): enforce ordered plans and correct exhaustion reporting`
+Stage 7C accepted source:
 
-Parent:
+`d9593d7993b21de060be419248e591e87be6b799`
 
-`908a07d2b359f1293ac025362292a552bc73d215`
+CI/tooling optimization: accepted architecture at `03f3a3c...`; the no-auto-development-push
+corrective is pending verification and authorized commit/push.
 
-GitHub comparison of branch vs `e8035570...` is `identical` with `ahead_by=0` and `behind_by=0`.
-
-`PROJECT_CONTEXT.md` did not exist in the branch when this context was established.
+Stage 7D: `NOT STARTED`.
 
 Before each Codex task:
 - verify exact branch;
@@ -757,8 +756,8 @@ preserve unrelated work. WIP = 1, narrow scope, no unrelated cleanup.
 
 ### Local verification and accepted pushes
 
-Permanent principle: **LOCAL TARGETED VERIFICATION -> CTO REVIEW -> ONE ACCEPTED PUSH
--> ONLY RELEVANT REMOTE GATES**.
+Permanent principle: **LOCAL TARGETED VERIFICATION -> CTO REVIEW -> ACCEPTED DEVELOPMENT
+PUSH -> NO AUTOMATIC REMOTE GATE ON DEVELOPMENT BRANCH**.
 
 During implementation/correctives:
 - targeted pytest selected from source boundaries and Graphify blast radius when useful;
@@ -771,11 +770,19 @@ protocol changes, release-critical runtime work, or a regression targeted tests 
 Do not remove regression tests to shorten execution.
 
 Normal lifecycle: implementation -> targeted validation -> CTO review -> local corrective
-if needed -> CTO final review -> ONE authorized commit/push -> relevant CI gate.
+if needed -> CTO final review -> ONE authorized development commit/push -> no automatic Actions.
 Intermediate correctives normally stay local. Another push is justified by a genuine remote-only
 failure, not by a habit of pushing every corrective. No commit/push/deploy/release or external
-mutation without explicit authorization. After push, Main/CTO checks CI; do not repeatedly poll
-or manually rerun Actions without a concrete authorized need.
+mutation without explicit authorization. Remote Actions require a concrete reason and an
+explicit CTO request for a manual gate. Do not repeatedly poll or manually rerun Actions
+without a concrete authorized need.
+
+CTO may request a manual remote gate for migration/persistence integrity, collector/protocol
+changes, concurrency, dependency or packaging changes, major cross-cutting runtime integration,
+unexplained environment-specific failure, a checkpoint after several material stages, or release
+preparation. Ordinary isolated model metrics, offline trainer, encoder, artifact metadata,
+domain calculations, documentation and isolated UI logic do not require Actions merely because
+they were pushed. The full gate remains mandatory before release/final acceptance.
 
 ### Graphify: standard local tool, selective use
 
@@ -802,7 +809,11 @@ uncommitted; inspect Git status before any authorized checkpoint.
 
 ### Selective development CI
 
-Native workflow `paths` filter push/PR events; workflow YAML owns the exact path lists.
+All three development workflows restrict automatic `push` events to `main` only, with the
+existing native `paths` filters. Pushes to `fix/live-chrome-pairing-2026-09-15` and other
+development/feature branches start none of these workflows. Path-sensitive `pull_request`
+validation remains enabled; a PR event may still run relevant gates after a development push.
+Workflow YAML owns the exact path lists.
 No third-party changed-files action or dependency-detection framework.
 
 - `.github/workflows/ci.yml` (`CI`): full Python SOURCE gate for `src/**`, `tests/**`,
@@ -829,8 +840,8 @@ No third-party changed-files action or dependency-detection framework.
   trigger. Package installs `[notifications,ocr,package]`, without the training extra.
   Development package success alone is not final installer/release acceptance.
 
-Docs-only changes (including `PROJECT_CONTEXT.md` and ordinary Markdown) run none of these
-expensive development gates. Runtime JSON/config/assets remain triggers even though textual.
+Docs-only main pushes/PRs (including `PROJECT_CONTEXT.md` and ordinary Markdown) run none of
+these expensive gates. Runtime JSON/config/assets remain path triggers even though textual.
 Selective SOURCE/Chrome workflows can be absent on irrelevant commits; do not configure
 path-skipped workflows as unconditional required PR checks. Native GitHub diff limits may cause
 conservative extra runs or omit paths in very large changes; use deliberate full validation
@@ -909,8 +920,9 @@ As of 2026-10-01:
 - Stage 7C offline logistic trainer: `ACCEPTED / CLOSED`
 - Stage 7C accepted source: `d9593d7993b21de060be419248e591e87be6b799`
 - Stage 7C CI: run `36856182669`, Python / Chrome / Windows package `SUCCESS`
-- CI/tooling optimization: local changes pending CTO review
-- Stage 7D: `NOT STARTED`; blocked until CI/tooling optimization is accepted
+- CI/tooling optimization: accepted architecture at `03f3a3caca24b130aa63281a1e7896de1777dc58`;
+  no-auto-development-push corrective pending verification and authorized commit/push
+- Stage 7D: `NOT STARTED`; next Graphify use remains at its beginning
 - Active / shadow / live model influence: `NONE`
 
 Stage 5 visible acceptance is complete. This does not authorize a new deployment or release.
@@ -935,9 +947,12 @@ Do not infer these from repository defaults or old screenshots.
 
 **WIP = 1**
 
-**CI / tooling optimization**: local workflow and permanent-policy changes pending CTO review.
-No commit/push/manual Actions/release in this task. Stage 7D is not started and must wait
-for acceptance of this infrastructure outcome.
+**CI cost corrective**: restrict development workflow push triggers to `main`, preserve PR/manual
+and full release gates, and verify the no-auto-development-push policy. CI/tooling architecture
+is accepted at `03f3a3caca24b130aa63281a1e7896de1777dc58`. Commit/push to the active development
+branch is authorized only for the four scoped files after local validation, followed by one
+Actions check. No manual Actions/release in this task. Stage 7D is `NOT STARTED`; next Graphify
+use remains at the beginning of Stage 7D after acceptance of this corrective.
 
 Accepted Stage 7C source behavior (closed at `d9593d7993b21de060be419248e591e87be6b799`):
 

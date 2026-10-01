@@ -2,6 +2,8 @@ name: Windows packaging CI
 
 on:
   push:
+    branches:
+      - main
     paths:
       - "pyproject.toml"
       - "packaging/**"
