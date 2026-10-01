@@ -1,12 +1,20 @@
 import json
 import os
 import sqlite3
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from unittest.mock import patch
 
 import pytest
-from test_deal_evaluation_persistence import NOW, _insert, _service, _setup
+from test_deal_evaluation_persistence import (
+    NOW,
+    _condition_analysis,
+    _insert,
+    _link_seller,
+    _service,
+    _setup,
+)
 
 from ai_laptop_hunter.domain.errors import PersistenceError
 from ai_laptop_hunter.domain.observations import ListingObservation
@@ -117,10 +125,14 @@ def _append_test_evaluation(
     ).lastrowid
     evaluation_id = connection.execute(
         """INSERT INTO deal_evaluations (
-            batch_id, listing_id, eligible, band, asking_price_minor, liquidity, liquidity_source,
+            batch_id, listing_id, snapshot_id, market_run_id,
+            eligible, band, asking_price_minor, liquidity, liquidity_source,
             condition_confidence, condition_risk, seller_risk, hard_reject_reasons_json,
             reserve_reasons_json, unknown_reasons_json, provenance_json
-        ) VALUES (?, 'target', ?, ?, 100000, 'unknown', 'unknown', 'low', 'unknown', 'unknown',
+        ) VALUES (?, 'target',
+                  (SELECT current_snapshot_id FROM advertisements WHERE listing_id = 'target'),
+                  (SELECT last_run_id FROM market_summaries WHERE listing_id = 'target'),
+                  ?, ?, 100000, 'unknown', 'unknown', 'low', 'unknown', 'unknown',
                   '[]', '[]', '[]', ?)""",
         (batch_id, eligible, band if eligible else None, provenance),
     ).lastrowid
@@ -129,7 +141,7 @@ def _append_test_evaluation(
     return evaluation_id
 
 
-def test_exact_displayed_binding_after_newer_refresh_and_relabels(tmp_path: Path) -> None:
+def test_current_displayed_binding_and_relabels(tmp_path: Path) -> None:
     connection = initialize_database(tmp_path / "exact.sqlite3")
     try:
         evaluation_id = _prepare(connection)
@@ -140,11 +152,7 @@ def test_exact_displayed_binding_after_newer_refresh_and_relabels(tmp_path: Path
         assert displayed.system_band == "potential" and displayed.label is None
         assert displayed.asking_price_minor == 100_000
         assert displayed.evaluated_at == NOW.isoformat(timespec="seconds")
-        connection.execute("UPDATE market_summaries SET asking_price_minor = 90000")
-        connection.commit()
-        assert _service(connection).execute(
-            enabled_cities=("Экибастуз",), as_of=NOW + timedelta(minutes=1)
-        )
+        assert displayed.can_label
         for label in (ListingLabel.HOT, ListingLabel.POTENTIAL):
             repository.record(
                 "target", evaluation_id, label, LabelReason.PRICE, "  Owner  ", labelled_at=NOW
@@ -155,7 +163,7 @@ def test_exact_displayed_binding_after_newer_refresh_and_relabels(tmp_path: Path
         latest = next(item for item in repository.list_candidates() if item.listing_id == "target")
         assert latest.label == ListingLabel.POTENTIAL
         assert latest.human_deal_evaluation_id == evaluation_id and not latest.legacy_label
-        assert latest.deal_evaluation_id != evaluation_id
+        assert latest.deal_evaluation_id == evaluation_id
         progress = repository.progress()
         assert (
             progress.event_total,
@@ -163,6 +171,276 @@ def test_exact_displayed_binding_after_newer_refresh_and_relabels(tmp_path: Path
             progress.bound_listing_total,
             progress.legacy_event_total,
         ) == (2, 1, 1, 0)
+    finally:
+        connection.close()
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        "snapshot", "run", "price", "currency", "city", "hardware", "parser", "catalog",
+        "knowledge", "quality", "gate", "condition", "missing_summary",
+    ],
+)
+def test_changed_source_disables_row_and_rejects_stale_click(
+    tmp_path: Path, change: str
+) -> None:
+    database_path = tmp_path / "stale.sqlite3"
+    connection = initialize_database(database_path)
+    try:
+        evaluation_id = _prepare(connection)
+        repository = SQLiteRatingFeedbackRepository(connection)
+        displayed = next(i for i in repository.list_candidates() if i.listing_id == "target")
+        assert displayed.can_label and displayed.deal_evaluation_id == evaluation_id
+        # A different SQLite connection models the worker changing state after UI load.
+        writer = initialize_database(database_path)
+        try:
+            if change == "snapshot":
+                snapshot_id = writer.execute(
+                    """INSERT INTO listing_snapshots (
+                        listing_id, observed_at, content_hash, title, photo_urls_json
+                    ) VALUES ('target', ?, 'new-snapshot', 'New title', '[]')""",
+                    (NOW.isoformat(),),
+                ).lastrowid
+                writer.execute(
+                    "UPDATE advertisements SET current_snapshot_id = ? WHERE listing_id = 'target'",
+                    (snapshot_id,),
+                )
+            elif change == "condition":
+                snapshot_id = int(writer.execute(
+                    "SELECT MAX(id) FROM listing_snapshots WHERE listing_id = 'target'"
+                ).fetchone()[0])
+                _condition_analysis(writer, snapshot_id, "полностью исправен")
+            elif change == "gate":
+                writer.execute(
+                    "UPDATE advertisements SET eligibility_status = 'unknown_seller' "
+                    "WHERE listing_id = 'target'"
+                )
+            elif change == "missing_summary":
+                writer.execute("DELETE FROM market_summaries WHERE listing_id = 'target'")
+            else:
+                assignment = {
+                    "run": "last_run_id = 'run-two'",
+                    "price": "asking_price_minor = 90000",
+                    "currency": "currency_code = 'USD'",
+                    "city": "city_key = 'алматы'",
+                    "hardware": "ram_gb = 32",
+                    "parser": "parser_version = 'parser-2'",
+                    "catalog": "catalog_version = 'catalog-2'",
+                    "knowledge": "knowledge_version = 'knowledge-2'",
+                    "quality": "evidence_quality = 'partial_summary'",
+                }[change]
+                writer.execute(
+                    f"UPDATE market_summaries SET {assignment} WHERE listing_id = 'target'"
+                )
+            writer.commit()
+        finally:
+            writer.close()
+        current = next(i for i in repository.list_candidates() if i.listing_id == "target")
+        assert current.deal_evaluation_id == evaluation_id and not current.can_label
+        with pytest.raises(ValueError, match="stale"):
+            repository.record("target", evaluation_id, ListingLabel.HOT, LabelReason.PRICE)
+        assert connection.execute("SELECT COUNT(*) FROM listing_label_events").fetchone() == (0,)
+        assert not connection.in_transaction
+    finally:
+        connection.close()
+
+
+@pytest.mark.parametrize("newer_batch", ["same_source", "changed_source", "omitted", "ineligible"])
+def test_new_batch_rejects_displayed_evaluation_without_substitution(
+    tmp_path: Path, newer_batch: str
+) -> None:
+    connection = initialize_database(tmp_path / "batch.sqlite3")
+    try:
+        evaluation_id = _prepare(connection)
+        repository = SQLiteRatingFeedbackRepository(connection)
+        displayed = next(i for i in repository.list_candidates() if i.listing_id == "target")
+        assert displayed.can_label
+        if newer_batch == "changed_source":
+            connection.execute("UPDATE market_summaries SET asking_price_minor = 90000")
+            connection.commit()
+            assert _service(connection).execute(
+                enabled_cities=("Экибастуз",), as_of=NOW + timedelta(minutes=1)
+            )
+        elif newer_batch == "omitted":
+            # A successful refresh with a different scope produces a durable empty batch.
+            assert _service(connection).execute(enabled_cities=("Алматы",), as_of=NOW)
+        else:
+            _append_test_evaluation(connection, "bad", eligible=int(newer_batch != "ineligible"))
+        with pytest.raises(ValueError, match="stale"):
+            repository.record("target", evaluation_id, ListingLabel.HOT, LabelReason.PRICE)
+        assert connection.execute("SELECT COUNT(*) FROM listing_label_events").fetchone() == (0,)
+        assert not connection.in_transaction
+        current = next(i for i in repository.list_candidates() if i.listing_id == "target")
+        assert current.can_label == (newer_batch in {"same_source", "changed_source"})
+    finally:
+        connection.close()
+
+
+@pytest.mark.parametrize(
+    "assignment",
+    ["seller_type = 'commercial'", "commercial_score = 99", "commercial_confidence = 0.5"],
+)
+def test_seller_values_change_on_same_snapshot_and_run_rejects_label(
+    tmp_path: Path, assignment: str
+) -> None:
+    connection = initialize_database(tmp_path / "seller.sqlite3")
+    try:
+        _setup(connection)
+        seller_id = _link_seller(connection, "target")
+        connection.execute(
+            "UPDATE sellers SET seller_type = 'private', commercial_score = 15, "
+            "commercial_confidence = 0.95 WHERE internal_id = ?", (seller_id,)
+        )
+        connection.commit()
+        _service(connection).execute(enabled_cities=("Экибастуз",), as_of=NOW)
+        repository = SQLiteRatingFeedbackRepository(connection)
+        displayed = next(i for i in repository.list_candidates() if i.listing_id == "target")
+        assert displayed.can_label and displayed.deal_evaluation_id is not None
+        connection.execute(f"UPDATE sellers SET {assignment} WHERE internal_id = ?", (seller_id,))
+        connection.commit()
+        current = next(i for i in repository.list_candidates() if i.listing_id == "target")
+        assert not current.can_label
+        with pytest.raises(ValueError, match="stale"):
+            repository.record(
+                "target", displayed.deal_evaluation_id, ListingLabel.BAD, LabelReason.SELLER
+            )
+        assert connection.execute("SELECT COUNT(*) FROM listing_label_events").fetchone() == (0,)
+    finally:
+        connection.close()
+
+
+def test_condition_payload_identity_not_timestamp_controls_freshness(tmp_path: Path) -> None:
+    connection = initialize_database(tmp_path / "condition.sqlite3")
+    try:
+        _setup(connection)
+        snapshot_id = int(connection.execute(
+            "SELECT MAX(id) FROM listing_snapshots WHERE listing_id = 'target'"
+        ).fetchone()[0])
+        _condition_analysis(connection, snapshot_id, "полностью исправен")
+        _service(connection).execute(enabled_cities=("Экибастуз",), as_of=NOW)
+        repository = SQLiteRatingFeedbackRepository(connection)
+        displayed = next(i for i in repository.list_candidates() if i.listing_id == "target")
+        assert displayed.can_label and displayed.deal_evaluation_id is not None
+        # A later analysis with the same payload/version/time is still valid.
+        connection.execute(
+            """INSERT INTO analysis_runs (
+                listing_id, snapshot_id, analyzer_version, rating_version, completed_at,
+                confidence, rating, explanation_json, extracted_attributes_json
+            ) SELECT listing_id, snapshot_id, analyzer_version, 'new-rating-version', completed_at,
+                     confidence, rating, explanation_json, extracted_attributes_json
+              FROM analysis_runs WHERE snapshot_id = ? ORDER BY id DESC LIMIT 1""",
+            (snapshot_id,),
+        )
+        connection.commit()
+        assert next(i for i in repository.list_candidates() if i.listing_id == "target").can_label
+        repository.record(
+            "target", displayed.deal_evaluation_id, ListingLabel.HOT, LabelReason.OTHER
+        )
+        # Same snapshot, same analyzer and timestamp, but different durable source payload.
+        connection.execute(
+            """INSERT INTO analysis_runs (
+                listing_id, snapshot_id, analyzer_version, rating_version, completed_at,
+                confidence, rating, explanation_json, extracted_attributes_json
+            ) SELECT listing_id, snapshot_id, analyzer_version, 'changed-rating-version',
+                     completed_at, confidence, rating, explanation_json, '{}'
+              FROM analysis_runs WHERE snapshot_id = ? ORDER BY id DESC LIMIT 1""",
+            (snapshot_id,),
+        )
+        connection.commit()
+        current = next(i for i in repository.list_candidates() if i.listing_id == "target")
+        assert not current.can_label
+        with pytest.raises(ValueError, match="stale"):
+            repository.record(
+                "target", displayed.deal_evaluation_id, ListingLabel.BAD, LabelReason.OTHER
+            )
+        assert connection.execute("SELECT COUNT(*) FROM listing_label_events").fetchone() == (1,)
+    finally:
+        connection.close()
+
+
+@pytest.mark.parametrize("has_analysis", [False, True])
+def test_checkpoint_condition_without_hash_requires_provable_absence_or_refresh(
+    tmp_path: Path, has_analysis: bool
+) -> None:
+    connection = initialize_database(tmp_path / "checkpoint.sqlite3")
+    try:
+        _setup(connection)
+        if has_analysis:
+            snapshot_id = int(connection.execute(
+                "SELECT MAX(id) FROM listing_snapshots WHERE listing_id = 'target'"
+            ).fetchone()[0])
+            _condition_analysis(connection, snapshot_id, "полностью исправен")
+        _service(connection).execute(enabled_cities=("Экибастуз",), as_of=NOW)
+        original = str(connection.execute(
+            "SELECT provenance_json FROM deal_evaluations WHERE listing_id = 'target'"
+        ).fetchone()[0])
+        payload = json.loads(original)
+        del payload["evaluation_evidence"]["condition"]["source_sha256"]
+        checkpoint_id = _append_test_evaluation(
+            connection, "potential", provenance=json.dumps(payload)
+        )
+        repository = SQLiteRatingFeedbackRepository(connection)
+        current = next(i for i in repository.list_candidates() if i.listing_id == "target")
+        assert current.can_label is not has_analysis
+        if has_analysis:
+            with pytest.raises(ValueError, match="stale"):
+                repository.record("target", checkpoint_id, ListingLabel.HOT, LabelReason.OTHER)
+            assert connection.execute("SELECT COUNT(*) FROM listing_label_events").fetchone() == (
+                0,
+            )
+        else:
+            repository.record("target", checkpoint_id, ListingLabel.HOT, LabelReason.OTHER)
+        # Normal refresh upgrades the evidence without mutating any frozen checkpoint row.
+        assert _service(connection).execute(enabled_cities=("Экибастуз",), as_of=NOW)
+        refreshed = next(i for i in repository.list_candidates() if i.listing_id == "target")
+        assert refreshed.can_label and refreshed.deal_evaluation_id != checkpoint_id
+        assert connection.execute(
+            "SELECT provenance_json FROM deal_evaluations WHERE id = ?", (checkpoint_id,)
+        ).fetchone() == (json.dumps(payload),)
+    finally:
+        connection.close()
+
+
+@pytest.mark.parametrize("changed_field", ["title", "description", "price_minor"])
+def test_detail_reversion_to_older_snapshot_rejects_displayed_evaluation(
+    tmp_path: Path, changed_field: str
+) -> None:
+    connection = initialize_database(tmp_path / "reversion.sqlite3")
+    try:
+        _setup(connection)
+        listings = SQLiteListingRepository(connection)
+        original = _observation("target")
+        first = listings.record_observation(original)
+        changed = replace(
+            original,
+            title="Changed title" if changed_field == "title" else original.title,
+            description=(
+                "слабая батарея" if changed_field == "description" else original.description
+            ),
+            price_minor=90000 if changed_field == "price_minor" else original.price_minor,
+            observed_at=NOW,
+        )
+        second = listings.record_observation(changed)
+        assert second.snapshot_id > first.snapshot_id
+        _service(connection).execute(enabled_cities=("Экибастуз",), as_of=NOW)
+        repository = SQLiteRatingFeedbackRepository(connection)
+        displayed = next(i for i in repository.list_candidates() if i.listing_id == "target")
+        assert displayed.can_label and displayed.deal_evaluation_id is not None
+        reverted = listings.record_observation(
+            replace(original, observed_at=NOW + timedelta(minutes=1))
+        )
+        assert reverted.snapshot_id == first.snapshot_id and not reverted.created_snapshot
+        assert connection.execute(
+            "SELECT MAX(id) FROM listing_snapshots WHERE listing_id = 'target'"
+        ).fetchone() == (second.snapshot_id,)
+        current = next(i for i in repository.list_candidates() if i.listing_id == "target")
+        assert not current.can_label
+        with pytest.raises(ValueError, match="stale"):
+            repository.record(
+                "target", displayed.deal_evaluation_id, ListingLabel.BAD, LabelReason.CONDITION
+            )
+        assert connection.execute("SELECT COUNT(*) FROM listing_label_events").fetchone() == (0,)
     finally:
         connection.close()
 
@@ -326,11 +604,22 @@ def test_qt_click_exact_binding_and_failure_no_false_success(tmp_path: Path) -> 
         assert cell_text(3) == "Potential"
         assert cell_text(4) == "Не размечено"
         _append_test_evaluation(connection, "bad")
+        with patch(
+            "ai_laptop_hunter.presentation.rating_feedback_panel.QMessageBox.warning"
+        ) as warn:
+            panel._label_buttons[0].click()
+            warn.assert_called_once()
+        assert connection.execute("SELECT COUNT(*) FROM listing_label_events").fetchone() == (0,)
+        panel.refresh()
+        refreshed = panel._selected()
+        assert refreshed is not None and refreshed.can_label
+        refreshed_id = refreshed.deal_evaluation_id
+        assert refreshed_id != displayed_id
         panel._label_buttons[0].click()
         app.processEvents()
         assert connection.execute(
             "SELECT label, deal_evaluation_id FROM listing_label_events"
-        ).fetchall() == [("hot", displayed_id)]
+        ).fetchall() == [("hot", refreshed_id)]
         assert cell_text(3) == "Bad"
         assert cell_text(4) == "Hot"
         connection.execute("""CREATE TRIGGER reject_test_label BEFORE INSERT ON listing_label_events

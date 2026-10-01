@@ -197,6 +197,11 @@ def _evaluation_evidence(
             "confidence": candidate.condition_confidence,
             "source": condition.source,
             "analyzer_version": source.condition_analyzer_version,
+            "source_sha256": (
+                None
+                if source.condition_evidence_json is None
+                else hashlib.sha256(source.condition_evidence_json.encode("utf-8")).hexdigest()
+            ),
             "parser_version": condition.parser_version,
             "reason_codes": condition.reason_codes,
             "conflicts": condition.conflicts,

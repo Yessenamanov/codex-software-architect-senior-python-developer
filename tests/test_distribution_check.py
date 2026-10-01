@@ -21,6 +21,8 @@ def test_distribution_check_requires_executable_assets_and_migrations(tmp_path: 
     (migrations / "0001_initial.sql").write_text("SELECT 1;", encoding="utf-8")
     (migrations / "0011_deal_evaluations.sql").write_text("SELECT 1;", encoding="utf-8")
     (migrations / "0012_deal_hot_notifications.sql").write_text("SELECT 1;", encoding="utf-8")
+    (migrations / "0013_human_deal_label_binding.sql").write_text("SELECT 1;", encoding="utf-8")
+    (migrations / "0014_current_listing_snapshot.sql").write_text("SELECT 1;", encoding="utf-8")
     for name in (
         "default.toml",
         "app_icon.png",
@@ -56,6 +58,16 @@ def test_distribution_check_requires_executable_assets_and_migrations(tmp_path: 
     )
 
     assert distribution_errors(distribution) == ()
+
+    (migrations / "0013_human_deal_label_binding.sql").unlink()
+    assert distribution_errors(distribution) == ("missing packaged Stage 7A migration",)
+    (migrations / "0013_human_deal_label_binding.sql").write_text("SELECT 1;", encoding="utf-8")
+
+    (migrations / "0014_current_listing_snapshot.sql").unlink()
+    assert distribution_errors(distribution) == (
+        "missing packaged current snapshot migration (0014_current_listing_snapshot.sql)",
+    )
+    (migrations / "0014_current_listing_snapshot.sql").write_text("SELECT 1;", encoding="utf-8")
 
     (migrations / "0011_deal_evaluations.sql").unlink()
     assert "missing packaged Stage 4A migration" in distribution_errors(distribution)

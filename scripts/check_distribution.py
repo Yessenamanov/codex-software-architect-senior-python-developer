@@ -66,6 +66,12 @@ def distribution_errors(distribution: Path) -> tuple[str, ...]:
             errors.append("missing packaged Stage 4A migration")
         if "0012_deal_hot_notifications.sql" not in migration_names:
             errors.append("missing packaged Stage 4B migration")
+        if "0013_human_deal_label_binding.sql" not in migration_names:
+            errors.append("missing packaged Stage 7A migration")
+        if "0014_current_listing_snapshot.sql" not in migration_names:
+            errors.append(
+                "missing packaged current snapshot migration (0014_current_listing_snapshot.sql)"
+            )
     model_directories = {
         path.name
         for path in distribution.rglob("PP-OCRv6_medium_*")

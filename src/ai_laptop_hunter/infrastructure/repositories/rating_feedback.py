@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import sqlite3
 from dataclasses import dataclass
@@ -67,6 +68,47 @@ class RatingFeedbackProgress:
     bad: int
 
 
+# Read and write inspect the same source projection in one SQLite statement. Global batch
+# membership is intentionally conservative: even an identical newer batch requires UI reload.
+_CURRENT_SOURCE_JOINS = """
+    LEFT JOIN listing_snapshots AS snapshot
+      ON snapshot.id = advertisement.current_snapshot_id
+      AND snapshot.listing_id = advertisement.listing_id
+    LEFT JOIN market_summaries AS m ON m.listing_id = advertisement.listing_id
+    LEFT JOIN sellers AS s ON s.internal_id = advertisement.seller_id
+    LEFT JOIN analysis_runs AS r ON r.id = (
+        SELECT MAX(id) FROM analysis_runs
+        WHERE snapshot_id = snapshot.id
+    )
+"""
+_CURRENT_SOURCE_COLUMNS = """
+    e.batch_id = (SELECT MAX(id) FROM deal_evaluation_batches)
+      AND e.snapshot_id = snapshot.id
+      AND e.market_run_id = m.last_run_id
+      AND advertisement.title IS snapshot.title
+      AND advertisement.description IS snapshot.description
+      AND advertisement.current_price_minor IS snapshot.price_minor
+      AND advertisement.currency_code IS snapshot.currency_code,
+    json_object(
+        'snapshot_id', e.snapshot_id, 'market_run_id', m.last_run_id,
+        'eligibility_status', advertisement.eligibility_status,
+        'city_key', m.city_key, 'currency_code', m.currency_code,
+        'asking_price_minor', CASE WHEN m.currency_code = 'KZT' THEN m.asking_price_minor END,
+        'hardware', json_object(
+            'cpu', m.cpu, 'gpu', m.gpu, 'gpu_kind', m.gpu_kind,
+            'ram_gb', m.ram_gb, 'ssd_gb', m.ssd_gb, 'brand', m.brand,
+            'family', m.family, 'device_class', m.device_class, 'exact_model_key', m.exact_model_key
+        ),
+        'summary_parser_version', m.parser_version,
+        'summary_catalog_version', m.catalog_version,
+        'summary_knowledge_version', m.knowledge_version,
+        'summary_evidence_quality', m.evidence_quality
+    ),
+    s.seller_type, s.commercial_score, s.commercial_confidence,
+    r.analyzer_version, r.extracted_attributes_json
+"""
+
+
 class SQLiteRatingFeedbackRepository:
     """Bind explicit human decisions to immutable displayed evaluations, never latest-on-click."""
 
@@ -75,7 +117,7 @@ class SQLiteRatingFeedbackRepository:
 
     def list_candidates(self) -> list[RatingFeedbackItem]:
         rows = self._connection.execute(
-            """
+            f"""
             WITH latest AS (
                 SELECT event.*
                 FROM listing_label_events AS event
@@ -89,7 +131,8 @@ class SQLiteRatingFeedbackRepository:
                    advertisement.title, e.asking_price_minor,
                    advertisement.location_text, e.band, e.id, b.evaluated_at,
                    e.eligible, e.provenance_json,
-                   latest.label, latest.reason_code, latest.notes, latest.deal_evaluation_id
+                   latest.label, latest.reason_code, latest.notes, latest.deal_evaluation_id,
+                   {_CURRENT_SOURCE_COLUMNS}
             FROM advertisements AS advertisement
             LEFT JOIN latest ON latest.listing_id = advertisement.listing_id
             LEFT JOIN deal_evaluations AS e ON e.id = (
@@ -97,6 +140,7 @@ class SQLiteRatingFeedbackRepository:
                 WHERE listing_id = advertisement.listing_id
             )
             LEFT JOIN deal_evaluation_batches AS b ON b.id = e.batch_id
+            {_CURRENT_SOURCE_JOINS}
             WHERE advertisement.eligibility_status IN ('eligible', 'unknown_seller')
               AND advertisement.status = 'active'
             ORDER BY
@@ -181,8 +225,13 @@ class SQLiteRatingFeedbackRepository:
                 if eligible is None:
                     raise ValueError("Only seller-eligible listings can be labelled")
                 evaluation = self._connection.execute(
-                    """SELECT listing_id, eligible, band, provenance_json
-                       FROM deal_evaluations WHERE id = ?""",
+                    f"""SELECT e.listing_id, e.eligible, e.band, e.provenance_json,
+                               {_CURRENT_SOURCE_COLUMNS}
+                        FROM deal_evaluations AS e
+                        JOIN advertisements AS advertisement
+                          ON advertisement.listing_id = e.listing_id
+                        {_CURRENT_SOURCE_JOINS}
+                        WHERE e.id = ?""",
                     (deal_evaluation_id,),
                 ).fetchone()
                 if evaluation is None or evaluation[0] != listing_id:
@@ -191,8 +240,11 @@ class SQLiteRatingFeedbackRepository:
                     label.value for label in ListingLabel
                 }:
                     raise ValueError("Displayed evaluation is not eligible for review")
-                if _supported_evidence(evaluation[3], listing_id) is None:
+                evidence = _supported_evidence(evaluation[3], listing_id)
+                if evidence is None:
                     raise ValueError("A current evaluation with supported evidence is required")
+                if not _fresh_evidence(evidence, evaluation[4:]):
+                    raise ValueError("Displayed evaluation is stale; refresh before labelling")
                 self._connection.execute(
                     """
                     INSERT INTO listing_label_events (
@@ -226,7 +278,12 @@ def _feedback_item(row: tuple[object, ...]) -> RatingFeedbackItem:
         system_band=None if row[5] is None else cast(DealBand, str(row[5])),
         deal_evaluation_id=_optional_int(row[6]),
         evaluated_at=_optional_text(row[7]),
-        can_label=evidence is not None and row[8] == 1 and row[5] in ListingLabel,
+        can_label=(
+            evidence is not None
+            and row[8] == 1
+            and row[5] in ListingLabel
+            and _fresh_evidence(evidence, row[14:])
+        ),
         label=None if row[10] is None else ListingLabel(str(row[10])),
         reason=None if row[11] is None else LabelReason(str(row[11])),
         notes=_optional_text(row[12]),
@@ -255,6 +312,38 @@ def _supported_evidence(value: object, listing_id: str) -> dict[str, object] | N
     ):
         return None
     return cast(dict[str, object], evidence)
+
+
+def _fresh_evidence(evidence: dict[str, object], current: tuple[object, ...]) -> bool:
+    """Prove target source equivalence, without recalculating deal/market/condition policy.
+
+    This does not fingerprint the mutable comparable pool or current settings/assets.
+    Those changes are represented only once a new global evaluation batch is persisted.
+    """
+    if current[0] != 1:
+        return False
+    candidate = cast(dict[str, object], evidence["candidate"])
+    seller = cast(dict[str, object], evidence["seller"])
+    condition = cast(dict[str, object], evidence["condition"])
+    source = json.loads(str(current[1]))
+    if any(key not in candidate or candidate[key] != value for key, value in source.items()):
+        return False
+    seller_fields = ("seller_type", "commercial_score", "commercial_confidence")
+    if any(
+        key not in seller or seller[key] != value
+        for key, value in zip(seller_fields, current[2:5], strict=True)
+    ):
+        return False
+    if "analyzer_version" not in condition or condition["analyzer_version"] != current[5]:
+        return False
+    payload = current[6]
+    if "source_sha256" not in condition:
+        # Checkpoint evidence can prove absence of analysis, but not identity of parsed input.
+        return current[5] is None and payload is None
+    digest = (
+        hashlib.sha256(payload.encode("utf-8")).hexdigest() if isinstance(payload, str) else None
+    )
+    return condition["source_sha256"] == digest
 
 
 def _optional_text(value: object) -> str | None:

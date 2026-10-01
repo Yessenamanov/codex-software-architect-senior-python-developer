@@ -231,10 +231,49 @@ Stage 6 is `CLOSED`. Stage 7A human-label binding is the next accepted scope; ML
 
 ### Stage 7
 
-Stage 7A — training-safe human labels: `IMPLEMENTED LOCALLY, PENDING CTO VERIFICATION`.
-Targeted local tests: 232 passed, including migration, evaluation evidence, exact label binding,
-Qt clicks/rollback, and Stage 1–6 regression checks. Full gate remains deferred to CTO review.
-No ML, exporter, trainer, splitter, collector changes, commit, push or package in Stage 7A.
+Stage 7A — training-safe human labels: `PUSHED CHECKPOINT, NOT FINAL ACCEPTANCE`.
+Checkpoint: `e623b577fc2935ecf16bced24ce49b566deca331`,
+`wip(stage7a): checkpoint human label binding`.
+Independent CTO review found the core architecture sound; corrective/hardening is
+`CORRECTIVE #2 VERIFIED LOCALLY, PENDING FINAL CTO ACCEPTANCE`.
+Corrective #1 passed 67 targeted tests; its local changes are preserved.
+Combined corrective #1/#2 verification: 101 targeted tests passed, 2 unrelated seller UI tests
+deselected; Ruff and strict mypy passed for all 10 touched Python files. Full gate was not run.
+Per owner/CTO evidence, GitHub CI run `36718580417` passed Windows / Python 3.12,
+Chrome extension / Node 22, and Package Windows application.
+
+The correctives add explicit distribution validation for migrations 0013 and 0014 and a conservative
+label freshness guard: latest global evaluation batch, proven current snapshot/current summary run,
+current detail title/description/price/currency matching that snapshot (including A -> B -> A),
+unchanged summary price/currency/city/hardware/versions/quality and eligibility, seller
+type/score/confidence, and current analysis version plus SHA-256 of its stored source JSON.
+`condition.source_sha256` is additive immutable provenance; it does not change condition policy.
+Checkpoint evidence without the hash is labelable only when analysis was and remains absent;
+otherwise the normal evaluation refresh must create fresh evidence. Read and transactional write
+use the same guard. A newer batch explicitly rejects the still-displayed old ID; it never substitutes
+a newer evaluation. Relabels still append while the displayed evaluation remains valid.
+
+This proves target-input equivalence, not full freshness of other comparables, competing candidates,
+elapsed-time effects or settings/assets changed before a new evaluation batch. Seller comparison
+proves equality of evaluator inputs, not person identity when a different link has identical values.
+JSON formatting/irrelevant attribute changes conservatively invalidate the condition hash.
+Migration `0014_current_listing_snapshot.sql` adds nullable
+`advertisements.current_snapshot_id REFERENCES listing_snapshots(id) ON DELETE RESTRICT`.
+Ingestion persists the exact `_create_snapshot()` result in the same transaction, including reused
+rows. For A -> B -> A the pointer returns to original A, even when B has the greater row ID.
+Snapshot creation order never establishes current identity. Evaluation and condition selection use
+the explicit pointer and verify snapshot/listing ownership; feedback rechecks it transactionally.
+After fresh evaluation of final A, labels are available again, including photo-only reversion.
+
+Legacy pointers remain NULL without guessed backfill. Such listings remain visible with historical
+data, but are excluded from fresh evaluation inputs and new labels until a real detail observation
+sets the pointer. A refresh can therefore omit legacy listings from the latest Hot/Potential results
+until reobservation; general listing/history access remains available. There is no MAX(snapshot.id)
+fallback. Retention redacts source fields in place;
+the pointer remains valid, and reobservation restores/reuses the exact snapshot ID.
+One final canonical gate remains deferred until CTO corrective review.
+No further commit/push is authorized. Stage 7B / ML remains `NOT STARTED`;
+no exporter, trainer, splitter, collector changes or local Windows packaging in this corrective.
 
 Personalization only after bootstrap behavior is accepted:
 - learn only from human labels;
@@ -729,7 +768,7 @@ see section 9 for its accepted live evidence.
 
 ## 20. Current release-state ledger
 
-As of 2026-09-30:
+As of 2026-10-01:
 
 - Stage 1: `ACCEPTED`
 - Stage 2: `ACCEPTED`
@@ -746,7 +785,11 @@ As of 2026-09-30:
 - Stage 6B city rotation: `VERIFIED / PUSHED`
 - Stage 6B accepted source: `08fe190e076b52b137fd165bea96ff445587226d`
 - Stage 6: `CLOSED`
-- Stage 7A: `IMPLEMENTED LOCALLY, PENDING CTO VERIFICATION`
+- Stage 7A checkpoint: `PUSHED, NOT FINAL ACCEPTANCE`
+- Stage 7A checkpoint source: `e623b577fc2935ecf16bced24ce49b566deca331`
+- Stage 7A checkpoint CI: run `36718580417`, Python / Chrome / Windows packaging `SUCCESS`
+- Stage 7A core architecture: `CTO REVIEW SOUND`
+- Stage 7A corrective/hardening: `CORRECTIVE #2 VERIFIED LOCALLY, PENDING FINAL CTO ACCEPTANCE`
 - Stage 7B / ML: `NOT STARTED`
 
 Stage 5 visible acceptance is complete. This does not authorize a new deployment or release.
@@ -771,9 +814,13 @@ Do not infer these from repository defaults or old screenshots.
 
 **WIP = 1**
 
-**Stage 7A CTO verification**.
+**Stage 7A CTO corrective/hardening review**.
 
-Stage 6A and Stage 6B are verified/pushed; Stage 6 is closed. Stage 7A is implemented locally
-with targeted migration/evidence/feedback/Qt and regression tests. CTO review precedes one full
-gate. Full suite, Chrome suite, Windows packaging, CI and live OLX collection remain deferred.
-No commit/push authorization and no Stage 7B or ML implementation.
+Stage 6 is closed. Stage 7A checkpoint `e623b577fc2935ecf16bced24ce49b566deca331` was pushed
+for transport/review, and checkpoint CI run `36718580417` passed all three required jobs.
+The checkpoint is not final Stage 7A acceptance. The current local corrective addresses
+distribution migrations 0013/0014 validation, explicit current snapshot identity and stale-evaluation
+binding with targeted checks only; both correctives are verified locally and ready for final CTO review.
+CTO review of this diff precedes one final canonical gate. Do not run the full suite, Chrome suite,
+Windows packaging, GitHub Actions or live OLX collection in this corrective.
+No further commit/push is authorized; Stage 7B / ML remains `NOT STARTED`.

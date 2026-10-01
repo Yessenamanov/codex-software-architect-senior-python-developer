@@ -86,6 +86,10 @@ class SQLiteListingRepository:
         snapshot_id, created_snapshot = self._create_snapshot(
             observation, observed_at, content_hash
         )
+        self._connection.execute(
+            "UPDATE advertisements SET current_snapshot_id = ? WHERE listing_id = ?",
+            (snapshot_id, observation.listing_id),
+        )
         if created_snapshot:
             self._enqueue_analysis(snapshot_id, observation.listing_id, observed_at)
         price_changed = created_snapshot and self._record_price_change(

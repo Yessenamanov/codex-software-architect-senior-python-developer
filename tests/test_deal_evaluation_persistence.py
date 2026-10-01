@@ -87,11 +87,12 @@ def _insert(
         ),
     )
     if detail:
-        connection.execute(
+        snapshot_id = connection.execute(
             """
             INSERT INTO listing_snapshots (
-                listing_id, observed_at, content_hash, title, description, photo_urls_json
-            ) VALUES (?, ?, ?, ?, ?, ?)
+                listing_id, observed_at, content_hash, title, description,
+                price_minor, currency_code, photo_urls_json
+            ) VALUES (?, ?, ?, ?, ?, ?, 'KZT', ?)
             """,
             (
                 listing_id,
@@ -99,8 +100,13 @@ def _insert(
                 listing_id,
                 f"Dell Latitude {listing_id}",
                 "экран разбит, не включается",
+                price + 40_000,
                 '["https://private/photo.jpg"]',
             ),
+        ).lastrowid
+        connection.execute(
+            "UPDATE advertisements SET current_snapshot_id = ? WHERE listing_id = ?",
+            (snapshot_id, listing_id),
         )
     connection.commit()
     SQLiteMarketSummaryRepository(connection).upsert(
@@ -188,11 +194,15 @@ def test_condition_evidence_uses_only_current_snapshot_and_keeps_raw_text_out(
         assert first[0] == "medium"
         assert json.loads(first[1])["condition_source"] == "explicit_clean_seller_claim"
         assert "полностью исправен" not in first[1]
-        connection.execute(
+        snapshot_id = connection.execute(
             """INSERT INTO listing_snapshots (
                  listing_id, observed_at, content_hash, title, description, photo_urls_json
                ) VALUES ('target', ?, 'new-snapshot', 'Target', 'экран разбит', '[]')""",
             (NOW.isoformat(),),
+        ).lastrowid
+        connection.execute(
+            "UPDATE advertisements SET current_snapshot_id = ? WHERE listing_id = 'target'",
+            (snapshot_id,),
         )
         connection.commit()
         assert service.execute(enabled_cities=("Экибастуз",), as_of=NOW + timedelta(minutes=1))
@@ -778,6 +788,9 @@ def test_stage7a_freezes_full_actual_evidence_and_ignores_later_mutable_state(
             "confidence": condition.confidence,
             "source": condition.source,
             "analyzer_version": ANALYZER_VERSION,
+            "source_sha256": hashlib.sha256(
+                str(source.condition_evidence_json).encode("utf-8")
+            ).hexdigest(),
             "parser_version": condition.parser_version,
             "reason_codes": list(condition.reason_codes),
             "conflicts": list(condition.conflicts),

@@ -201,6 +201,7 @@ class SQLiteDealEvaluationRepository:
         return created
 
     def current_inputs(self, enabled_cities: tuple[str, ...]) -> tuple[EvaluationInput, ...]:
+        """Require proven current detail identity; legacy NULL recovers on reobservation."""
         cities = tuple(
             sorted({normalize_city(city) for city in enabled_cities if normalize_city(city)})
         )
@@ -211,29 +212,23 @@ class SQLiteDealEvaluationRepository:
         )
         rows = self._connection.execute(
             f"""
-            SELECT a.listing_id,
-                   (SELECT MAX(s.id) FROM listing_snapshots AS s
-                    WHERE s.listing_id = a.listing_id) AS snapshot_id,
+            SELECT a.listing_id, snapshot.id,
                    m.last_run_id, m.city_key, m.asking_price_minor,
                    m.currency_code, m.cpu, m.gpu, m.gpu_kind, m.ram_gb, m.ssd_gb,
                    m.brand, m.family, m.device_class, m.exact_model_key,
                    a.eligibility_status,
-                   (SELECT r.analyzer_version FROM analysis_runs AS r
-                    WHERE r.snapshot_id = (SELECT MAX(s.id) FROM listing_snapshots AS s
-                                           WHERE s.listing_id = a.listing_id)
-                    ORDER BY r.id DESC LIMIT 1),
-                   (SELECT r.extracted_attributes_json FROM analysis_runs AS r
-                    WHERE r.snapshot_id = (SELECT MAX(s.id) FROM listing_snapshots AS s
-                                           WHERE s.listing_id = a.listing_id)
-                    ORDER BY r.id DESC LIMIT 1),
+                   r.analyzer_version, r.extracted_attributes_json,
                    s.seller_type, s.commercial_score, s.commercial_confidence,
                    m.parser_version, m.catalog_version, m.knowledge_version, m.evidence_quality
             FROM advertisements AS a
+            JOIN listing_snapshots AS snapshot
+              ON snapshot.id = a.current_snapshot_id AND snapshot.listing_id = a.listing_id
             JOIN market_summaries AS m ON m.listing_id = a.listing_id
             LEFT JOIN sellers AS s ON s.internal_id = a.seller_id
+            LEFT JOIN analysis_runs AS r ON r.id = (
+                SELECT MAX(id) FROM analysis_runs WHERE snapshot_id = snapshot.id
+            )
             WHERE a.status = 'active' {where_city}
-              AND EXISTS (SELECT 1 FROM listing_snapshots AS s
-                          WHERE s.listing_id = a.listing_id)
             ORDER BY a.listing_id
             """,
             cities,
