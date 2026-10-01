@@ -63,10 +63,13 @@ Stage 7C accepted source:
 
 `d9593d7993b21de060be419248e591e87be6b799`
 
-CI/tooling optimization: accepted architecture at `03f3a3c...`; the no-auto-development-push
-corrective is pending verification and authorized commit/push.
+CI/tooling optimization: `ACCEPTED / CLOSED`; final accepted source
+`659bd620312ab4d6c917dc267e13032b61707132`. Development-branch automatic
+Actions are `DISABLED / VERIFIED`.
 
-Stage 7D: `NOT STARTED`.
+Stage 7D: `IN PROGRESS` — durable sklearn-free model artifact and local
+selection/rollback foundation. No live or shadow inference, ranking influence, UI,
+automatic activation, or DB migration.
 
 Before each Codex task:
 - verify exact branch;
@@ -920,9 +923,10 @@ As of 2026-10-01:
 - Stage 7C offline logistic trainer: `ACCEPTED / CLOSED`
 - Stage 7C accepted source: `d9593d7993b21de060be419248e591e87be6b799`
 - Stage 7C CI: run `36856182669`, Python / Chrome / Windows package `SUCCESS`
-- CI/tooling optimization: accepted architecture at `03f3a3caca24b130aa63281a1e7896de1777dc58`;
-  no-auto-development-push corrective pending verification and authorized commit/push
-- Stage 7D: `NOT STARTED`; next Graphify use remains at its beginning
+- CI/tooling optimization: `ACCEPTED / CLOSED`; final accepted source
+  `659bd620312ab4d6c917dc267e13032b61707132`; development-branch
+  automatic Actions `DISABLED / VERIFIED`
+- Stage 7D: `IN PROGRESS`; local artifact/selection only, with no runtime model influence
 - Active / shadow / live model influence: `NONE`
 
 Stage 5 visible acceptance is complete. This does not authorize a new deployment or release.
@@ -947,12 +951,10 @@ Do not infer these from repository defaults or old screenshots.
 
 **WIP = 1**
 
-**CI cost corrective**: restrict development workflow push triggers to `main`, preserve PR/manual
-and full release gates, and verify the no-auto-development-push policy. CI/tooling architecture
-is accepted at `03f3a3caca24b130aa63281a1e7896de1777dc58`. Commit/push to the active development
-branch is authorized only for the four scoped files after local validation, followed by one
-Actions check. No manual Actions/release in this task. Stage 7D is `NOT STARTED`; next Graphify
-use remains at the beginning of Stage 7D after acceptance of this corrective.
+**Stage 7D**: durable, versioned, sklearn-free local PersonalizationCandidate artifact,
+explicit selection metadata and rollback. Selection has no Hunter runtime effect.
+No live/shadow inference, ranking influence, UI, automatic activation or DB migration.
+No commit/push in this stage before CTO review.
 
 Accepted Stage 7C source behavior (closed at `d9593d7993b21de060be419248e591e87be6b799`):
 

@@ -7,11 +7,87 @@ import subprocess
 import sys
 import textwrap
 import tomllib
+from dataclasses import fields
+from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 import pytest
 
+from ai_laptop_hunter.application.personalization_artifact import PersonalizationArtifact
+from ai_laptop_hunter.application.personalization_encoding import PersonalizationFeatureEncoder
+from ai_laptop_hunter.application.personalization_training import (
+    LogisticHyperparameters,
+    PersonalizationCandidate,
+    PersonalizationTrainingResult,
+    TrainingReadiness,
+)
+from ai_laptop_hunter.domain.personalization import (
+    ListingLabel,
+    PersonalizationFeatures,
+    TargetDistribution,
+)
+
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_durable_artifact_load_and_predict_without_training_or_database_imports(
+    tmp_path: Path,
+) -> None:
+    values: dict[str, Any] = {field.name: None for field in fields(PersonalizationFeatures)}
+    values.update(liquidity="unknown", condition_confidence="low", condition_risk="unknown",
+                  seller_risk="unknown", city_key="ekibastuz", condition_signals=(),
+                  condition_reason_codes=(), condition_conflicts=())
+    features = PersonalizationFeatures(**values)
+    encoder = PersonalizationFeatureEncoder.fit((features,))
+    zeros = (0.0,) * len(encoder.feature_names)
+    candidate = PersonalizationCandidate(encoder, (ListingLabel.HOT, ListingLabel.BAD),
+                                         (zeros, zeros), (0.0, 0.0))
+    # Exercise disk load in an isolated interpreter with imports blocked before application imports.
+    result = PersonalizationTrainingResult(
+        "1", "1", "1", "a" * 64, datetime(2026, 9, 1, tzinfo=UTC), 2, 0,
+        TargetDistribution(hot=1, bad=1), TargetDistribution(),
+        TrainingReadiness.TECHNICAL_ONLY, ListingLabel.HOT, None, None,
+        candidate, LogisticHyperparameters(),
+        (("scikit-learn", "1.9.1"), ("numpy", "2"), ("scipy", "1")),
+    )
+    artifact = PersonalizationArtifact.from_training_result(result)
+    path = tmp_path / "model.json"
+    path.write_bytes(artifact.canonical_bytes)
+    script = textwrap.dedent(
+        """
+        import importlib.abc
+        import sys
+        from dataclasses import fields
+        from pathlib import Path
+
+        forbidden = {"sklearn", "numpy", "scipy", "joblib", "threadpoolctl", "narwhals",
+                     "sqlite3", "sqlalchemy"}
+        class Guard(importlib.abc.MetaPathFinder):
+            def find_spec(self, fullname, path=None, target=None):
+                if fullname.split(".")[0] in forbidden:
+                    raise AssertionError("Forbidden import: " + fullname)
+                return None
+        assert not forbidden.intersection(sys.modules)
+        sys.meta_path.insert(0, Guard())
+        sys.path.insert(0, sys.argv[1])
+        from ai_laptop_hunter.application.personalization_artifact import PersonalizationArtifact
+        from ai_laptop_hunter.domain.personalization import PersonalizationFeatures
+        values = {field.name: None for field in fields(PersonalizationFeatures)}
+        values.update(liquidity="unknown", condition_confidence="low",
+                      condition_risk="unknown", seller_risk="unknown", city_key="ekibastuz",
+                      condition_signals=(), condition_reason_codes=(), condition_conflicts=())
+        loaded = PersonalizationArtifact.from_bytes(Path(sys.argv[2]).read_bytes())
+        prediction = loaded.candidate.predict(PersonalizationFeatures(**values))
+        assert prediction.probabilities == (0.5, 0.0, 0.0, 0.5)
+        assert not forbidden.intersection(sys.modules)
+        """
+    )
+    completed = subprocess.run(
+        [sys.executable, "-I", "-B", "-c", script, str(ROOT / "src"), str(path)],
+        cwd=tmp_path, capture_output=True, text=True, timeout=30, check=False,
+    )
+    assert completed.returncode == 0, completed.stdout + completed.stderr
 
 
 @pytest.mark.parametrize(
