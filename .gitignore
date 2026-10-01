@@ -28,3 +28,7 @@ resources/knowledge_base.local.json
 .vscode/
 Thumbs.db
 .DS_Store
+
+# Local Graphify navigation artifacts; never shipped or committed.
+graphify-out/
+.graphify/

@@ -1,0 +1,73 @@
+name: Chrome extension CI
+
+on:
+  push:
+    paths:
+      - "extension/chrome/**"
+      - "protocol/**"
+      - "src/ai_laptop_hunter/infrastructure/collector/**"
+      - "src/ai_laptop_hunter/infrastructure/olx/image_urls.py"
+      - "src/ai_laptop_hunter/application/collector_*.py"
+      - "src/ai_laptop_hunter/application/summary_detail_plan.py"
+      - "src/ai_laptop_hunter/config/models.py"
+      - "config/default.toml"
+      - "pyproject.toml"
+      - ".github/workflows/chrome-extension.yml"
+      - "!extension/chrome/**/*.md"
+      - "!protocol/**/*.md"
+      - "!src/ai_laptop_hunter/infrastructure/collector/**/*.md"
+  pull_request:
+    paths:
+      - "extension/chrome/**"
+      - "protocol/**"
+      - "src/ai_laptop_hunter/infrastructure/collector/**"
+      - "src/ai_laptop_hunter/infrastructure/olx/image_urls.py"
+      - "src/ai_laptop_hunter/application/collector_*.py"
+      - "src/ai_laptop_hunter/application/summary_detail_plan.py"
+      - "src/ai_laptop_hunter/config/models.py"
+      - "config/default.toml"
+      - "pyproject.toml"
+      - ".github/workflows/chrome-extension.yml"
+      - "!extension/chrome/**/*.md"
+      - "!protocol/**/*.md"
+      - "!src/ai_laptop_hunter/infrastructure/collector/**/*.md"
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: chrome-extension-ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  chrome-extension:
+    name: Chrome extension / Node 22
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: extension/chrome
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          package-manager-cache: false
+
+      - name: Install extension development dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Type-check extension
+        run: npm run typecheck
+
+      - name: Build extension
+        run: npm run build
+
+      - name: Test extension
+        run: npm test

@@ -1,0 +1,134 @@
+name: Windows packaging CI
+
+on:
+  push:
+    paths:
+      - "pyproject.toml"
+      - "packaging/**"
+      - "config/default.toml"
+      - "resources/**"
+      - "src/ai_laptop_hunter/_bundled/**"
+      - "src/ai_laptop_hunter/infrastructure/migrations/**"
+      - "src/ai_laptop_hunter/infrastructure/ocr/**"
+      - "src/ai_laptop_hunter/config/**"
+      - "src/ai_laptop_hunter/__init__.py"
+      - "src/ai_laptop_hunter/__about__.py"
+      - "src/ai_laptop_hunter/build_info.py"
+      - "src/ai_laptop_hunter/presentation/main.py"
+      - "src/ai_laptop_hunter/presentation/desktop_lifecycle.py"
+      - "src/ai_laptop_hunter/application/first_run.py"
+      - "src/ai_laptop_hunter/application/chrome_extension_setup.py"
+      - "scripts/build_windows.ps1"
+      - "scripts/build_installer.ps1"
+      - "scripts/check_distribution.py"
+      - "scripts/check_installer.py"
+      - "scripts/smoke_windows_distribution.py"
+      - "scripts/smoke_windows_installer.py"
+      - "scripts/smoke_packaged_ocr.py"
+      - "scripts/prepare_ocr_models.py"
+      - "scripts/validate_paddle_ocr.py"
+      - "extension/chrome/**"
+      - ".github/workflows/windows-package.yml"
+      - ".github/workflows/build-windows-release.yml"
+      - ".github/workflows/release-windows.yml"
+      - "!packaging/**/*.md"
+      - "!resources/**/*.md"
+      - "!extension/chrome/**/*.md"
+      - "!src/ai_laptop_hunter/_bundled/**/*.md"
+      - "!src/ai_laptop_hunter/infrastructure/migrations/**/*.md"
+      - "!src/ai_laptop_hunter/infrastructure/ocr/**/*.md"
+      - "!src/ai_laptop_hunter/config/**/*.md"
+  pull_request:
+    paths:
+      - "pyproject.toml"
+      - "packaging/**"
+      - "config/default.toml"
+      - "resources/**"
+      - "src/ai_laptop_hunter/_bundled/**"
+      - "src/ai_laptop_hunter/infrastructure/migrations/**"
+      - "src/ai_laptop_hunter/infrastructure/ocr/**"
+      - "src/ai_laptop_hunter/config/**"
+      - "src/ai_laptop_hunter/__init__.py"
+      - "src/ai_laptop_hunter/__about__.py"
+      - "src/ai_laptop_hunter/build_info.py"
+      - "src/ai_laptop_hunter/presentation/main.py"
+      - "src/ai_laptop_hunter/presentation/desktop_lifecycle.py"
+      - "src/ai_laptop_hunter/application/first_run.py"
+      - "src/ai_laptop_hunter/application/chrome_extension_setup.py"
+      - "scripts/build_windows.ps1"
+      - "scripts/build_installer.ps1"
+      - "scripts/check_distribution.py"
+      - "scripts/check_installer.py"
+      - "scripts/smoke_windows_distribution.py"
+      - "scripts/smoke_windows_installer.py"
+      - "scripts/smoke_packaged_ocr.py"
+      - "scripts/prepare_ocr_models.py"
+      - "scripts/validate_paddle_ocr.py"
+      - "extension/chrome/**"
+      - ".github/workflows/windows-package.yml"
+      - ".github/workflows/build-windows-release.yml"
+      - ".github/workflows/release-windows.yml"
+      - "!packaging/**/*.md"
+      - "!resources/**/*.md"
+      - "!extension/chrome/**/*.md"
+      - "!src/ai_laptop_hunter/_bundled/**/*.md"
+      - "!src/ai_laptop_hunter/infrastructure/migrations/**/*.md"
+      - "!src/ai_laptop_hunter/infrastructure/ocr/**/*.md"
+      - "!src/ai_laptop_hunter/config/**/*.md"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-packaging-ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  package-windows:
+    name: Package Windows application
+    runs-on: windows-latest
+    timeout-minutes: 35
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          package-manager-cache: false
+
+      - name: Install packaging dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[notifications,ocr,package]"
+
+      - name: Install extension build dependency
+        working-directory: extension/chrome
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Build fresh distribution and verify installer
+        shell: pwsh
+        run: >-
+          .\scripts\build_installer.ps1
+          -PythonExecutable python
+          -NodeExecutable node
+          -InnoCompiler "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+
+      - name: Upload installer lifecycle logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: installer-lifecycle-logs
+          path: ${{ runner.temp }}/aih-installer-smoke/installer-smoke-*/**/*.log
+          if-no-files-found: warn
+          retention-days: 7

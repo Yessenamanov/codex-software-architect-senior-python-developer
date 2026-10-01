@@ -7,8 +7,15 @@ permissions:
   contents: write
 
 jobs:
+  quality:
+    uses: ./.github/workflows/ci.yml
+
+  chrome-extension:
+    uses: ./.github/workflows/chrome-extension.yml
+
   build-release:
     name: Build verified Windows installer
+    needs: [quality, chrome-extension]
     runs-on: windows-latest
     timeout-minutes: 40
 
@@ -45,6 +52,15 @@ jobs:
           -PythonExecutable python
           -NodeExecutable node
           -InnoCompiler "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+
+      - name: Upload installer lifecycle logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: installer-lifecycle-logs
+          path: ${{ runner.temp }}/aih-installer-smoke/installer-smoke-*/**/*.log
+          if-no-files-found: warn
+          retention-days: 7
 
       - name: Publish verified installer as GitHub Release assets
         shell: pwsh

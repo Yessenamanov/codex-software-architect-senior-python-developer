@@ -1,27 +1,27 @@
 name: Release Windows Installer
 
 on:
-  workflow_run:
-    workflows: ["CI"]
-    types: [completed]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
+  quality:
+    uses: ./.github/workflows/ci.yml
+
+  chrome-extension:
+    uses: ./.github/workflows/chrome-extension.yml
+
   release-windows:
     name: Final Windows installer
-    if: >-
-      github.event.workflow_run.conclusion == 'success' &&
-      github.event.workflow_run.head_branch == 'main'
+    needs: [quality, chrome-extension]
     runs-on: windows-latest
     timeout-minutes: 40
 
     steps:
-      - name: Check out exact green main SHA
+      - name: Check out requested source
         uses: actions/checkout@v7
-        with:
-          ref: ${{ github.event.workflow_run.head_sha }}
 
       - name: Set up Python
         uses: actions/setup-python@v7
@@ -53,10 +53,19 @@ jobs:
           -NodeExecutable node
           -InnoCompiler "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
 
+      - name: Upload installer lifecycle logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: installer-lifecycle-logs
+          path: ${{ runner.temp }}/aih-installer-smoke/installer-smoke-*/**/*.log
+          if-no-files-found: warn
+          retention-days: 7
+
       - name: Upload final installer
         uses: actions/upload-artifact@v7
         with:
-          name: ai-laptop-hunter-release-${{ github.event.workflow_run.head_sha }}
+          name: ai-laptop-hunter-release-${{ github.sha }}
           path: |
             artifacts/*setup*.exe
             artifacts/*setup*.exe.sha256

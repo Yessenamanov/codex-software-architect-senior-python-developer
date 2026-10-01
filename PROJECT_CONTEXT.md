@@ -36,7 +36,8 @@ Never publish an inference, hypothesis, stale memory, or historical document as 
 - No commit, push, deploy, production-data deletion, or external-system mutation without explicit owner authorization.
 - Prefer minimal, reversible, evidence-based changes.
 - Do not add architecture, services, frameworks, databases, analytics, documents, or process merely because they are available.
-- Work/agents/Graphify/JEV/Figma/Canva/plugins are optional and used only when they materially improve the current outcome.
+- Work/agents/JEV/Figma/Canva/plugins are optional and used only when they materially improve the current outcome.
+- Graphify is standard LOCAL architecture/navigation tooling, applied selectively under section 18.
 
 ---
 
@@ -284,7 +285,10 @@ Read-only immutable sources, latest bound human event per listing, canonical sem
 SHA-256 identity and an explicit chronological split. No ML model yet; no UI, migration,
 live-ranking change or collector work in this stage.
 
-Stage 7C — first offline personalization trainer: `IN PROGRESS`.
+Stage 7C — first offline personalization trainer: `ACCEPTED / CLOSED`.
+Accepted source: `d9593d7993b21de060be419248e591e87be6b799`.
+CI run `36856182669`: Python, Chrome and Windows package `completed / success`;
+one job-status check on 2026-10-01, including fresh installer lifecycle verification.
 One regularized multinomial logistic regression candidate, using optional
 `training = ["scikit-learn==1.9.1"]`; candidate inference remains sklearn-free.
 No active model, shadow/live inference, UI, ranking, DealBand or notification influence.
@@ -745,33 +749,113 @@ Never train on the system's own predictions.
 
 ---
 
-## 18. Codex execution rules for this project
+## 18. Permanent development verification / CI / tooling policy
 
 Codex works only on the active project branch unless explicitly told otherwise.
+Before editing, verify exact branch/HEAD, tracked/untracked state and existing diffs;
+preserve unrelated work. WIP = 1, narrow scope, no unrelated cleanup.
 
-For each material task:
-- verify exact branch;
-- verify exact HEAD;
-- verify tracked tree is clean;
-- keep scope narrow;
-- one material outcome;
-- no unrelated cleanup;
-- targeted tests during implementation;
-- full gate once before requesting commit authorization;
-- Chrome suite only when Chrome/protocol changes;
-- migration tests only when schema migration changes;
-- Windows package only when packaging/runtime assets/dependencies/migrations/extension packaging/version/entrypoints/release milestone justify it.
+### Local verification and accepted pushes
 
-After ordinary business-logic changes, do not wait for Windows packaging without reason.
+Permanent principle: **LOCAL TARGETED VERIFICATION -> CTO REVIEW -> ONE ACCEPTED PUSH
+-> ONLY RELEVANT REMOTE GATES**.
 
-After push, do not poll CI repeatedly. Main/CTO checks CI.
+During implementation/correctives:
+- targeted pytest selected from source boundaries and Graphify blast radius when useful;
+- Ruff and strict mypy on touched Python scope;
+- `git diff --check`.
 
-After three materially similar failures:
-- stop repeating the same hypothesis;
-- inspect assumptions/environment;
-- choose a different diagnostic path.
+Do not automatically run full pytest locally. A full local suite requires an explicit CTO
+request for unusually high-risk work (difficult migration/integrity work, concurrency,
+protocol changes, release-critical runtime work, or a regression targeted tests cannot isolate).
+Do not remove regression tests to shorten execution.
 
-No commit, push, deploy, destructive action, or external mutation without explicit owner authorization.
+Normal lifecycle: implementation -> targeted validation -> CTO review -> local corrective
+if needed -> CTO final review -> ONE authorized commit/push -> relevant CI gate.
+Intermediate correctives normally stay local. Another push is justified by a genuine remote-only
+failure, not by a habit of pushing every corrective. No commit/push/deploy/release or external
+mutation without explicit authorization. After push, Main/CTO checks CI; do not repeatedly poll
+or manually rerun Actions without a concrete authorized need.
+
+### Graphify: standard local tool, selective use
+
+Installed locally: `graphifyy 0.9.63`, Codex `$graphify` skill, multi_agent enabled.
+Manual refresh: `graphify update .` from the repository root.
+Use it for architecture discovery, dependency/call paths, blast radius, affected tests,
+fan-in/fan-out hotspots, cycles/coupling, and existing abstractions before adding new ones.
+
+Refresh when:
+- starting a materially cross-cutting stage;
+- accepted code changed architecture since the previous graph;
+- persistence/runtime/model/UI boundaries are about to be connected;
+- blast radius is unclear;
+- CTO explicitly requests it.
+
+Do not refresh for tiny bug fixes, text/docs, isolated tests, formatting or every corrective.
+Graph output is navigation evidence, not authority for business rules, product decisions,
+Hot/Potential semantics, traffic policy, economics or exact runtime behavior.
+Project authority, source/code/tests/runtime remain canonical.
+
+Never reinstall merely for a task, add Graphify to CI, use hosted Graphify or install automatic
+git hooks. Generated `graphify-out/` and `.graphify/` artifacts remain local, ignored and
+uncommitted; inspect Git status before any authorized checkpoint.
+
+### Selective development CI
+
+Native workflow `paths` filter push/PR events; workflow YAML owns the exact path lists.
+No third-party changed-files action or dependency-detection framework.
+
+- `.github/workflows/ci.yml` (`CI`): full Python SOURCE gate for `src/**`, `tests/**`,
+  `pyproject.toml`, `config/**`, `resources/**`, `protocol/**`, `packaging/**`, Python/PowerShell
+  scripts and all current workflow definitions. Extension `package.json`, manifest,
+  `src/protocol.ts` and `src/olx_extractor.ts` are included because Python identity/schema
+  regression tests consume them. Markdown within these trees is excluded.
+  Preserve UTF-8 validation, compile, FULL pytest, Ruff, strict mypy, wheel build and wheel/runtime
+  asset validation. Quality installs `[notifications,training,dev]`.
+- `.github/workflows/chrome-extension.yml`: Chrome install/typecheck/build/tests for
+  `extension/chrome/**`, `protocol/**`, desktop `infrastructure/collector/**`,
+  `infrastructure/olx/image_urls.py`, `application/collector_*.py`,
+  `application/summary_detail_plan.py`, `config/models.py`, root `config/default.toml`,
+  `pyproject.toml` and its own workflow. Markdown is excluded. These are extension,
+  transport/schema/handshake, message orchestration and collector settings boundaries;
+  unrelated personalization/ML does not run Chrome.
+- `.github/workflows/windows-package.yml`: fresh development package for dependency metadata,
+  `packaging/**`, default config, `resources/**`, `_bundled/**`, migrations, OCR adapters,
+  Python config/runtime paths, package `__init__.py`/version/build identity,
+  desktop `main.py`/`desktop_lifecycle.py`, `application/first_run.py`/`chrome_extension_setup.py`,
+  explicit build/distribution/installer/OCR preparation/validation/smoke scripts,
+  embedded `extension/chrome/**` and Windows package/release workflow definitions.
+  Markdown is excluded. No blanket `src/**`, tests or ordinary domain/metrics/offline-trainer
+  trigger. Package installs `[notifications,ocr,package]`, without the training extra.
+  Development package success alone is not final installer/release acceptance.
+
+Docs-only changes (including `PROJECT_CONTEXT.md` and ordinary Markdown) run none of these
+expensive development gates. Runtime JSON/config/assets remain triggers even though textual.
+Selective SOURCE/Chrome workflows can be absent on irrelevant commits; do not configure
+path-skipped workflows as unconditional required PR checks. Native GitHub diff limits may cause
+conservative extra runs or omit paths in very large changes; use deliberate full validation
+for such stages rather than relying on a selective run.
+
+### Manual escape hatches and full release gate
+
+Every development workflow supports `workflow_dispatch` independent of path filters.
+Python and Chrome also support `workflow_call`, so release checks reuse the same canonical jobs.
+
+Final installer acceptance: manually dispatch `.github/workflows/release-windows.yml` on the
+requested ref. Both FULL Python and Chrome gates must succeed before a fresh Windows build,
+distribution/build-identity/OCR validation and installer lifecycle smoke. Then upload installer,
+hash, build manifest and release metadata. Failure lifecycle logs are retained.
+
+Publishing an authorized prerelease: `.github/workflows/build-windows-release.yml` has the
+same full prerequisites and fresh package checks, then publishes verified GitHub Release assets.
+Neither final workflow runs automatically after ordinary `CI` on main; the previous
+`workflow_run` chain would rebuild every ordinary Python change and is removed.
+Reusable calls and checkouts use the caller's source revision; release validation and installer
+come from the same SHA. Selective CI NEVER substitutes for the full final release gate.
+No manual dispatch/publication is authorized merely by implementing a stage.
+
+After three materially similar failures, stop repeating the same hypothesis, inspect
+assumptions/environment, and choose a different diagnostic path.
 
 ---
 
@@ -822,7 +906,11 @@ As of 2026-10-01:
 - Stage 7B dataset + feature contract: `ACCEPTED / CLOSED`
 - Stage 7B accepted source: `2bcac5a2c205d6261b6093c0ae4bdf9060383f6c`
 - Stage 7B CI: run `36847329868`, Python / Chrome / Windows package `SUCCESS`
-- Stage 7C offline logistic trainer: `IN PROGRESS`
+- Stage 7C offline logistic trainer: `ACCEPTED / CLOSED`
+- Stage 7C accepted source: `d9593d7993b21de060be419248e591e87be6b799`
+- Stage 7C CI: run `36856182669`, Python / Chrome / Windows package `SUCCESS`
+- CI/tooling optimization: local changes pending CTO review
+- Stage 7D: `NOT STARTED`; blocked until CI/tooling optimization is accepted
 - Active / shadow / live model influence: `NONE`
 
 Stage 5 visible acceptance is complete. This does not authorize a new deployment or release.
@@ -847,7 +935,11 @@ Do not infer these from repository defaults or old screenshots.
 
 **WIP = 1**
 
-**Stage 7C — first personalization model + trainer**: `IN PROGRESS`.
+**CI / tooling optimization**: local workflow and permanent-policy changes pending CTO review.
+No commit/push/manual Actions/release in this task. Stage 7D is not started and must wait
+for acceptance of this infrastructure outcome.
+
+Accepted Stage 7C source behavior (closed at `d9593d7993b21de060be419248e591e87be6b799`):
 
 Consume the accepted Stage7B dataset and independent chronological split unchanged.
 Encoder v1 fits numeric median imputation (all missing -> zero), population standardization,
@@ -870,9 +962,7 @@ Trainer/encoder versions are "1"; metadata records dataset fingerprint, split, p
 and sklearn/NumPy/SciPy versions, without wall clock. Offline fitting uses optional
 `training = ["scikit-learn==1.9.1"]`, installed by quality CI and explicitly by developers
 when training. Core dependencies and Stage 7C Windows/OCR package installs exclude this extra;
-candidate inference is sklearn-free. User-facing training is deferred. Fresh GitHub Windows
-package CI is required after push; local source/metadata checks do not prove frozen-runtime
-absence of sklearn or dependencies independently introduced by OCR.
-Targeted tests, touched-file Ruff/strict mypy and git diff --check only before CTO review.
-No full local suite, Chrome, Windows installer, OLX, manual Actions, migration, UI, live influence,
-model activation, commit or push. Stage 7D disk artifacts remain outside this outcome.
+candidate inference is sklearn-free. User-facing training is deferred. Stage 7C fresh Windows
+package CI passed in run `36856182669`; package-install training exclusion is distinct from
+dependencies independently introduced by OCR. No active/shadow/live model influence.
+Stage 7D disk artifacts remain outside this outcome.

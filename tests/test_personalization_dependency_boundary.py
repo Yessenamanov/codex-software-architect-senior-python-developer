@@ -94,8 +94,8 @@ def test_training_extra_is_quality_only_not_a_windows_package_dependency() -> No
     jobs = dict(zip(job_parts[1::2], job_parts[2::2], strict=True))
     quality_installs = re.findall(install_pattern, jobs["quality"])
     assert quality_installs == ["notifications,training,dev"]
-    package_installs = re.findall(install_pattern, jobs["package-windows"])
-    for name in ("build-windows-release.yml", "release-windows.yml"):
+    package_installs: list[str] = []
+    for name in ("windows-package.yml", "build-windows-release.yml", "release-windows.yml"):
         source = (ROOT / ".github/workflows" / name).read_text(encoding="utf-8")
         installs = re.findall(install_pattern, source)
         assert installs, f"No editable package install found in {name}"
