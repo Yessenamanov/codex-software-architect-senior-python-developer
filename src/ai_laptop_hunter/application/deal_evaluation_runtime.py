@@ -10,12 +10,17 @@ from pathlib import Path
 from threading import Event, Lock, Thread
 
 from ai_laptop_hunter.application.deal_evaluation_refresh import RefreshDealEvaluations
+from ai_laptop_hunter.application.shadow_personalization import ObserveShadowPersonalization
 from ai_laptop_hunter.domain.geography import normalize_city
+from ai_laptop_hunter.infrastructure.personalization_artifacts import PersonalizationArtifactStore
 from ai_laptop_hunter.infrastructure.repositories.deal_evaluations import (
     SQLiteDealEvaluationRepository,
 )
 from ai_laptop_hunter.infrastructure.repositories.market_summaries import (
     SQLiteMarketSummaryRepository,
+)
+from ai_laptop_hunter.infrastructure.repositories.shadow_predictions import (
+    SQLiteShadowPredictionRepository,
 )
 from ai_laptop_hunter.infrastructure.sqlite import initialize_database
 
@@ -31,12 +36,14 @@ class DealEvaluationRuntime:
         enabled_cities: tuple[str, ...],
         seller_confidence_threshold: float | None = None,
         on_notifications_created: Callable[[], None] | None = None,
+        application_data: Path | None = None,
     ) -> None:
         self._database_path = database_path
         self._policy_path = policy_path
         self._catalog_path = catalog_path
         self._seller_confidence_threshold = seller_confidence_threshold
         self._on_notifications_created = on_notifications_created
+        self._application_data = application_data
         self._cities = tuple(
             sorted({normalize_city(city) for city in enabled_cities if normalize_city(city)})
         )
@@ -83,6 +90,13 @@ class DealEvaluationRuntime:
                 self._catalog_path,
                 self._seller_confidence_threshold,
             )
+            shadow = (
+                ObserveShadowPersonalization(
+                    PersonalizationArtifactStore(self._application_data),
+                    SQLiteShadowPredictionRepository(connection),
+                )
+                if self._application_data is not None else None
+            )
             while not self._stop.is_set():
                 self._wake.wait()
                 self._wake.clear()
@@ -99,6 +113,14 @@ class DealEvaluationRuntime:
                         self._on_notifications_created()
                 except Exception:
                     LOGGER.exception("Deal evaluation refresh failed; prior history remains valid")
+                    continue
+                # Deterministic persistence/notifications finish first. No shadow result
+                # is returned to refresh, ordering, collection, or notification consumers.
+                if shadow is not None:
+                    try:
+                        shadow.execute(as_of=datetime.now(UTC))
+                    except Exception:
+                        LOGGER.exception("Shadow observer failed; deterministic Hunter unchanged")
         except Exception:
             LOGGER.exception("Deal evaluation worker could not start")
         finally:

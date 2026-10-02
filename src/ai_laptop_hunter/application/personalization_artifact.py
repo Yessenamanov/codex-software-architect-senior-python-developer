@@ -23,7 +23,7 @@ from ai_laptop_hunter.application.personalization_metrics import (
     PERSONALIZATION_TARGET_ORDER,
     PersonalizationMetrics,
 )
-from ai_laptop_hunter.application.personalization_training import (
+from ai_laptop_hunter.application.personalization_model import (
     PERSONALIZATION_TRAINER_VERSION,
     LogisticHyperparameters,
     PersonalizationCandidate,

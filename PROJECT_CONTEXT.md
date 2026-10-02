@@ -43,7 +43,7 @@ Never publish an inference, hypothesis, stale memory, or historical document as 
 
 ## 2. Repository and current Git state
 
-**FACT — verified 2026-10-01 before the development-push CI corrective**
+**FACT — verified 2026-10-02 before Stage 8A implementation**
 
 Repository:
 
@@ -53,9 +53,9 @@ Active branch:
 
 `fix/live-chrome-pairing-2026-09-15`
 
-Infrastructure HEAD before this corrective:
+Stage 8A starting HEAD / accepted Stage 7D source:
 
-`03f3a3caca24b130aa63281a1e7896de1777dc58`
+`7216ee9dbc4432cb7e7d843c77d2569e1fe7050f`
 
 Stage 7C: `ACCEPTED / CLOSED`.
 
@@ -67,9 +67,11 @@ CI/tooling optimization: `ACCEPTED / CLOSED`; final accepted source
 `659bd620312ab4d6c917dc267e13032b61707132`. Development-branch automatic
 Actions are `DISABLED / VERIFIED`.
 
-Stage 7D: `IN PROGRESS` — durable sklearn-free model artifact and local
-selection/rollback foundation. No live or shadow inference, ranking influence, UI,
-automatic activation, or DB migration.
+Stage 7D: `ACCEPTED / CLOSED`; accepted source
+`7216ee9dbc4432cb7e7d843c77d2569e1fe7050f`. Stage 7: `CLOSED`.
+Stage 8A: `IN PROGRESS` — shadow personalization only. Explicit selection makes an
+artifact eligible for observation, never active ranking. No ranking, DealBand, notification
+or traffic influence; no automatic model activation.
 
 Before each Codex task:
 - verify exact branch;
@@ -892,7 +894,7 @@ see section 9 for its accepted live evidence.
 
 ## 20. Current release-state ledger
 
-As of 2026-10-01:
+As of 2026-10-02:
 
 - Stage 1: `ACCEPTED`
 - Stage 2: `ACCEPTED`
@@ -926,8 +928,10 @@ As of 2026-10-01:
 - CI/tooling optimization: `ACCEPTED / CLOSED`; final accepted source
   `659bd620312ab4d6c917dc267e13032b61707132`; development-branch
   automatic Actions `DISABLED / VERIFIED`
-- Stage 7D: `IN PROGRESS`; local artifact/selection only, with no runtime model influence
-- Active / shadow / live model influence: `NONE`
+- Stage 7D: `ACCEPTED / CLOSED`; source `7216ee9dbc4432cb7e7d843c77d2569e1fe7050f`
+- Stage 7: `CLOSED`
+- Stage 8A: `IN PROGRESS`; shadow observation only
+- Ranking / DealBand / notification / traffic influence: `NONE`; no automatic activation
 
 Stage 5 visible acceptance is complete. This does not authorize a new deployment or release.
 
@@ -951,10 +955,24 @@ Do not infer these from repository defaults or old screenshots.
 
 **WIP = 1**
 
-**Stage 7D**: durable, versioned, sklearn-free local PersonalizationCandidate artifact,
-explicit selection metadata and rollback. Selection has no Hunter runtime effect.
-No live/shadow inference, ranking influence, UI, automatic activation or DB migration.
-No commit/push in this stage before CTO review.
+**Stage 8A**: shadow personalization only, pending CTO review.
+The existing evaluation worker observes the latest persisted immutable batch after deterministic
+refresh and notification reconciliation, including unchanged batches on restart. Only eligible
+evaluations without a record for the explicitly selected Stage 7D artifact are observed.
+The shared Stage 7B extractor consumes persisted evaluation scalars plus exact
+`provenance_json.evaluation_evidence`; no reconstruction from mutable listing/seller/market data.
+Migration `0015_shadow_predictions.sql` adds append-only `personalization_shadow_predictions`:
+exact evaluation/listing/artifact identities, artifact/feature schema versions, predicted class,
+Hot/Potential/Ordinary/Bad probabilities and UTC prediction time. Unique key is
+`(artifact_id, deal_evaluation_id)`; historical predictions cannot be updated/deleted/replaced.
+No selection skips cleanly. Missing/corrupt/incompatible selection/artifact, invalid evidence,
+prediction or storage errors are logged at the optional observer boundary and cannot replace
+deterministic results. One validated model is reused per observation run. Pure model contracts
+live outside the offline trainer; runtime inference imports no trainer or training libraries.
+Future comparison joins explicit HUMAN events and shadow records by exact evaluation ID.
+Only HUMAN labels remain training targets. No retraining, UI, ranking/order, DealBand,
+notification, collector/protocol/traffic influence or automatic model activation. No Stage 8B.
+No commit/push before CTO review.
 
 Accepted Stage 7C source behavior (closed at `d9593d7993b21de060be419248e591e87be6b799`):
 
@@ -982,4 +1000,4 @@ when training. Core dependencies and Stage 7C Windows/OCR package installs exclu
 candidate inference is sklearn-free. User-facing training is deferred. Stage 7C fresh Windows
 package CI passed in run `36856182669`; package-install training exclusion is distinct from
 dependencies independently introduced by OCR. No active/shadow/live model influence.
-Stage 7D disk artifacts remain outside this outcome.
+Stage 7D disk artifacts and explicit lifecycle selection are accepted and reused by Stage 8A.

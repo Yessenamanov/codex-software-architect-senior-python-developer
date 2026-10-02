@@ -25,7 +25,7 @@ class PersonalizationStoreError(ValueError):
 
 @dataclass(frozen=True, slots=True)
 class PersonalizationSelection:
-    """Selection only; Hunter runtime does not consume this state in Stage 7D."""
+    """Explicit eligibility for shadow inference; never ranking activation."""
 
     selected_artifact_id: str | None = None
     history: tuple[str | None, ...] = ()

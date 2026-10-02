@@ -179,6 +179,7 @@ def main() -> int:
             settings.search.cities,
             settings.seller_intelligence.auto_ignore_confidence_threshold,
             wake_deal_delivery,
+            application_data=runtime.application_data,
         )
         collector = ChromeCollectorRuntime(
             settings,
