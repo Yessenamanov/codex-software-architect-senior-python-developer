@@ -27,6 +27,10 @@ cities = ["Экибастуз"]
 minimum_price = 0
 maximum_price = 0
 
+[personalization]
+# Manual opt-in only; selection and shadow evidence never enable ranking automatically.
+ranking_enabled = false
+
 [olx]
 # Disabled by default: enable only after recording the approved operating limits.
 enabled = false

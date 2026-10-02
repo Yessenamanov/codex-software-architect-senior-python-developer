@@ -149,7 +149,8 @@ def test_holdout_metrics_preserved_in_canonical_order() -> None:
         ("feature_names", []),
     ],
 )
-def test_invalid_contract_rejected(path: str, value: object) -> None:
+@pytest.mark.parametrize("check_prediction", [True, False])
+def test_invalid_contract_rejected(path: str, value: object, check_prediction: bool) -> None:
     artifact = PersonalizationArtifact.from_training_result(_result())
     if isinstance(value, float) and not math.isfinite(value):
         envelope = json.loads(artifact.canonical_bytes)
@@ -164,15 +165,16 @@ def test_invalid_contract_rejected(path: str, value: object) -> None:
     else:
         raw = _mutate(artifact, path, value)
     with pytest.raises(PersonalizationArtifactError):
-        PersonalizationArtifact.from_bytes(raw)
+        PersonalizationArtifact.from_bytes(raw, check_prediction=check_prediction)
 
 
-def test_malformed_checksum_and_noncanonical_rejected() -> None:
+@pytest.mark.parametrize("check_prediction", [True, False])
+def test_malformed_checksum_and_noncanonical_rejected(check_prediction: bool) -> None:
     artifact = PersonalizationArtifact.from_training_result(_result())
     for raw in (b"{bad", _mutate(artifact, "dataset_fingerprint", "b" * 64, checksum=False),
                 artifact.canonical_bytes + b" ", b'{"artifact_id":1,"artifact_id":2}'):
         with pytest.raises(PersonalizationArtifactError):
-            PersonalizationArtifact.from_bytes(raw)
+            PersonalizationArtifact.from_bytes(raw, check_prediction=check_prediction)
 
 
 def test_store_immutable_idempotent_and_rejects_corruption(tmp_path: Path) -> None:

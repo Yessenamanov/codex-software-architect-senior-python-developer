@@ -120,7 +120,7 @@ def _distribution(value: object, expected_count: int) -> None:
         raise PersonalizationArtifactError("Invalid class distribution")
 
 
-def _candidate(value: object) -> PersonalizationCandidate:
+def _candidate(value: object, *, check_prediction: bool) -> PersonalizationCandidate:
     row = _object(value, {"encoder", "classes", "coefficients", "intercepts"})
     raw_encoder = _object(row["encoder"], {"version", "numeric", "categorical"})
     if raw_encoder["version"] != PERSONALIZATION_ENCODER_VERSION:
@@ -174,6 +174,9 @@ def _candidate(value: object) -> PersonalizationCandidate:
                                          tuple(tuple(_number(cell) for cell in line)
                                                for line in weights),
                                          tuple(_number(item) for item in intercepts))
+    if not check_prediction:
+        # Read-side ranking validates frozen state but must never run fresh inference.
+        return candidate
     # Exercise the existing pure prediction path, including the fixed code vocabulary.
     defaults: dict[str, Any] = {field.name: None for field in fields(PersonalizationFeatures)}
     defaults.update(liquidity="unknown", condition_confidence="low", condition_risk="unknown",
@@ -185,7 +188,7 @@ def _candidate(value: object) -> PersonalizationCandidate:
     return candidate
 
 
-def _validate(content: object) -> PersonalizationCandidate:
+def _validate(content: object, *, check_prediction: bool) -> PersonalizationCandidate:
     row = _object(content, {"schema_version", "trainer_version", "feature_schema_version",
                             "dataset_schema_version", "dataset_fingerprint", "split_cutoff",
                             "train_count", "holdout_count", "train_class_counts",
@@ -232,7 +235,7 @@ def _validate(content: object) -> PersonalizationCandidate:
         _string(item[1])
     if row["code_vocabularies"] != [[name, list(codes)] for name, codes in CODE_VOCABULARIES]:
         raise PersonalizationArtifactError("Unsupported code vocabulary")
-    candidate = _candidate(row["candidate"])
+    candidate = _candidate(row["candidate"], check_prediction=check_prediction)
     trained_from_counts = tuple(
         label for label in PERSONALIZATION_TARGET_ORDER
         if row["train_class_counts"][label.value] > 0
@@ -268,7 +271,7 @@ class PersonalizationArtifact:
                                           "content": content}))
 
     @classmethod
-    def from_bytes(cls, raw: bytes) -> PersonalizationArtifact:
+    def from_bytes(cls, raw: bytes, *, check_prediction: bool = True) -> PersonalizationArtifact:
         if len(raw) > _MAX_ARTIFACT_BYTES:
             raise PersonalizationArtifactError("Artifact exceeds size limit")
         try:
@@ -276,7 +279,7 @@ class PersonalizationArtifact:
                                           parse_constant=lambda _: (_ for _ in ()).throw(
                                               PersonalizationArtifactError("Non-finite JSON"))),
                                {"artifact_id", "content"})
-            candidate = _validate(envelope["content"])
+            candidate = _validate(envelope["content"], check_prediction=check_prediction)
             content = _canonical(envelope["content"])
             artifact_id = hashlib.sha256(content).hexdigest()
             if envelope["artifact_id"] != artifact_id:

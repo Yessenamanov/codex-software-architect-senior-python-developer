@@ -8,9 +8,17 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import cast
 
+from ai_laptop_hunter.application.personalization_artifact import (
+    PERSONALIZATION_ARTIFACT_SCHEMA_VERSION,
+)
 from ai_laptop_hunter.domain.deal_evaluation import DealEvaluation
 from ai_laptop_hunter.domain.geography import normalize_city
 from ai_laptop_hunter.domain.market_evidence import MarketCandidate, MarketHardware
+from ai_laptop_hunter.domain.personalization import PERSONALIZATION_FEATURE_SCHEMA_VERSION
+from ai_laptop_hunter.infrastructure.personalization_artifacts import (
+    PersonalizationArtifactStore,
+    PersonalizationStoreError,
+)
 
 EVALUATION_EVIDENCE_SCHEMA_VERSION = "1"
 
@@ -111,10 +119,41 @@ _OPPORTUNITY_ORDER = """
              b.evaluated_at DESC, a.last_seen_at DESC, e.listing_id
 """
 
+# Revalidate the frozen Stage 8A probability contract on the read side, too.
+_PREDICTION_JOIN = """
+    LEFT JOIN personalization_shadow_predictions AS p
+      ON p.deal_evaluation_id = e.id AND p.listing_id = e.listing_id
+     AND p.artifact_id = ? AND p.artifact_schema_version = ?
+     AND p.feature_schema_version = ?
+     AND typeof(p.hot) IN ('real', 'integer') AND p.hot BETWEEN 0 AND 1
+     AND typeof(p.potential) IN ('real', 'integer') AND p.potential BETWEEN 0 AND 1
+     AND typeof(p.ordinary) IN ('real', 'integer') AND p.ordinary BETWEEN 0 AND 1
+     AND typeof(p.bad) IN ('real', 'integer') AND p.bad BETWEEN 0 AND 1
+     AND abs(p.hot + p.potential + p.ordinary + p.bad - 1.0) <= 0.000000001
+     AND p.predicted_class = CASE
+         WHEN p.hot >= p.potential AND p.hot >= p.ordinary AND p.hot >= p.bad THEN 'hot'
+         WHEN p.potential >= p.ordinary AND p.potential >= p.bad THEN 'potential'
+         WHEN p.ordinary >= p.bad THEN 'ordinary' ELSE 'bad' END
+"""
+_PERSONALIZED_ORDER = _OPPORTUNITY_ORDER.replace(
+    "ORDER BY",
+    """ORDER BY CASE WHEN COUNT(p.id) OVER () = COUNT(*) OVER ()
+                     THEN 3 * p.hot + 2 * p.potential + p.ordinary END DESC,""",
+    1,
+)
+
 
 class SQLiteDealEvaluationRepository:
-    def __init__(self, connection: sqlite3.Connection) -> None:
+    def __init__(
+        self,
+        connection: sqlite3.Connection,
+        *,
+        personalization_store: PersonalizationArtifactStore | None = None,
+        personalized_ranking_enabled: bool = False,
+    ) -> None:
         self._connection = connection
+        self._personalization_store = personalization_store
+        self._personalized_ranking_enabled = personalized_ranking_enabled
 
     def reconcile_hot_notifications(self, as_of: datetime) -> bool:
         """Project only the current contiguous Hot transition into durable intents."""
@@ -380,8 +419,8 @@ class SQLiteDealEvaluationRepository:
     ) -> list[OpportunityItem]:
         if not 1 <= limit <= 500 or offset < 0:
             raise ValueError("Invalid opportunity page")
-        cursor = self._connection.execute(
-            """
+        args = (*_opportunity_args(band, query), limit, offset)
+        projection = """
             SELECT e.listing_id, a.source_url, a.title, a.location_text, a.last_seen_at,
                    b.evaluated_at, e.band, e.asking_price_minor,
                    e.quick_sale_low_minor, e.quick_sale_base_minor, e.quick_sale_high_minor,
@@ -394,12 +433,39 @@ class SQLiteDealEvaluationRepository:
                    e.hard_reject_reasons_json, e.reserve_reasons_json,
                    e.unknown_reasons_json, e.provenance_json
             """
-            + _OPPORTUNITY_FROM
-            + _OPPORTUNITY_ORDER
-            + " LIMIT ? OFFSET ?",
-            (*_opportunity_args(band, query), limit, offset),
+        artifact_id = self._ranking_artifact_id()
+        if artifact_id is not None:
+            # Window counts see the entire filtered band before LIMIT/OFFSET. Coverage
+            # and ordering share one SQLite statement/snapshot, never a per-page sort.
+            ranked_from = _OPPORTUNITY_FROM.replace(
+                "    WHERE", _PREDICTION_JOIN + "    WHERE", 1
+            )
+            try:
+                cursor = self._connection.execute(
+                    projection + ranked_from + _PERSONALIZED_ORDER + " LIMIT ? OFFSET ?",
+                    (artifact_id, PERSONALIZATION_ARTIFACT_SCHEMA_VERSION,
+                     PERSONALIZATION_FEATURE_SCHEMA_VERSION, *args),
+                )
+                return [_opportunity_item(row) for row in cursor]
+            except sqlite3.DatabaseError:
+                # Optional shadow storage can be unavailable; retain the original read path.
+                pass
+        cursor = self._connection.execute(
+            projection + _OPPORTUNITY_FROM + _OPPORTUNITY_ORDER + " LIMIT ? OFFSET ?", args
         )
         return [_opportunity_item(row) for row in cursor]
+
+    def _ranking_artifact_id(self) -> str | None:
+        if not self._personalized_ranking_enabled or self._personalization_store is None:
+            return None
+        try:
+            # selection() validates artifact bytes, SHA-256 and schema compatibility.
+            # Re-read on each page: there is no automatic promotion or cached selection.
+            return self._personalization_store.selection(
+                check_prediction=False
+            ).selected_artifact_id
+        except (OSError, PersonalizationStoreError):
+            return None
 
 
 def _opportunity_args(band: str, query: str) -> tuple[str, ...]:

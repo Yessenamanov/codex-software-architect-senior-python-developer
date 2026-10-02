@@ -43,7 +43,7 @@ Never publish an inference, hypothesis, stale memory, or historical document as 
 
 ## 2. Repository and current Git state
 
-**FACT — verified 2026-10-02 before Stage 8A implementation**
+**FACT — verified 2026-10-02 before Stage 8B implementation**
 
 Repository:
 
@@ -53,9 +53,9 @@ Active branch:
 
 `fix/live-chrome-pairing-2026-09-15`
 
-Stage 8A starting HEAD / accepted Stage 7D source:
+Stage 8B starting HEAD / accepted Stage 8A source:
 
-`7216ee9dbc4432cb7e7d843c77d2569e1fe7050f`
+`504b53be7c9e9dcbcfe7a89e19c1141dad6c86a8`
 
 Stage 7C: `ACCEPTED / CLOSED`.
 
@@ -69,9 +69,10 @@ Actions are `DISABLED / VERIFIED`.
 
 Stage 7D: `ACCEPTED / CLOSED`; accepted source
 `7216ee9dbc4432cb7e7d843c77d2569e1fe7050f`. Stage 7: `CLOSED`.
-Stage 8A: `IN PROGRESS` — shadow personalization only. Explicit selection makes an
-artifact eligible for observation, never active ranking. No ranking, DealBand, notification
-or traffic influence; no automatic model activation.
+Stage 8A: `ACCEPTED / CLOSED`; accepted source
+`504b53be7c9e9dcbcfe7a89e19c1141dad6c86a8` — durable shadow personalization.
+Stage 8B: `IN PROGRESS` — safe opt-in within-band opportunity ranking, local CTO review.
+Stage 8 remains open. Selection alone never activates ranking.
 
 Before each Codex task:
 - verify exact branch;
@@ -930,8 +931,10 @@ As of 2026-10-02:
   automatic Actions `DISABLED / VERIFIED`
 - Stage 7D: `ACCEPTED / CLOSED`; source `7216ee9dbc4432cb7e7d843c77d2569e1fe7050f`
 - Stage 7: `CLOSED`
-- Stage 8A: `IN PROGRESS`; shadow observation only
-- Ranking / DealBand / notification / traffic influence: `NONE`; no automatic activation
+- Stage 8A: `ACCEPTED / CLOSED`; source `504b53be7c9e9dcbcfe7a89e19c1141dad6c86a8`
+- Stage 8B: `IN PROGRESS`; default-OFF opt-in within-band ranking; Stage 8 remains open
+- Ranking: default OFF, explicit within-band opt-in only; DealBand / notification / traffic
+  influence: `NONE`; no automatic activation
 
 Stage 5 visible acceptance is complete. This does not authorize a new deployment or release.
 
@@ -955,7 +958,39 @@ Do not infer these from repository defaults or old screenshots.
 
 **WIP = 1**
 
-**Stage 8A**: shadow personalization only, pending CTO review.
+**Stage 8B**: safe personalized opportunity ranking, pending CTO review.
+
+Manual configuration `[personalization] ranking_enabled = false` defaults OFF.
+Only an explicit boolean `true` opts in (manual local configuration, applied at startup;
+no new UI in this stage). Artifact existence/selection, shadow records and metrics cannot enable it.
+The opportunity repository reads the current explicit Stage 7D `selection.json` artifact ID,
+validating schema/structure/finite model state and SHA-256 without the synthetic prediction
+smoke check. Existing lifecycle and shadow-observer validation retains that check by default.
+No selection, corrupt/missing/incompatible artifact or unavailable optional state falls back
+to the exact pre-8B deterministic ordering; the opportunity UI remains usable.
+
+`SQLiteDealEvaluationRepository.page_opportunities` consumes only durable Stage 8A records
+for the exact current `deal_evaluations.id` plus exact selected `artifact_id` (and listing ID).
+The deterministic DealBand remains authoritative: only Hot within Hot and Potential within
+Potential are reordered; eligibility, active listing and existing text filters are unchanged.
+Preference is `3 * P(hot) + 2 * P(potential) + P(ordinary)` in canonical probability order.
+Higher preference ranks first; the entire original deterministic SQL order breaks ties.
+The LEFT JOIN revalidates prediction schemas, finite normalized probabilities and canonical
+argmax. Window counts require complete valid coverage of the entire filtered band/query scope.
+Incomplete coverage => deterministic fallback for every row in that scope; no fabricated scores.
+Coverage/order share one SQLite statement snapshot before LIMIT/OFFSET: global pagination,
+including search, has one stable total order for unchanged selection/evaluation/query state.
+`count_opportunities` is unchanged. No fresh inference or feature reconstruction in read paths;
+no sklearn/trainer import. No DealBand, economics, QuickSale, HUMAN target, dataset, notification,
+summary pre-ranking, collector/detail plan/protocol, city or OLX traffic changes.
+No automatic activation, promotion or retraining. No commit/push before CTO review; no Stage 9.
+Local verification: 276 Graphify-guided targeted tests passed, including 32 Stage 8B cases,
+offscreen Qt paging and isolated startup wiring; two startup tests rechecked after typing cleanup.
+Ruff and strict mypy passed for all 8 touched Python/test files; git diff --check passed.
+No full pytest, GitHub Actions, Chrome build, installer, OLX or release workflow was run.
+
+**Stage 8A**: `ACCEPTED / CLOSED`, accepted source
+`504b53be7c9e9dcbcfe7a89e19c1141dad6c86a8`.
 The existing evaluation worker observes the latest persisted immutable batch after deterministic
 refresh and notification reconciliation, including unchanged batches on restart. Only eligible
 evaluations without a record for the explicitly selected Stage 7D artifact are observed.
@@ -970,9 +1005,9 @@ prediction or storage errors are logged at the optional observer boundary and ca
 deterministic results. One validated model is reused per observation run. Pure model contracts
 live outside the offline trainer; runtime inference imports no trainer or training libraries.
 Future comparison joins explicit HUMAN events and shadow records by exact evaluation ID.
-Only HUMAN labels remain training targets. No retraining, UI, ranking/order, DealBand,
-notification, collector/protocol/traffic influence or automatic model activation. No Stage 8B.
-No commit/push before CTO review.
+Only HUMAN labels remain training targets. Stage 8A observation itself has no UI, ranking/order,
+DealBand, notification or collector/protocol/traffic influence, retraining or automatic activation.
+Stage 8B consumes these frozen results only through the opt-in read-side boundary above.
 
 Accepted Stage 7C source behavior (closed at `d9593d7993b21de060be419248e591e87be6b799`):
 

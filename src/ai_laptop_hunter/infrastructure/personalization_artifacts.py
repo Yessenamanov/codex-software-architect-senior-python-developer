@@ -66,11 +66,11 @@ class PersonalizationArtifactStore:
             temporary.unlink(missing_ok=True)
         return checked.artifact_id
 
-    def load(self, artifact_id: str) -> PersonalizationArtifact:
+    def load(self, artifact_id: str, *, check_prediction: bool = True) -> PersonalizationArtifact:
         target = self._path(artifact_id)
         try:
             raw = target.read_bytes()
-            artifact = PersonalizationArtifact.from_bytes(raw)
+            artifact = PersonalizationArtifact.from_bytes(raw, check_prediction=check_prediction)
         except (OSError, PersonalizationArtifactError) as error:
             raise PersonalizationStoreError("Artifact missing or corrupt") from error
         if artifact.artifact_id != artifact_id:
@@ -84,7 +84,7 @@ class PersonalizationArtifactStore:
                             if path.is_file() and _ID.fullmatch(path.stem)
                             and path.suffix == ".json"))
 
-    def selection(self) -> PersonalizationSelection:
+    def selection(self, *, check_prediction: bool = True) -> PersonalizationSelection:
         if not self._selection.exists():
             return PersonalizationSelection()
         try:
@@ -102,7 +102,7 @@ class PersonalizationArtifactStore:
             history = row["history"]
             for artifact_id in [selected, *history]:
                 if artifact_id is not None:
-                    self.load(artifact_id)
+                    self.load(artifact_id, check_prediction=check_prediction)
             if selected is None and not history:
                 return PersonalizationSelection()
             if not history or history[0] is not None or any(

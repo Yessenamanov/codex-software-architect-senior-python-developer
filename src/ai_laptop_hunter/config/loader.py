@@ -15,6 +15,7 @@ from ai_laptop_hunter.config.models import (
     LoggingSettings,
     OlxApprovalSettings,
     OlxSettings,
+    PersonalizationSettings,
     RetentionSettings,
     SearchSettings,
     SellerIntelligenceSettings,
@@ -48,6 +49,9 @@ def load_settings(
         privacy = payload["privacy"]
         seller_intelligence = payload["seller_intelligence"]
         settings = ApplicationSettings(
+            personalization=PersonalizationSettings(
+                ranking_enabled=_boolean(payload["personalization"], "ranking_enabled"),
+            ),
             name=_text(application, "name"),
             environment=_text(application, "environment"),
             storage=StorageSettings(

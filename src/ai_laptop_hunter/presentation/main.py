@@ -40,6 +40,7 @@ from ai_laptop_hunter.config.models import ApplicationSettings, SearchSettings
 from ai_laptop_hunter.config.runtime_paths import RuntimePaths, resolve_runtime_paths
 from ai_laptop_hunter.domain.errors import ApplicationError, ConfigurationError, PersistenceError
 from ai_laptop_hunter.infrastructure.logging import configure_logging
+from ai_laptop_hunter.infrastructure.personalization_artifacts import PersonalizationArtifactStore
 from ai_laptop_hunter.infrastructure.repositories.dashboard import SQLiteDashboardRepository
 from ai_laptop_hunter.infrastructure.repositories.deal_evaluations import (
     SQLiteDealEvaluationRepository,
@@ -257,7 +258,11 @@ def main() -> int:
             SQLiteSellerRepository(connection),
             deal_repository,
             listing_repository,
-            SQLiteDealEvaluationRepository(connection),
+            SQLiteDealEvaluationRepository(
+                connection,
+                personalization_store=PersonalizationArtifactStore(runtime.application_data),
+                personalized_ranking_enabled=settings.personalization.ranking_enabled,
+            ),
             SQLiteRatingFeedbackRepository(connection),
             SeedDealImporter(deal_repository, runtime.seed_deals),
             backup_service,

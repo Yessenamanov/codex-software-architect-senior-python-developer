@@ -117,6 +117,11 @@ class SellerIntelligenceSettings:
 
 
 @dataclass(frozen=True, slots=True)
+class PersonalizationSettings:
+    ranking_enabled: bool = False
+
+
+@dataclass(frozen=True, slots=True)
 class ApplicationSettings:
     name: str
     environment: str
@@ -131,3 +136,4 @@ class ApplicationSettings:
     olx_approval: OlxApprovalSettings
     seller_intelligence: SellerIntelligenceSettings
     redacted_log_fields: tuple[str, ...]
+    personalization: PersonalizationSettings = PersonalizationSettings()
