@@ -7,6 +7,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtWidgets import QApplication, QLabel
 
+from ai_laptop_hunter.__about__ import __version__
 from ai_laptop_hunter.application.health_service import HealthService
 from ai_laptop_hunter.presentation.health_panel import HealthPanel
 
@@ -17,7 +18,7 @@ def test_diagnostics_show_runtime_build_identity() -> None:
     try:
         label = panel.findChild(QLabel, "buildIdentity")
         assert label is not None
-        assert "Версия 0.1.0" in label.text()
+        assert f"Версия {__version__}" in label.text()
         assert "Git development" in label.text()
         application.processEvents()
     finally:

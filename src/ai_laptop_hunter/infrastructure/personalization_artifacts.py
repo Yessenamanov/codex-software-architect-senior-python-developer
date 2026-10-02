@@ -111,7 +111,7 @@ class PersonalizationArtifactStore:
             ):
                 raise PersonalizationStoreError("Invalid selection history")
             return PersonalizationSelection(selected, tuple(history))
-        except (OSError, ValueError, TypeError, json.JSONDecodeError) as error:
+        except (OSError, ValueError, TypeError, json.JSONDecodeError, RecursionError) as error:
             raise PersonalizationStoreError("Selection state is corrupt") from error
 
     def select(self, artifact_id: str) -> PersonalizationSelection:

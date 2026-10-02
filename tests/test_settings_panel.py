@@ -3,13 +3,16 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
+import pytest
+
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QEventLoop, QTimer
-from PySide6.QtWidgets import QApplication, QLabel, QLineEdit, QPushButton
+from PySide6.QtWidgets import QApplication, QCheckBox, QLabel, QLineEdit, QPushButton
 
 from ai_laptop_hunter.application.local_settings import LocalSettingsService
 from ai_laptop_hunter.application.telegram_setup import TelegramSetupResult
+from ai_laptop_hunter.domain.errors import ConfigurationError
 from ai_laptop_hunter.presentation.settings_panel import SettingsPanel
 
 
@@ -57,3 +60,51 @@ def test_telegram_setup_runs_in_background_and_clears_token(tmp_path: Path) -> N
     assert status is not None
     assert status.text().startswith("Telegram подключён")
     panel.shutdown()
+
+
+def test_ranking_requires_explicit_save_and_preserves_search(tmp_path: Path) -> None:
+    application = QApplication.instance() or QApplication([])
+    service = LocalSettingsService(Path("config/default.toml"), tmp_path / "local.toml", tmp_path)
+    search = service.current_search()
+    panel = SettingsPanel(service)
+    try:
+        checkbox = panel.findChild(QCheckBox, "personalizationRankingEnabled")
+        save = panel.findChild(QPushButton, "savePersonalizationRanking")
+        status = panel.findChild(QLabel, "personalizationRankingStatus")
+        assert checkbox is not None and save is not None and status is not None
+        assert not checkbox.isChecked()
+        checkbox.setChecked(True)
+        assert service.current_personalization().ranking_enabled is False
+        save.click()
+        assert service.current_personalization().ranking_enabled is True
+        assert "Перезапустите" in status.text()
+        assert service.current_search() == search
+        panel.refresh()
+        assert checkbox.isChecked()
+        checkbox.setChecked(False)
+        save.click()
+        assert service.current_personalization().ranking_enabled is False
+        application.processEvents()
+    finally:
+        panel.shutdown()
+        panel.close()
+
+
+def test_ranking_save_failure_is_reported(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from unittest.mock import Mock
+
+    application = QApplication.instance() or QApplication([])
+    service = LocalSettingsService(Path("config/default.toml"), tmp_path / "local.toml", tmp_path)
+    panel = SettingsPanel(service)
+    monkeypatch.setattr(service, "save_personalization", Mock(side_effect=ConfigurationError()))
+    try:
+        save = panel.findChild(QPushButton, "savePersonalizationRanking")
+        status = panel.findChild(QLabel, "personalizationRankingStatus")
+        assert save is not None and status is not None
+        save.click()
+        assert "не сохранён" in status.text()
+        assert not (tmp_path / "local.toml").exists()
+        application.processEvents()
+    finally:
+        panel.shutdown()
+        panel.close()

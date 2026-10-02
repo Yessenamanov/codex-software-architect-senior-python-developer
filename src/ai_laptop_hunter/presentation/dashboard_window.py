@@ -28,9 +28,11 @@ from ai_laptop_hunter.application.collector_runtime import ChromeCollectorRuntim
 from ai_laptop_hunter.application.first_run import FirstRunService
 from ai_laptop_hunter.application.health_service import HealthService
 from ai_laptop_hunter.application.local_settings import LocalSettingsService
+from ai_laptop_hunter.application.personalization_health import EvaluateProspectiveShadowHealth
 from ai_laptop_hunter.application.seed_deal_import import SeedDealImporter
 from ai_laptop_hunter.application.source_retention import SourceRetentionService
 from ai_laptop_hunter.application.telegram_setup import TelegramSetupService
+from ai_laptop_hunter.infrastructure.personalization_artifacts import PersonalizationArtifactStore
 from ai_laptop_hunter.infrastructure.repositories.dashboard import SQLiteDashboardRepository
 from ai_laptop_hunter.infrastructure.repositories.deal_evaluations import (
     SQLiteDealEvaluationRepository,
@@ -49,6 +51,7 @@ from ai_laptop_hunter.presentation.first_run_panel import FirstRunPanel
 from ai_laptop_hunter.presentation.health_panel import HealthPanel
 from ai_laptop_hunter.presentation.listings_panel import ListingsPanel
 from ai_laptop_hunter.presentation.opportunities_panel import OpportunitiesPanel
+from ai_laptop_hunter.presentation.personalization_panel import PersonalizationPanel
 from ai_laptop_hunter.presentation.price_history_panel import PriceHistoryPanel
 from ai_laptop_hunter.presentation.privacy_panel import PrivacyPanel
 from ai_laptop_hunter.presentation.rating_feedback_panel import RatingFeedbackPanel
@@ -79,6 +82,10 @@ class DashboardWindow(QMainWindow):
         extension_setup: ChromeExtensionSetup | None = None,
         telegram_setup: TelegramSetupService | None = None,
         on_seller_eligibility_changed: Callable[[], None] | None = None,
+        *,
+        personalization_store: PersonalizationArtifactStore,
+        personalization_health: EvaluateProspectiveShadowHealth,
+        personalized_ranking_enabled: bool,
     ) -> None:
         super().__init__()
         self._dashboard_repository = dashboard_repository
@@ -99,6 +106,10 @@ class DashboardWindow(QMainWindow):
         self._calculator = DealCalculatorPanel()
         self._listings = ListingsPanel(listing_repository)
         self._rating_feedback = RatingFeedbackPanel(rating_feedback_repository)
+        self._personalization = PersonalizationPanel(
+            personalization_store, personalization_health, settings_service,
+            ranking_enabled=personalized_ranking_enabled,
+        )
         self._hot = OpportunitiesPanel(
             deal_evaluation_repository,
             band="hot",
@@ -125,6 +136,7 @@ class DashboardWindow(QMainWindow):
         tabs.addTab(self._potential, "Потенциальные")
         tabs.addTab(self._listings, "Объявления")
         tabs.addTab(self._rating_feedback, "Обучение рейтинга")
+        tabs.addTab(self._personalization, "Персонализация")
         tabs.addTab(self._price_history, "История цен")
         tabs.addTab(self._calculator, "Оценка сделки")
         tabs.addTab(self._sellers, "Продавцы")
@@ -345,6 +357,8 @@ class DashboardWindow(QMainWindow):
             self._listings.refresh()
         elif current is self._rating_feedback:
             self._rating_feedback.refresh()
+        elif current is self._personalization:
+            self._personalization.refresh()
         elif current is self._price_history:
             self._price_history.refresh()
         elif current is self._sellers:
@@ -374,12 +388,13 @@ _PAGE_SUBTITLES = {
     "Горячие": "Объявления с сильной экономикой по проверяемой политике оценки сделок",
     "Потенциальные": "Выгодные варианты с неизвестными данными, требующие проверки",
     "Объявления": "Все собранные записи и причины фильтрации",
-    "Обучение рейтинга": "Ваши решения для будущей калибровки рекомендаций",
+    "Обучение рейтинга": "HUMAN-метки для явного ручного обучения персонализации",
+    "Персонализация": "Явный выбор локальной модели и описательные метрики по HUMAN-меткам",
     "История цен": "Проверенные изменения цены без перезаписи истории",
     "Оценка сделки": "Расчёт безопасной цены покупки, расходов и прибыли",
     "Продавцы": "Ручные решения и объяснимая фильтрация продавцов",
     "Сделки": "Фактические покупки, расходы, продажи и результат",
-    "Настройки": "Поиск, уведомления и защищённое подключение Telegram",
+    "Настройки": "Поиск, персональный порядок, уведомления и подключение Telegram",
     "Сбор OLX": "Подключение Chrome, состояние и контролируемый запуск",
     "Резервные копии": "Проверенное создание и безопасное восстановление данных",
     "Конфиденциальность": "Срок хранения исходных текстов и ссылок OLX",

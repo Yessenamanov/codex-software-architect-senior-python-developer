@@ -29,6 +29,7 @@ from ai_laptop_hunter.application.local_settings import (
     SearchPreferences,
 )
 from ai_laptop_hunter.application.notification_delivery import WindowsNotificationDispatcher
+from ai_laptop_hunter.application.personalization_health import EvaluateProspectiveShadowHealth
 from ai_laptop_hunter.application.scheduler import SearchScheduler
 from ai_laptop_hunter.application.seed_deal_import import SeedDealImporter
 from ai_laptop_hunter.application.source_retention import SourceRetentionService
@@ -48,6 +49,9 @@ from ai_laptop_hunter.infrastructure.repositories.deal_evaluations import (
 from ai_laptop_hunter.infrastructure.repositories.deals import SQLiteDealRepository
 from ai_laptop_hunter.infrastructure.repositories.listings import SQLiteListingRepository
 from ai_laptop_hunter.infrastructure.repositories.notifications import SQLiteNotificationRepository
+from ai_laptop_hunter.infrastructure.repositories.personalization import (
+    SQLitePersonalizationRepository,
+)
 from ai_laptop_hunter.infrastructure.repositories.rating_feedback import (
     SQLiteRatingFeedbackRepository,
 )
@@ -253,6 +257,8 @@ def main() -> int:
             runtime.application_data,
             apply_search_settings,
         )
+        personalization_store = PersonalizationArtifactStore(runtime.application_data)
+        personalization_repository = SQLitePersonalizationRepository(connection)
         window = DashboardWindow(
             SQLiteDashboardRepository(connection),
             SQLiteSellerRepository(connection),
@@ -260,7 +266,7 @@ def main() -> int:
             listing_repository,
             SQLiteDealEvaluationRepository(
                 connection,
-                personalization_store=PersonalizationArtifactStore(runtime.application_data),
+                personalization_store=personalization_store,
                 personalized_ranking_enabled=settings.personalization.ranking_enabled,
             ),
             SQLiteRatingFeedbackRepository(connection),
@@ -278,6 +284,9 @@ def main() -> int:
             extension_setup,
             telegram_setup,
             on_seller_eligibility_changed=evaluation_runtime.request_run,
+            personalization_store=personalization_store,
+            personalization_health=EvaluateProspectiveShadowHealth(personalization_repository),
+            personalized_ranking_enabled=settings.personalization.ranking_enabled,
         )
         lifecycle = DesktopLifecycle(application, window, settings.desktop)
         notification_dispatcher = WindowsNotificationDispatcher(

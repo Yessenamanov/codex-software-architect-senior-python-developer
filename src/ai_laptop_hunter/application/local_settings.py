@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import os
 import tomllib
+from contextlib import suppress
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
 from ai_laptop_hunter.config.loader import load_settings
-from ai_laptop_hunter.config.models import SearchSettings
+from ai_laptop_hunter.config.models import PersonalizationSettings, SearchSettings
 from ai_laptop_hunter.domain.errors import ConfigurationError
 
 _ALLOWED_INTERVALS = frozenset({5, 15, 30, 60})
@@ -45,6 +46,11 @@ class AutomationState:
     source_evidence_days: int
 
 
+@dataclass(frozen=True, slots=True)
+class PersonalizationPreferences:
+    ranking_enabled: bool
+
+
 class LocalSettingsService:
     """Update the search section while preserving unrelated local overrides."""
 
@@ -52,6 +58,37 @@ class LocalSettingsService:
         self._default_config = default_config
         self._local_config = local_config
         self._data_root = data_root
+
+    def current_personalization(self) -> PersonalizationSettings:
+        return load_settings(
+            self._default_config, self._local_config, self._data_root
+        ).personalization
+
+    def save_personalization(
+        self, preferences: PersonalizationPreferences
+    ) -> PersonalizationSettings:
+        if type(preferences.ranking_enabled) is not bool:
+            raise ConfigurationError("Personalized ranking preference must be a boolean")
+        candidate_text = _update_section_values(
+            self._read_existing(),
+            "personalization",
+            {"ranking_enabled": _toml_boolean(preferences.ranking_enabled)},
+        )
+        candidate = self._local_config.with_suffix(".candidate.toml")
+        try:
+            self._local_config.parent.mkdir(parents=True, exist_ok=True)
+            candidate.write_text(candidate_text, encoding="utf-8")
+            verified = load_settings(
+                self._default_config, candidate, self._data_root
+            ).personalization
+            if verified.ranking_enabled != preferences.ranking_enabled:
+                raise ConfigurationError("Personalized ranking preference was not preserved")
+            os.replace(candidate, self._local_config)
+        except (OSError, ConfigurationError) as error:
+            with suppress(OSError):
+                candidate.unlink(missing_ok=True)
+            raise ConfigurationError("Personalization settings could not be saved") from error
+        return verified
 
     def current_search(self) -> SearchSettings:
         return load_settings(
@@ -242,7 +279,10 @@ def _toml_boolean(value: bool) -> str:
 def _update_section_values(source: str, name: str, values: dict[str, str]) -> str:
     lines = source.splitlines(keepends=True)
     header = f"[{name}]"
-    start = next((index for index, line in enumerate(lines) if line.strip() == header), None)
+    start = next(
+        (index for index, line in enumerate(lines) if line.partition("#")[0].strip() == header),
+        None,
+    )
     rendered = {key: f"{key} = {value}\n" for key, value in values.items()}
     if start is None:
         separator = "" if not source or source.endswith("\n\n") else "\n"
@@ -261,6 +301,8 @@ def _update_section_values(source: str, name: str, values: dict[str, str]) -> st
             lines[index] = rendered[normalized_key]
             found.add(normalized_key)
     missing = "".join(rendered[key] for key in values if key not in found)
+    if missing and not lines[end - 1].endswith("\n"):
+        lines[end - 1] += "\n"
     lines.insert(end, missing)
     return "".join(lines)
 

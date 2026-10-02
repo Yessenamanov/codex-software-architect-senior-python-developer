@@ -98,6 +98,7 @@ def test_durable_artifact_load_and_predict_without_training_or_database_imports(
     "module",
     [
         "ai_laptop_hunter.presentation.main",
+        "ai_laptop_hunter.presentation.personalization_panel",
         "ai_laptop_hunter.application.personalization_training",
         "ai_laptop_hunter.application.personalization_maintenance",
         "ai_laptop_hunter.application.personalization_health",
@@ -194,3 +195,105 @@ def test_training_extra_is_quality_only_not_a_windows_package_dependency() -> No
         assert installs, f"No editable package install found in {name}"
         package_installs.extend(installs)
     assert package_installs == ["notifications,ocr,package"] * 3
+
+
+def test_product_ui_lifecycle_settings_and_label_save_without_training_imports(
+    tmp_path: Path,
+) -> None:
+    from test_personalization_artifacts import _result
+    from test_rating_feedback import _prepare
+
+    from ai_laptop_hunter.infrastructure.personalization_artifacts import (
+        PersonalizationArtifactStore,
+    )
+    from ai_laptop_hunter.infrastructure.sqlite import initialize_database
+
+    artifact = PersonalizationArtifact.from_training_result(_result())
+    store = PersonalizationArtifactStore(tmp_path)
+    store.save(artifact)
+    connection = initialize_database(tmp_path / "app.sqlite3")
+    _prepare(connection)
+    connection.close()
+    script = textwrap.dedent(
+        """
+        import importlib.abc
+        import os
+        import sys
+        from pathlib import Path
+        forbidden = {"sklearn", "numpy", "scipy", "joblib", "threadpoolctl", "narwhals"}
+        class Guard(importlib.abc.MetaPathFinder):
+            def find_spec(self, fullname, path=None, target=None):
+                if fullname.split(".")[0] in forbidden or fullname.endswith((
+                    ".personalization_training", ".personalization_maintenance"
+                )):
+                    raise AssertionError("Training import attempted: " + fullname)
+                return None
+        sys.meta_path.insert(0, Guard())
+        sys.path.insert(0, sys.argv[1])
+        os.environ["QT_QPA_PLATFORM"] = "offscreen"
+        from PySide6.QtWidgets import QApplication, QCheckBox, QLabel, QPushButton
+        from ai_laptop_hunter.presentation import main
+        from ai_laptop_hunter.application.local_settings import LocalSettingsService
+        from ai_laptop_hunter.application.personalization_health import (
+            EvaluateProspectiveShadowHealth,
+        )
+        from ai_laptop_hunter.infrastructure.personalization_artifacts import (
+            PersonalizationArtifactStore,
+        )
+        from ai_laptop_hunter.infrastructure.repositories.personalization import (
+            SQLitePersonalizationRepository,
+        )
+        from ai_laptop_hunter.infrastructure.repositories.rating_feedback import (
+            SQLiteRatingFeedbackRepository,
+        )
+        from ai_laptop_hunter.infrastructure.sqlite import initialize_database
+        from ai_laptop_hunter.presentation.personalization_panel import PersonalizationPanel
+        from ai_laptop_hunter.presentation.rating_feedback_panel import RatingFeedbackPanel
+        from ai_laptop_hunter.presentation.settings_panel import SettingsPanel
+        root = Path(sys.argv[2])
+        app = QApplication([])
+        connection = initialize_database(root / "app.sqlite3")
+        store = PersonalizationArtifactStore(root)
+        settings = LocalSettingsService(Path(sys.argv[3]), root / "local.toml", root)
+        health = EvaluateProspectiveShadowHealth(SQLitePersonalizationRepository(connection))
+        panel = PersonalizationPanel(store, health, settings, ranking_enabled=False)
+        assert store.selection().selected_artifact_id is None
+        store.select(sys.argv[4])
+        panel.refresh()
+        assert sys.argv[4][:12] in panel.findChild(QLabel, "personalizationSelection").text()
+        store.rollback()
+        settings_panel = SettingsPanel(settings)
+        settings_panel.findChild(QCheckBox, "personalizationRankingEnabled").setChecked(True)
+        settings_panel.findChild(QPushButton, "savePersonalizationRanking").click()
+        assert settings.current_personalization().ranking_enabled is True
+        feedback = RatingFeedbackPanel(SQLiteRatingFeedbackRepository(connection))
+        buttons = [b for b in feedback.findChildren(QPushButton) if b.property("feedbackLabel")]
+        assert any(b.isEnabled() for b in buttons)
+        # The real panel saves the exact displayed evaluation through its existing label flow.
+        from PySide6.QtWidgets import QMessageBox, QTableWidget
+        QMessageBox.information = lambda *args: None
+        table = feedback.findChild(QTableWidget, "ratingFeedbackTable")
+        row = next(i for i, item in enumerate(feedback._items) if item.can_label)
+        table.selectRow(row)
+        next(b for b in buttons if b.property("feedbackLabel") == "hot").click()
+        assert connection.execute("SELECT COUNT(*) FROM listing_label_events").fetchone()[0] == 1
+        assert not forbidden.intersection(sys.modules)
+        settings_panel.shutdown()
+        feedback.close()
+        panel.close()
+        settings_panel.close()
+        connection.close()
+        # Exercise full desktop creation/navigation/shutdown under the same import guard.
+        sys.path.insert(0, str(Path(sys.argv[1]).parent / "tests"))
+        os.chdir(Path(sys.argv[1]).parent)
+        from test_ui_smoke import test_dashboard_constructs_all_tabs_offscreen
+        test_dashboard_constructs_all_tabs_offscreen(root / "dashboard")
+        assert not forbidden.intersection(sys.modules)
+        """
+    )
+    completed = subprocess.run(
+        [sys.executable, "-I", "-B", "-c", script, str(ROOT / "src"), str(tmp_path),
+         str(ROOT / "config/default.toml"), artifact.artifact_id],
+        cwd=tmp_path, capture_output=True, text=True, timeout=45, check=False,
+    )
+    assert completed.returncode == 0, completed.stdout + completed.stderr

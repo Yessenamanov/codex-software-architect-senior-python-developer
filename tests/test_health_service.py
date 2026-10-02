@@ -19,7 +19,7 @@ def test_health_service_reports_operational_initialized_database(tmp_path: Path)
     checks = {check.code: check for check in report.checks}
     assert report.operational is True
     assert checks["database_integrity"].status is HealthStatus.PASS
-    assert checks["application_version"].details == "0.1.0"
+    assert checks["application_version"].details == "0.2.0"
     assert checks["foreign_keys"].status is HealthStatus.PASS
     assert checks["migrations"].status is HealthStatus.PASS
     assert checks["database_write"].status is HealthStatus.PASS

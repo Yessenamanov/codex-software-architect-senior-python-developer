@@ -164,7 +164,7 @@ def test_off_is_exact_and_does_not_even_read_selection(
 
 @pytest.mark.parametrize("state", [
     "no_selection", "saved_only", "corrupt_selection", "missing_artifact", "corrupt_artifact",
-    "incompatible_artifact", "zero_predictions", "no_store",
+    "incompatible_artifact", "zero_predictions", "no_store", "deep_selection", "deep_artifact",
 ])
 def test_unavailable_personalization_falls_back_exactly(
     database: sqlite3.Connection, tmp_path: Path, state: str
@@ -179,6 +179,12 @@ def test_unavailable_personalization_falls_back_exactly(
             store.rollback()
         elif state == "corrupt_selection":
             (tmp_path / "personalization/selection.json").write_bytes(b"{bad")
+        elif state == "deep_selection":
+            (tmp_path / "personalization/selection.json").write_text(
+                "[" * 10000 + "0" + "]" * 10000, encoding="utf-8"
+            )
+        elif state == "deep_artifact":
+            path.write_text("[" * 10000 + "0" + "]" * 10000, encoding="utf-8")
         elif state == "missing_artifact":
             path.unlink()
         elif state == "corrupt_artifact":
@@ -549,6 +555,12 @@ def test_startup_wires_only_the_dashboard_repository_to_explicit_config(
     def dashboard(*args: object, **kwargs: object) -> Mock:
         repository = args[4]
         assert isinstance(repository, SQLiteDealEvaluationRepository)
+        assert kwargs["personalized_ranking_enabled"] is enabled
+        assert isinstance(kwargs["personalization_store"], PersonalizationArtifactStore)
+        from ai_laptop_hunter.application.personalization_health import (
+            EvaluateProspectiveShadowHealth,
+        )
+        assert isinstance(kwargs["personalization_health"], EvaluateProspectiveShadowHealth)
         observed.append(_ids(repository))
         return Mock()
 

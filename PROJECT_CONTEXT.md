@@ -43,7 +43,7 @@ Never publish an inference, hypothesis, stale memory, or historical document as 
 
 ## 2. Repository and current Git state
 
-**FACT — verified 2026-10-02 before Stage 9 implementation**
+**FACT — verified 2026-10-02 before Stage 10 implementation**
 
 Repository:
 
@@ -53,9 +53,9 @@ Active branch:
 
 `fix/live-chrome-pairing-2026-09-15`
 
-Stage 9 starting HEAD / accepted Stage 8B source:
+Stage 10 starting HEAD / accepted Stage 9 source:
 
-`7e65760696627583ed18167998d3e5f33f6eeaf0`
+`4562613874c36d94b20a48f54e2d69ee57abbd0d`
 
 Stage 7C: `ACCEPTED / CLOSED`.
 
@@ -74,7 +74,10 @@ Stage 8A: `ACCEPTED / CLOSED`; accepted source
 Stage 8B: `ACCEPTED / CLOSED`; accepted source
 `7e65760696627583ed18167998d3e5f33f6eeaf0` — safe opt-in within-band opportunity ranking.
 Stage 8: `CLOSED`. Selection alone never activates ranking.
-Stage 9: `IN PROGRESS` — explicit manual retraining, candidate comparison and model health.
+Stage 9: `ACCEPTED / CLOSED`; accepted source
+`4562613874c36d94b20a48f54e2d69ee57abbd0d` — explicit manual retraining,
+candidate comparison and model health.
+Stage 10: `IN PROGRESS` — final product UI and release readiness.
 
 Before each Codex task:
 - verify exact branch;
@@ -936,7 +939,8 @@ As of 2026-10-02:
 - Stage 8A: `ACCEPTED / CLOSED`; source `504b53be7c9e9dcbcfe7a89e19c1141dad6c86a8`
 - Stage 8B: `ACCEPTED / CLOSED`; source `7e65760696627583ed18167998d3e5f33f6eeaf0`
 - Stage 8: `CLOSED`
-- Stage 9: `IN PROGRESS`; manual retraining, candidate comparison and descriptive model health
+- Stage 9: `ACCEPTED / CLOSED`; source `4562613874c36d94b20a48f54e2d69ee57abbd0d`
+- Stage 10: `IN PROGRESS`; final product UI / release stage, source acceptance pending
 - Ranking: default OFF, explicit within-band opt-in only; DealBand / notification / traffic
   influence: `NONE`; no automatic activation
 
@@ -962,7 +966,37 @@ Do not infer these from repository defaults or old screenshots.
 
 **WIP = 1**
 
-**Stage 9**: manual retraining and model health, local implementation pending CTO review.
+**Stage 10**: final product UI, personalization control and release readiness; `IN PROGRESS`.
+
+Reuse existing local artifact selection/rollback, persisted training/holdout metadata and
+read-only prospective HUMAN shadow health. Ranking is default OFF; an explicit local settings
+save applies after restart and does not reconfigure the Stage 8B repository during a run.
+Selection alone never enables ranking. Corrupt optional state never repairs selection automatically.
+No training UI or training-library package dependency; maintenance remains a source operation.
+Application version: 0.2.0 (previous 0.1.0); existing stable installer AppId/data paths remain.
+Explanation remains an internal capability; no mutable feature reconstruction UI.
+
+Final release plan:
+SOURCE/UI ACCEPTANCE
+-> one accepted Stage 10 commit/push
+-> ONE manual full Windows release workflow (`.github/workflows/build-windows-release.yml`)
+   on the exact accepted Stage 10 SHA
+-> owner fresh-install/live acceptance
+-> Stage 10 CLOSED / project release accepted.
+
+Do not dispatch both release workflows without a later concrete CTO reason.
+Local source verification does not close Stage 10 or authorize commit/push/Actions/release.
+Stage 10 local evidence: 255 Graphify-guided targeted regression cases passed; after the final
+TOML newline fix, 51 focused UI/settings/startup/dependency cases passed. Offscreen Dashboard
+creation, all-tab navigation, corrupt-state isolation and shutdown passed, including an isolated
+interpreter blocking training libraries and trainer imports. Rendered personalization and corrupt
+state screenshots were inspected. Ruff and strict mypy passed on all 20 touched Python/test files;
+git diff --check passed. Graphify updated once (4007 nodes, 11018 edges); old inaccessible residue
+and missing SQL-parser warnings remain bounded, with affected SQL verified in source.
+No full pytest, commit/push, Actions, Chrome build, installer, OLX or release workflow was run.
+
+**Stage 9**: `ACCEPTED / CLOSED`; accepted source
+`4562613874c36d94b20a48f54e2d69ee57abbd0d`.
 
 Explicit application entry point:
 `RetrainPersonalizationManually(repository, store).execute(dataset_cutoff=..., split_cutoff=...)`.
@@ -1006,7 +1040,7 @@ without repository reads, invented rationale, SHAP/LIME or dependencies.
 Retraining is manual only: no startup/collector/label trigger, scheduler, timer, watcher or worker.
 Normal startup/ranking/shadow paths import no offline trainer or training libraries.
 No UI, new migration/dependency/registry/MLOps, new ranking semantics, DealBand/notifications
-or collector/protocol/traffic changes. Stage 9 remains IN PROGRESS; no Stage 10 or commit/push.
+or collector/protocol/traffic changes in Stage 9. Stage 9 source is accepted and closed.
 Local verification: 304 Graphify-guided regression cases passed; final focused Stage 9/runtime
 boundary check passed 49 cases, including three additional cutoff/dataset/split checks.
 Ruff and strict mypy passed on all 8 touched Python/test files; git diff --check passed.

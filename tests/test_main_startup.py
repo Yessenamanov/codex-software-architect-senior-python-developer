@@ -1,6 +1,9 @@
 from pathlib import Path
 
-from ai_laptop_hunter.application.local_settings import SearchPreferences
+from ai_laptop_hunter.application.local_settings import (
+    PersonalizationPreferences,
+    SearchPreferences,
+)
 from ai_laptop_hunter.config.models import SearchSettings
 from ai_laptop_hunter.config.runtime_paths import RuntimePaths
 from ai_laptop_hunter.presentation.main import (
@@ -60,3 +63,7 @@ def test_saved_search_is_applied_to_runtime_callback_after_atomic_persistence(
 
     assert applied == [saved]
     assert service.current_search() == saved
+    # Ranking persistence is deliberately restart-bound, without the search hot-config callback.
+    service.save_personalization(PersonalizationPreferences(True))
+    assert applied == [saved]
+    assert service.current_personalization().ranking_enabled is True

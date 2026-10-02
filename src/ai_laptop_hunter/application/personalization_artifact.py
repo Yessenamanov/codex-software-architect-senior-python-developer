@@ -28,6 +28,7 @@ from ai_laptop_hunter.application.personalization_model import (
     LogisticHyperparameters,
     PersonalizationCandidate,
     PersonalizationTrainingResult,
+    TrainingReadiness,
     training_readiness,
 )
 from ai_laptop_hunter.domain.personalization import (
@@ -265,6 +266,19 @@ class PersonalizationArtifact:
     candidate: PersonalizationCandidate
 
     @property
+    def readiness(self) -> TrainingReadiness:
+        return TrainingReadiness(json.loads(self.canonical_bytes)["content"]["readiness"])
+
+    @property
+    def holdout_metrics(self) -> PersonalizationMetrics | None:
+        """Persisted descriptive metrics; never fit or predict for a status display."""
+        row = json.loads(self.canonical_bytes)["content"]["model_metrics"]
+        if row is None:
+            return None
+        row["confusion_matrix"] = tuple(tuple(line) for line in row["confusion_matrix"])
+        return PersonalizationMetrics(**row)
+
+    @property
     def training_metadata(self) -> ArtifactTrainingMetadata:
         """Read existing validated metadata without changing the artifact schema/identity."""
         checked = self.from_bytes(self.canonical_bytes, check_prediction=False)
@@ -308,6 +322,6 @@ class PersonalizationArtifact:
             if raw != canonical:
                 raise PersonalizationArtifactError("Non-canonical artifact JSON")
         except (UnicodeError, json.JSONDecodeError, TypeError, ValueError, OverflowError,
-                KeyError) as error:
+                KeyError, RecursionError) as error:
             raise PersonalizationArtifactError("Invalid personalization artifact") from error
         return cls(artifact_id, canonical, candidate)

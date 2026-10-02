@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Protocol
 
 from PySide6.QtWidgets import (
+    QCheckBox,
     QComboBox,
     QDoubleSpinBox,
     QFormLayout,
@@ -12,6 +13,7 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QMessageBox,
     QPushButton,
+    QScrollArea,
     QSpinBox,
     QVBoxLayout,
     QWidget,
@@ -19,6 +21,7 @@ from PySide6.QtWidgets import (
 
 from ai_laptop_hunter.application.local_settings import (
     LocalSettingsService,
+    PersonalizationPreferences,
     SearchPreferences,
 )
 from ai_laptop_hunter.domain.errors import ConfigurationError
@@ -41,7 +44,14 @@ class SettingsPanel(QWidget):
         self._service = service
         self._telegram_setup = telegram_setup
         self._tasks = BackgroundTaskRunner(self, maximum_threads=1)
-        layout = QVBoxLayout(self)
+        root = QVBoxLayout(self)
+        root.setContentsMargins(0, 0, 0, 0)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        scroll.setWidget(page)
+        root.addWidget(scroll)
         note = QLabel(
             "Настройки сохраняются только на этом компьютере. Изменения интервала и "
             "уведомлений применятся после перезапуска приложения."
@@ -76,6 +86,24 @@ class SettingsPanel(QWidget):
         save = QPushButton("Сохранить настройки")
         save.clicked.connect(self._save)
         layout.addWidget(save)
+        self._ranking = QCheckBox("Включить персональный порядок внутри Hot и Potential")
+        self._ranking.setObjectName("personalizationRankingEnabled")
+        layout.addWidget(self._ranking)
+        ranking_note = QLabel(
+            "По умолчанию выключено. Изменение применяется после перезапуска. "
+            "Выбор модели сам по себе не включает ranking. При недоступности модели "
+            "или неполных данных сохраняется детерминированный порядок."
+        )
+        ranking_note.setWordWrap(True)
+        layout.addWidget(ranking_note)
+        ranking_save = QPushButton("Сохранить персональный порядок")
+        ranking_save.setObjectName("savePersonalizationRanking")
+        ranking_save.clicked.connect(self._save_personalization)
+        layout.addWidget(ranking_save)
+        self._ranking_status = QLabel()
+        self._ranking_status.setObjectName("personalizationRankingStatus")
+        self._ranking_status.setWordWrap(True)
+        layout.addWidget(self._ranking_status)
         telegram_title = QLabel("Telegram")
         telegram_title.setStyleSheet("font-size: 18px; font-weight: 600; margin-top: 14px;")
         layout.addWidget(telegram_title)
@@ -103,6 +131,7 @@ class SettingsPanel(QWidget):
         self.refresh()
 
     def refresh(self) -> None:
+        self._ranking.setChecked(self._service.current_personalization().ranking_enabled)
         settings = self._service.current_search()
         index = self._interval.findData(settings.interval_minutes)
         if index >= 0:
@@ -147,6 +176,20 @@ class SettingsPanel(QWidget):
 
     def shutdown(self) -> None:
         self._tasks.shutdown()
+
+    def _save_personalization(self) -> None:
+        try:
+            self._service.save_personalization(
+                PersonalizationPreferences(self._ranking.isChecked())
+            )
+        except ConfigurationError:
+            self._ranking_status.setText(
+                "Персональный порядок не сохранён: проверьте локальную конфигурацию."
+            )
+            return
+        self._ranking_status.setText(
+            "Персональный порядок сохранён. Перезапустите приложение для применения."
+        )
 
     def _connect_telegram(self) -> None:
         setup = self._telegram_setup
