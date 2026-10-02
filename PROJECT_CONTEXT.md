@@ -43,7 +43,7 @@ Never publish an inference, hypothesis, stale memory, or historical document as 
 
 ## 2. Repository and current Git state
 
-**FACT — verified 2026-10-02 before Stage 8B implementation**
+**FACT — verified 2026-10-02 before Stage 9 implementation**
 
 Repository:
 
@@ -53,9 +53,9 @@ Active branch:
 
 `fix/live-chrome-pairing-2026-09-15`
 
-Stage 8B starting HEAD / accepted Stage 8A source:
+Stage 9 starting HEAD / accepted Stage 8B source:
 
-`504b53be7c9e9dcbcfe7a89e19c1141dad6c86a8`
+`7e65760696627583ed18167998d3e5f33f6eeaf0`
 
 Stage 7C: `ACCEPTED / CLOSED`.
 
@@ -71,8 +71,10 @@ Stage 7D: `ACCEPTED / CLOSED`; accepted source
 `7216ee9dbc4432cb7e7d843c77d2569e1fe7050f`. Stage 7: `CLOSED`.
 Stage 8A: `ACCEPTED / CLOSED`; accepted source
 `504b53be7c9e9dcbcfe7a89e19c1141dad6c86a8` — durable shadow personalization.
-Stage 8B: `IN PROGRESS` — safe opt-in within-band opportunity ranking, local CTO review.
-Stage 8 remains open. Selection alone never activates ranking.
+Stage 8B: `ACCEPTED / CLOSED`; accepted source
+`7e65760696627583ed18167998d3e5f33f6eeaf0` — safe opt-in within-band opportunity ranking.
+Stage 8: `CLOSED`. Selection alone never activates ranking.
+Stage 9: `IN PROGRESS` — explicit manual retraining, candidate comparison and model health.
 
 Before each Codex task:
 - verify exact branch;
@@ -932,7 +934,9 @@ As of 2026-10-02:
 - Stage 7D: `ACCEPTED / CLOSED`; source `7216ee9dbc4432cb7e7d843c77d2569e1fe7050f`
 - Stage 7: `CLOSED`
 - Stage 8A: `ACCEPTED / CLOSED`; source `504b53be7c9e9dcbcfe7a89e19c1141dad6c86a8`
-- Stage 8B: `IN PROGRESS`; default-OFF opt-in within-band ranking; Stage 8 remains open
+- Stage 8B: `ACCEPTED / CLOSED`; source `7e65760696627583ed18167998d3e5f33f6eeaf0`
+- Stage 8: `CLOSED`
+- Stage 9: `IN PROGRESS`; manual retraining, candidate comparison and descriptive model health
 - Ranking: default OFF, explicit within-band opt-in only; DealBand / notification / traffic
   influence: `NONE`; no automatic activation
 
@@ -958,7 +962,60 @@ Do not infer these from repository defaults or old screenshots.
 
 **WIP = 1**
 
-**Stage 8B**: safe personalized opportunity ranking, pending CTO review.
+**Stage 9**: manual retraining and model health, local implementation pending CTO review.
+
+Explicit application entry point:
+`RetrainPersonalizationManually(repository, store).execute(dataset_cutoff=..., split_cutoff=...)`.
+The repository is the accepted `SQLitePersonalizationRepository`; the store uses
+`RuntimePaths.application_data`. One immutable HUMAN history snapshot feeds the accepted
+Stage 7B builder and chronological split, Stage 7C trainer, Stage 7D artifact serialization/save.
+The result identifies the durable candidate ID, accepted training result (fingerprint, counts,
+readiness, HUMAN holdout distribution, baseline/candidate metrics), selected ID, comparison
+status/metrics/deltas, and descriptive data-growth/target-distribution indicators.
+Artifacts retain the existing content-addressed schema and filesystem location.
+No candidate save calls select; promotion/rollback remain explicit existing store operations.
+
+Comparison uses the same current immutable chronological holdout, each model's frozen encoder
+and pure `PersonalizationCandidate.predict`, never shadow probabilities. Only compare when
+current split cutoff >= selected artifact's persisted training split cutoff (TRAIN < cutoff;
+HOLDOUT >= cutoff). Conservatively reject possible selected-TRAIN listing reuse from earlier
+bound HUMAN events, including later relabels of the same evaluation/listing. Missing or invalid
+temporal metadata => NOT COMPARABLE. Earlier current cutoff => NOT COMPARABLE. Missing,
+corrupt or incompatible selected state leaves the saved candidate intact and reports UNAVAILABLE;
+selection is not repaired or modified. Empty holdout metrics/deltas remain None.
+No winner, recommendation, thresholds, automatic promotion/selection/rollback/enablement.
+
+`EvaluateProspectiveShadowHealth(repository).execute(artifact_id=..., cutoff=...)` is read-only.
+One SELECT joins append-only shadow predictions to explicit HUMAN events by exact artifact ID,
+evaluation ID and listing ID. At report cutoff choose one latest HUMAN event per exact evaluation,
+ordered by normalized UTC labelled_at then durable event ID; relabels never multiply samples.
+Count only predicted_at <= labelled_at <= report cutoff. No mutable listing/market/seller joins,
+system DealBand target or personalized-rank target. Reuse canonical accuracy, balanced accuracy,
+four-class macro F1/confusion matrix, ordinal MAE and Hot<->Bad catastrophe count/rate.
+Zero usable samples => metrics None. Reports never commit caller transactions.
+
+Data-growth indicators compare selected/current train counts, usable HUMAN example count changes,
+TRAIN target distributions, split cutoffs and normalized target total-variation distance;
+zero-count distribution => None. This is target-distribution change, not full market drift.
+Prospective sample counts/metrics are reported separately by the health evaluator.
+`PersonalizationCandidate.explain` reuses the exact encoder, contributions, logits and softmax:
+canonical prediction, encoded columns/values, per-trained-class contributions/intercept/logit,
+top signed contributors with encoder-order tie breaking. Pure, deterministic, sklearn-free,
+without repository reads, invented rationale, SHAP/LIME or dependencies.
+
+Retraining is manual only: no startup/collector/label trigger, scheduler, timer, watcher or worker.
+Normal startup/ranking/shadow paths import no offline trainer or training libraries.
+No UI, new migration/dependency/registry/MLOps, new ranking semantics, DealBand/notifications
+or collector/protocol/traffic changes. Stage 9 remains IN PROGRESS; no Stage 10 or commit/push.
+Local verification: 304 Graphify-guided regression cases passed; final focused Stage 9/runtime
+boundary check passed 49 cases, including three additional cutoff/dataset/split checks.
+Ruff and strict mypy passed on all 8 touched Python/test files; git diff --check passed.
+Graphify updated once (3923 nodes, 10618 edges); old temporary-directory access and missing
+SQL-parser warnings were inspected, with SQL contracts verified directly in source.
+No full pytest, GitHub Actions, Chrome build, installer, OLX or release workflow was run.
+
+**Stage 8B**: `ACCEPTED / CLOSED`; accepted source
+`7e65760696627583ed18167998d3e5f33f6eeaf0`.
 
 Manual configuration `[personalization] ranking_enabled = false` defaults OFF.
 Only an explicit boolean `true` opts in (manual local configuration, applied at startup;
@@ -983,7 +1040,7 @@ including search, has one stable total order for unchanged selection/evaluation/
 `count_opportunities` is unchanged. No fresh inference or feature reconstruction in read paths;
 no sklearn/trainer import. No DealBand, economics, QuickSale, HUMAN target, dataset, notification,
 summary pre-ranking, collector/detail plan/protocol, city or OLX traffic changes.
-No automatic activation, promotion or retraining. No commit/push before CTO review; no Stage 9.
+No automatic activation, promotion or retraining. Stage 8B is closed; Stage 9 maintenance is manual.
 Local verification: 276 Graphify-guided targeted tests passed, including 32 Stage 8B cases,
 offscreen Qt paging and isolated startup wiring; two startup tests rechecked after typing cleanup.
 Ruff and strict mypy passed for all 8 touched Python/test files; git diff --check passed.

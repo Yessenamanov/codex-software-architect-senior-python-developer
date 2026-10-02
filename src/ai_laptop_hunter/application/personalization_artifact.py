@@ -48,6 +48,14 @@ class PersonalizationArtifactError(ValueError):
     """Malformed, incompatible, or modified personalization artifact."""
 
 
+@dataclass(frozen=True, slots=True)
+class ArtifactTrainingMetadata:
+    split_cutoff: datetime
+    train_count: int
+    holdout_count: int
+    train_class_counts: TargetDistribution
+
+
 def _canonical(value: object) -> bytes:
     return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False,
                       allow_nan=False).encode("utf-8")
@@ -255,6 +263,18 @@ class PersonalizationArtifact:
     artifact_id: str
     canonical_bytes: bytes
     candidate: PersonalizationCandidate
+
+    @property
+    def training_metadata(self) -> ArtifactTrainingMetadata:
+        """Read existing validated metadata without changing the artifact schema/identity."""
+        checked = self.from_bytes(self.canonical_bytes, check_prediction=False)
+        content = json.loads(checked.canonical_bytes)["content"]
+        return ArtifactTrainingMetadata(
+            datetime.fromisoformat(content["split_cutoff"]),
+            content["train_count"],
+            content["holdout_count"],
+            TargetDistribution(**content["train_class_counts"]),
+        )
 
     @classmethod
     def from_training_result(cls, result: PersonalizationTrainingResult) -> PersonalizationArtifact:

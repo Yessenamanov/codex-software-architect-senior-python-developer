@@ -80,6 +80,10 @@ def test_durable_artifact_load_and_predict_without_training_or_database_imports(
         loaded = PersonalizationArtifact.from_bytes(Path(sys.argv[2]).read_bytes())
         prediction = loaded.candidate.predict(PersonalizationFeatures(**values))
         assert prediction.probabilities == (0.5, 0.0, 0.0, 0.5)
+        explanation = loaded.candidate.explain(PersonalizationFeatures(**values))
+        assert explanation.prediction == prediction
+        assert all(row.logit == row.intercept + sum(row.contributions)
+                   for row in explanation.classes)
         assert not forbidden.intersection(sys.modules)
         """
     )
@@ -95,6 +99,13 @@ def test_durable_artifact_load_and_predict_without_training_or_database_imports(
     [
         "ai_laptop_hunter.presentation.main",
         "ai_laptop_hunter.application.personalization_training",
+        "ai_laptop_hunter.application.personalization_maintenance",
+        "ai_laptop_hunter.application.personalization_health",
+        "ai_laptop_hunter.application.shadow_personalization",
+        "ai_laptop_hunter.application.deal_evaluation_runtime",
+        "ai_laptop_hunter.application.collector_runtime",
+        "ai_laptop_hunter.infrastructure.repositories.rating_feedback",
+        "ai_laptop_hunter.infrastructure.repositories.personalization",
     ],
 )
 def test_desktop_and_candidate_work_without_training_imports(module: str, tmp_path: Path) -> None:
@@ -118,6 +129,12 @@ def test_desktop_and_candidate_work_without_training_imports(module: str, tmp_pa
         sys.meta_path.insert(0, TrainingImportGuard())
         sys.path.insert(0, sys.argv[1])
         module = importlib.import_module(sys.argv[2])
+        if sys.argv[2] not in {
+            "ai_laptop_hunter.application.personalization_training",
+            "ai_laptop_hunter.application.personalization_maintenance",
+        }:
+            assert "ai_laptop_hunter.application.personalization_training" not in sys.modules
+            assert "ai_laptop_hunter.application.personalization_maintenance" not in sys.modules
         if sys.argv[2] == "ai_laptop_hunter.application.personalization_training":
             from dataclasses import fields
             from ai_laptop_hunter.domain.personalization import PersonalizationFeatures

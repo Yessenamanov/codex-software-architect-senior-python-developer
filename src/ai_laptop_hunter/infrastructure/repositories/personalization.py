@@ -4,12 +4,28 @@ from __future__ import annotations
 
 import sqlite3
 
+from ai_laptop_hunter.application.personalization_health import ShadowHumanRow
 from ai_laptop_hunter.domain.personalization import HumanLearningRow
 
 
 class SQLitePersonalizationRepository:
     def __init__(self, connection: sqlite3.Connection) -> None:
         self._connection = connection
+
+    def labelled_shadow_rows(self, artifact_id: str) -> tuple[ShadowHumanRow, ...]:
+        # One snapshot, immutable sources only; timestamp ordering is normalized by the evaluator.
+        # A SELECT must not commit the caller's pending transaction.
+        rows = self._connection.execute(
+            """SELECT p.artifact_id, p.deal_evaluation_id, p.listing_id,
+                      p.predicted_class, p.predicted_at, h.id, h.label, h.labelled_at
+               FROM personalization_shadow_predictions AS p
+               JOIN listing_label_events AS h
+                 ON h.deal_evaluation_id = p.deal_evaluation_id
+                AND h.listing_id = p.listing_id
+               WHERE p.artifact_id = ?""",
+            (artifact_id,),
+        ).fetchall()
+        return tuple(ShadowHumanRow(*row) for row in rows)
 
     def learning_rows(self) -> tuple[HumanLearningRow, ...]:
         # LEFT JOIN preserves missing links so the builder can fail closed on broken invariants.
