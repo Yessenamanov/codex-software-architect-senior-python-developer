@@ -114,10 +114,8 @@ export function extractSearchPage(
   const cards = Array.from(page.querySelectorAll(SELECTORS.search.card));
   if (cards.length === 0) {
     const countText = text(page.querySelector(SELECTORS.search.listingCount));
-    if (
-      (countText !== null && /(?:^|\D)0(?:\D|$)/u.test(countText)) ||
-      pageNumber(pageUrl) > 1
-    ) {
+    const countDigits = countText?.match(/\d[\d\s.,]*/u)?.[0].replace(/\D/gu, "");
+    if (countDigits !== undefined && /^0+$/u.test(countDigits)) {
       return searchResult(pageUrl, observedAt, sourceSearchId, [], 0);
     }
     throw new ExtractionError(
@@ -253,15 +251,6 @@ function extractListingId(url: URL): string {
 
 function isListingPath(pathname: string): boolean {
   return pathname.startsWith("/d/obyavlenie/");
-}
-
-function pageNumber(url: URL): number {
-  const raw = url.searchParams.get("page");
-  if (raw === null) {
-    return 1;
-  }
-  const parsed = Number.parseInt(raw, 10);
-  return Number.isInteger(parsed) && parsed > 0 ? parsed : 1;
 }
 
 function detectBlockingPage(page: PagePort, url: URL): void {

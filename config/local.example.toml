@@ -8,21 +8,16 @@ show_minimize_notification = false
 enabled = false
 
 [retention]
-# Enable only after recording OLX's written retention requirements.
+# Optional source-evidence cleanup.
 enabled = false
 source_evidence_days = 90
 
-[olx_approval]
-confirmed = false
-reference = ""
-confirmed_at = ""
-
-# Do not enable these flags until the OLX approval gate in docs/OLX_OPERATING_POLICY.md closes.
+# Set these flags to false to disable collection on this computer.
 [olx]
-enabled = false
+enabled = true
 
 [chrome_collector]
-enabled = false
-# The values below are provisional safety ceilings, not permission from OLX.
+enabled = true
+# Keep the bounded collection limits.
 max_detail_pages = 10
 minimum_delay_ms = 10000

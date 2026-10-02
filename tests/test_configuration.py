@@ -14,7 +14,8 @@ def test_default_configuration_is_valid() -> None:
     assert settings.storage.database_path.name == "ai_laptop_hunter.sqlite3"
     assert settings.desktop.single_instance_enabled is True
     assert settings.desktop.close_to_tray is True
-    assert settings.chrome_collector.enabled is False
+    assert settings.olx.enabled is True
+    assert settings.chrome_collector.enabled is True
     assert settings.chrome_collector.host == "127.0.0.1"
     assert settings.chrome_collector.run_timeout_seconds == 300
     assert settings.chrome_collector.max_detail_pages == 10
@@ -24,8 +25,7 @@ def test_default_configuration_is_valid() -> None:
     assert settings.analysis_worker.max_attempts == 3
     assert settings.retention.enabled is False
     assert settings.retention.source_evidence_days == 90
-    assert settings.olx_approval.confirmed is False
-    assert settings.olx_approval.reference == ""
+    assert not hasattr(settings, "olx_approval")
     assert policy_from_settings(settings.seller_intelligence).auto_ignore_score_threshold == 90
 
 
@@ -121,16 +121,30 @@ def test_retention_period_is_bounded(tmp_path: Path) -> None:
         load_settings(config_path)
 
 
-def test_collection_cannot_be_enabled_without_recorded_approval(tmp_path: Path) -> None:
-    source = Path("config/default.toml").read_text(encoding="utf-8")
-    invalid = source.replace("[olx]\n", "[olx]\n", 1).replace(
-        "[olx]\n# Disabled by default: enable only after recording the approved operating limits.\n"
-        "enabled = false",
-        "[olx]\n# Disabled by default: enable only after recording the approved operating limits.\n"
-        "enabled = true",
-    )
-    config_path = tmp_path / "default.toml"
-    config_path.write_text(invalid, encoding="utf-8")
+@pytest.mark.parametrize(
+    "legacy",
+    [
+        "",
+        '[olx_approval]\nconfirmed = false\nreference = ""\nconfirmed_at = ""\n',
+        '[olx_approval]\nconfirmed = true\nreference = "old ticket"\n'
+        'confirmed_at = "invalid date"\n',
+        '[olx_approval]\nconfirmed = "obsolete"\nreference = 42\nconfirmed_at = false\n',
+    ],
+)
+def test_automation_ignores_legacy_approval_even_when_invalid(
+    tmp_path: Path, legacy: str
+) -> None:
+    override = tmp_path / "local.toml"
+    override.write_text("[analysis_worker]\nenabled = true\n" + legacy, encoding="utf-8")
+    settings = load_settings(Path("config/default.toml"), override, tmp_path)
+    assert settings.olx.enabled
+    assert settings.chrome_collector.enabled
+    assert settings.analysis_worker.enabled
+    assert not hasattr(settings, "olx_approval")
 
-    with pytest.raises(ConfigurationError, match="recorded written approval"):
-        load_settings(config_path)
+
+def test_pairing_extension_allowlist_validation_remains_required(tmp_path: Path) -> None:
+    override = tmp_path / "local.toml"
+    override.write_text('[chrome_collector]\nallowed_extension_ids = []\n', encoding="utf-8")
+    with pytest.raises(ConfigurationError, match="at least one allowed extension ID"):
+        load_settings(Path("config/default.toml"), override, tmp_path)

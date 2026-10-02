@@ -57,6 +57,7 @@ declare namespace chrome {
       removeListener(callback: (tabId: number) => void): void;
     };
     function create(createProperties: { url: string; active: boolean }): Promise<Tab>;
+    function get(tabId: number): Promise<Tab>;
     function remove(tabId: number): Promise<void>;
     function sendMessage(tabId: number, message: unknown): Promise<unknown>;
   }

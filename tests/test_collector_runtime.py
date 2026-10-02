@@ -69,8 +69,9 @@ def test_runtime_starts_waits_and_persists_pause_state(tmp_path: Path) -> None:
     assert restored.snapshot().paused is True
 
 
-def test_runtime_remains_inert_when_collection_gate_is_disabled(tmp_path: Path) -> None:
-    settings = load_settings(Path("config/default.toml"), data_root=tmp_path)
+def test_runtime_remains_inert_when_collection_is_explicitly_disabled(tmp_path: Path) -> None:
+    base = load_settings(Path("config/default.toml"), data_root=tmp_path)
+    settings = replace(base, olx=replace(base.olx, enabled=False))
     runtime = ChromeCollectorRuntime(settings, tmp_path)
 
     runtime.start()
@@ -82,6 +83,15 @@ def test_runtime_remains_inert_when_collection_gate_is_disabled(tmp_path: Path) 
     assert runtime.snapshot().completed == 0
     assert runtime.snapshot().total == 0
     runtime.stop()
+
+
+def test_fresh_install_can_request_collection_without_approval(tmp_path: Path) -> None:
+    settings = load_settings(Path("config/default.toml"), data_root=tmp_path)
+    runtime = ChromeCollectorRuntime(settings, tmp_path)
+    assert runtime.snapshot().enabled
+    assert runtime.snapshot().error is None
+    runtime.request_run()
+    assert runtime._run_requested.is_set()
 
 
 def test_pause_resume_and_cancel_control_downstream_without_duplicate_run(tmp_path: Path) -> None:

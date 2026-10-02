@@ -170,10 +170,10 @@ See `docs/LOGIC_AUDIT_2026-09-28.md` for the full audit record.
 
 ## External-policy state
 
-The repository still records the OLX Help Center request as awaiting a written response. The
-original request proposed one category/search page per run, at most 10 new/changed detail pages,
-and a 10-second minimum delay. Product changes must not silently expand that submitted navigation
-envelope.
+The OLX response/reference product gate was removed by the owner's 2026-10-02 decision.
+Fresh installations enable the collector after the packaged Chrome extension is loaded and paired.
+Legacy `[olx_approval]` settings are accepted but ignored. The existing one-search-page,
+10-detail-card and 10-second minimum-delay defaults remain unchanged.
 
 Any summary-ranking implementation must improve which detail pages are selected **inside** the
 authorized/configured navigation budget; it must not use ranking as a reason to increase traffic.

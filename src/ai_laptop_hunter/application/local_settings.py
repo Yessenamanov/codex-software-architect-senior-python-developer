@@ -6,7 +6,6 @@ import os
 import tomllib
 from contextlib import suppress
 from dataclasses import dataclass
-from datetime import UTC, datetime
 from pathlib import Path
 
 from ai_laptop_hunter.config.loader import load_settings
@@ -29,7 +28,6 @@ class SearchPreferences:
 @dataclass(frozen=True, slots=True)
 class AutomationPreferences:
     enabled: bool
-    approval_reference: str
     max_detail_pages: int
     minimum_delay_seconds: int
     source_evidence_days: int
@@ -38,9 +36,6 @@ class AutomationPreferences:
 @dataclass(frozen=True, slots=True)
 class AutomationState:
     enabled: bool
-    approval_confirmed: bool
-    approval_reference: str
-    confirmed_at: str
     max_detail_pages: int
     minimum_delay_seconds: int
     source_evidence_days: int
@@ -119,14 +114,7 @@ class LocalSettingsService:
             self._data_root,
         )
         return AutomationState(
-            enabled=(
-                settings.olx.enabled
-                and settings.chrome_collector.enabled
-                and settings.analysis_worker.enabled
-            ),
-            approval_confirmed=settings.olx_approval.confirmed,
-            approval_reference=settings.olx_approval.reference,
-            confirmed_at=settings.olx_approval.confirmed_at,
+            enabled=settings.olx.enabled and settings.chrome_collector.enabled,
             max_detail_pages=settings.chrome_collector.max_detail_pages,
             minimum_delay_seconds=settings.chrome_collector.minimum_delay_ms // 1_000,
             source_evidence_days=settings.retention.source_evidence_days,
@@ -134,20 +122,9 @@ class LocalSettingsService:
 
     def save_automation(self, preferences: AutomationPreferences) -> AutomationState:
         normalized = _validate_automation(preferences)
-        current = self.current_automation()
-        if normalized.enabled:
-            confirmed = True
-            confirmed_at = (
-                current.confirmed_at
-                if current.approval_confirmed
-                and current.approval_reference == normalized.approval_reference
-                else datetime.now(UTC).isoformat(timespec="seconds")
-            )
-            reference = normalized.approval_reference
-        else:
-            confirmed = current.approval_confirmed
-            confirmed_at = current.confirmed_at
-            reference = current.approval_reference
+        current_settings = load_settings(
+            self._default_config, self._local_config, self._data_root
+        )
 
         candidate_text = self._read_existing()
         sections = (
@@ -164,16 +141,10 @@ class LocalSettingsService:
             (
                 "retention",
                 {
-                    "enabled": _toml_boolean(confirmed),
+                    "enabled": _toml_boolean(
+                        normalized.enabled or current_settings.retention.enabled
+                    ),
                     "source_evidence_days": str(normalized.source_evidence_days),
-                },
-            ),
-            (
-                "olx_approval",
-                {
-                    "confirmed": _toml_boolean(confirmed),
-                    "reference": _toml_string(reference),
-                    "confirmed_at": _toml_string(confirmed_at),
                 },
             ),
         )
@@ -236,9 +207,6 @@ def _validate(preferences: SearchPreferences) -> SearchPreferences:
 
 
 def _validate_automation(preferences: AutomationPreferences) -> AutomationPreferences:
-    reference = " ".join(preferences.approval_reference.split())
-    if preferences.enabled and not 5 <= len(reference) <= 200:
-        raise ConfigurationError("Укажите номер обращения или краткую ссылку на ответ OLX")
     if not 1 <= preferences.max_detail_pages <= 200:
         raise ConfigurationError("Количество карточек за запуск должно быть от 1 до 200")
     if not 10 <= preferences.minimum_delay_seconds <= 300:
@@ -247,7 +215,6 @@ def _validate_automation(preferences: AutomationPreferences) -> AutomationPrefer
         raise ConfigurationError("Срок хранения должен быть от 1 до 3650 дней")
     return AutomationPreferences(
         enabled=preferences.enabled,
-        approval_reference=reference,
         max_detail_pages=preferences.max_detail_pages,
         minimum_delay_seconds=preferences.minimum_delay_seconds,
         source_evidence_days=preferences.source_evidence_days,

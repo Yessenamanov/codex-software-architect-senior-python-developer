@@ -91,32 +91,7 @@ export class ChromeTabCollector implements BrowserCollector {
       this.activeTabId = tabId;
       await waitForComplete(tabId, tab.status, remainingMilliseconds(deadline));
       await waitForContentScript(tabId, remainingMilliseconds(deadline));
-      let rawResponse: unknown;
-      try {
-        rawResponse = await withTimeout(
-          chrome.tabs.sendMessage(tabId, {
-            command: "extract_current_page",
-            ...(sourceSearchId === undefined ? {} : { sourceSearchId }),
-          }),
-          remainingMilliseconds(deadline),
-        );
-      } catch (error) {
-        throw classifyChromeError(error, "OLX content-script request failed");
-      }
-      const response = asExtractionResponse(rawResponse);
-      if (!response.ok) {
-        throw new BrowserCollectionError(
-          response.code ?? "selector_contract_changed",
-          response.detail ?? "OLX extraction failed",
-        );
-      }
-      if (response.extraction === undefined) {
-        throw new BrowserCollectionError(
-          "malformed_response",
-          "OLX extractor returned no page data",
-        );
-      }
-      return response.extraction;
+      return await waitForListingDom(tabId, deadline, sourceSearchId);
     } catch (error) {
       if (error instanceof BrowserCollectionError) {
         throw error;
@@ -131,6 +106,67 @@ export class ChromeTabCollector implements BrowserCollector {
       }
     }
   }
+}
+
+async function waitForListingDom(
+  tabId: number,
+  deadline: number,
+  sourceSearchId?: string,
+): Promise<PageExtraction> {
+  let empty: PageExtraction | undefined;
+  let emptySamples = 0;
+  let emptySince: number | undefined;
+  const minimumEmptyStabilityMs = Math.min(1_000, Math.max(0, deadline - Date.now()) / 2);
+  let lastError: BrowserCollectionError | undefined;
+  // document_idle / tab complete only prove document loading, not OLX hydration.
+  // Poll from the service worker; hidden-page animation frames are not required.
+  while (Date.now() < deadline) {
+    let rawResponse: unknown;
+    try {
+      rawResponse = await withTimeout(chrome.tabs.sendMessage(tabId, {
+        command: "extract_current_page",
+        ...(sourceSearchId === undefined ? {} : { sourceSearchId }),
+      }), remainingMilliseconds(deadline));
+    } catch (error) {
+      throw classifyChromeError(error, "OLX content-script request failed");
+    }
+    const response = asExtractionResponse(rawResponse);
+    if (!response.ok) {
+      lastError = new BrowserCollectionError(
+        response.code ?? "selector_contract_changed", response.detail ?? "OLX extraction failed",
+      );
+      if (lastError.code !== "selector_contract_changed") throw lastError;
+      empty = undefined;
+      emptySamples = 0;
+      emptySince = undefined;
+    } else {
+      if (response.extraction === undefined) {
+        throw new BrowserCollectionError("malformed_response", "OLX extractor returned no page data");
+      }
+      const extraction = response.extraction;
+      if (extraction.kind !== "search" || extraction.listings.length > 0) return extraction;
+      empty = extraction;
+      emptySamples += 1;
+      emptySince ??= Date.now();
+      lastError = undefined;
+    }
+    await sleep(Math.min(100, Math.max(0, deadline - Date.now())));
+  }
+  // A shell may temporarily advertise zero. Give it the whole existing navigation
+  // budget, and accept zero only if it remained the last confirmed DOM state.
+  if (empty !== undefined && emptySamples > 1 && emptySince !== undefined
+      && Date.now() - emptySince >= minimumEmptyStabilityMs) {
+    try {
+      const tab = await chrome.tabs.get(tabId);
+      if (tab.status !== "complete") {
+        throw new BrowserCollectionError("navigation_timeout", "OLX page is still navigating");
+      }
+    } catch (error) {
+      throw classifyChromeError(error, "Controlled tab unavailable");
+    }
+    return empty;
+  }
+  throw lastError ?? new BrowserCollectionError("navigation_timeout", "OLX listing DOM did not become ready");
 }
 
 function remainingMilliseconds(deadline: number): number {
@@ -191,6 +227,11 @@ function waitForComplete(
     };
     chrome.tabs.onUpdated.addListener(onUpdated);
     chrome.tabs.onRemoved.addListener(onRemoved);
+    // Navigation may finish between tabs.create resolving and listener registration.
+    void chrome.tabs.get(tabId).then(
+      (tab) => { if (tab.status === "complete") onUpdated(tabId, { status: "complete" }); },
+      (error: unknown) => { cleanup(); reject(classifyChromeError(error, "Controlled tab unavailable")); },
+    );
   });
 }
 
@@ -215,6 +256,9 @@ async function waitForContentScript(tabId: number, timeoutMs: number): Promise<v
         throw error;
       }
       lastError = error;
+      if (classifyChromeError(error, "Content script unavailable").code === "tab_closed") {
+        throw classifyChromeError(error, "Controlled tab was closed");
+      }
       await sleep(Math.min(100, remainingMilliseconds(deadline))).catch(() => undefined);
     }
   }

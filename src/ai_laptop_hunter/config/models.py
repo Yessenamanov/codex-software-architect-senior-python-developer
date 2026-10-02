@@ -88,13 +88,6 @@ class RetentionSettings:
 
 
 @dataclass(frozen=True, slots=True)
-class OlxApprovalSettings:
-    confirmed: bool
-    reference: str
-    confirmed_at: str
-
-
-@dataclass(frozen=True, slots=True)
 class SellerIntelligenceSettings:
     enabled: bool
     auto_ignore_enabled: bool
@@ -133,7 +126,6 @@ class ApplicationSettings:
     chrome_collector: ChromeCollectorSettings
     analysis_worker: AnalysisWorkerSettings
     retention: RetentionSettings
-    olx_approval: OlxApprovalSettings
     seller_intelligence: SellerIntelligenceSettings
     redacted_log_fields: tuple[str, ...]
     personalization: PersonalizationSettings = PersonalizationSettings()

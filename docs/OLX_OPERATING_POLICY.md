@@ -1,5 +1,10 @@
 # OLX operating policy
 
+> Historical record. The approval/reference prerequisite below was superseded by the
+> owner's 2026-10-02 product decision. Current collection requires the packaged Chrome
+> extension and authenticated pairing, with the existing sequential limits. No OLX
+> response, reference, or date is required. See `PROJECT_CONTEXT.md` and `OPERATIONS.md`.
+
 Status: **official Help Center request accepted 2026-09-08; written response pending;
 automated collection disabled**.
 

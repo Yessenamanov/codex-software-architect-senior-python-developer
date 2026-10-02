@@ -58,14 +58,8 @@ def test_pages_use_effective_runtime_state_instead_of_packaged_defaults(
         f"[olx]\nenabled = {str(enabled).lower()}\n"
         f"[chrome_collector]\nenabled = {str(enabled).lower()}\n"
         f"[retention]\nenabled = {str(enabled).lower()}\n",
-        # Controlled test approval, never the owner's private configuration.
         encoding="utf-8",
     )
-    with local_config.open("a", encoding="utf-8") as config:
-        config.write(
-            '[olx_approval]\nconfirmed = true\nreference = "test fixture approval"\n'
-            'confirmed_at = "2026-10-02T00:00:00+00:00"\n'
-        )
     settings = load_settings(Path("config/default.toml"), local_config, data_root=tmp_path)
     database_path = settings.storage.database_path
     connection = initialize_database(database_path)
@@ -120,7 +114,7 @@ def test_pages_use_effective_runtime_state_instead_of_packaged_defaults(
         first_run_text = " ".join(label.text() for label in window._first_run.findChildren(QLabel))
         privacy_text = " ".join(label.text() for label in window._privacy.findChildren(QLabel))
         if enabled:
-            assert "Разрешённый режим включён" in first_run_text
+            assert "Сбор OLX включён" in first_run_text
             assert "сбор останется выключенным" not in first_run_text
             assert "Осталось дождаться OLX" not in first_run_text
             assert "Очистка включена" in privacy_text
@@ -128,6 +122,8 @@ def test_pages_use_effective_runtime_state_instead_of_packaged_defaults(
         else:
             assert "Сбор OLX отключён" in first_run_text
             assert "Очистка отключена" in privacy_text
+        assert "Разрешение OLX" not in first_run_text
+        assert "письменное подтверждение" not in privacy_text
         ready = replace(
             first_run.status(),
             chrome_installed=True,

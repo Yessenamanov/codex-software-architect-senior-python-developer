@@ -136,7 +136,7 @@ class ChromeCollectorRuntime:
             initial_error = "Chrome collector отключён в локальной конфигурации"
         elif not settings.olx.enabled:
             initial_state = "disabled"
-            initial_error = "Сбор OLX отключён до подтверждения разрешённого режима"
+            initial_error = "Сбор OLX отключён в локальной конфигурации"
         else:
             initial_state = "starting"
             initial_error = state_error

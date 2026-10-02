@@ -11,6 +11,8 @@ interface ReadyCommand {
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (isReadyCommand(message)) {
+    // This handshake confirms the script is installed. The collector separately
+    // waits for extractable listing DOM, including deferred background hydration.
     sendResponse({ ready: true });
     return;
   }

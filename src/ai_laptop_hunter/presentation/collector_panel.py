@@ -11,7 +11,6 @@ from PySide6.QtWidgets import (
     QFormLayout,
     QHBoxLayout,
     QLabel,
-    QLineEdit,
     QMessageBox,
     QProgressBar,
     QPushButton,
@@ -118,7 +117,7 @@ class CollectorPanel(QWidget):
         self._acceptance_progress.setValue(0)
         self._acceptance_progress.setFormat("Безопасная проверка ещё не запускалась")
         layout.addWidget(self._acceptance_progress)
-        automation_title = QLabel("Включение после ответа OLX")
+        automation_title = QLabel("Параметры автоматического сбора")
         automation_title.setStyleSheet("font-size: 18px; font-weight: 600; margin-top: 8px;")
         layout.addWidget(automation_title)
         self._automation_status = QLabel()
@@ -126,10 +125,6 @@ class CollectorPanel(QWidget):
         self._automation_status.setWordWrap(True)
         layout.addWidget(self._automation_status)
         automation_form = QFormLayout()
-        self._approval_reference = QLineEdit()
-        self._approval_reference.setObjectName("olxApprovalReference")
-        self._approval_reference.setMaxLength(200)
-        self._approval_reference.setPlaceholderText("Например: обращение OLX №12345 от 10.09.2026")
         self._maximum_details = QSpinBox()
         self._maximum_details.setRange(1, 200)
         self._minimum_delay = QSpinBox()
@@ -138,7 +133,6 @@ class CollectorPanel(QWidget):
         self._retention_days = QSpinBox()
         self._retention_days.setRange(1, 3_650)
         self._retention_days.setSuffix(" дн.")
-        automation_form.addRow("Ссылка на ответ OLX", self._approval_reference)
         automation_form.addRow("Карточек за один запуск", self._maximum_details)
         automation_form.addRow("Пауза между страницами", self._minimum_delay)
         automation_form.addRow("Хранение исходных данных", self._retention_days)
@@ -342,18 +336,13 @@ class CollectorPanel(QWidget):
             self._automation_toggle.setEnabled(False)
             return
         self._automation_state = state
-        self._approval_reference.setText(state.approval_reference)
         self._maximum_details.setValue(state.max_detail_pages)
         self._minimum_delay.setValue(state.minimum_delay_seconds)
         self._retention_days.setValue(state.source_evidence_days)
         self._automation_status.setText(
             "Автоматический сбор включён. Перезапустите приложение, если параметры менялись."
             if state.enabled
-            else (
-                "Автоматический сбор выключен; письменное разрешение уже записано."
-                if state.approval_confirmed
-                else "Автоматический сбор выключен и ожидает письменного ответа OLX."
-            )
+            else "Автоматический сбор выключен."
         )
         self._automation_toggle.setText(
             "Выключить автоматизацию" if state.enabled else "Включить автоматизацию"
@@ -377,18 +366,9 @@ class CollectorPanel(QWidget):
                     "Сначала установите Chrome и загрузите расширение AI Laptop Hunter.",
                 )
                 return
-            answer = QMessageBox.question(
-                self,
-                "Включить автоматический сбор?",
-                "Подтвердите, что получили письменный ответ OLX и внесённые лимиты, пауза "
-                "и срок хранения ему соответствуют. После сохранения потребуется перезапуск.",
-            )
-            if answer != QMessageBox.StandardButton.Yes:
-                return
         preferences = (
             AutomationPreferences(
                 enabled=True,
-                approval_reference=self._approval_reference.text(),
                 max_detail_pages=self._maximum_details.value(),
                 minimum_delay_seconds=self._minimum_delay.value(),
                 source_evidence_days=self._retention_days.value(),
@@ -396,7 +376,6 @@ class CollectorPanel(QWidget):
             if enabling
             else AutomationPreferences(
                 enabled=False,
-                approval_reference=state.approval_reference,
                 max_detail_pages=state.max_detail_pages,
                 minimum_delay_seconds=state.minimum_delay_seconds,
                 source_evidence_days=state.source_evidence_days,

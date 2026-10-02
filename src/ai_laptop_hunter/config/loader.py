@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import tomllib
-from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -13,7 +12,6 @@ from ai_laptop_hunter.config.models import (
     ChromeCollectorSettings,
     DesktopSettings,
     LoggingSettings,
-    OlxApprovalSettings,
     OlxSettings,
     PersonalizationSettings,
     RetentionSettings,
@@ -44,7 +42,6 @@ def load_settings(
         chrome_collector = payload["chrome_collector"]
         analysis_worker = payload["analysis_worker"]
         retention = payload["retention"]
-        olx_approval = payload["olx_approval"]
         application = payload["application"]
         privacy = payload["privacy"]
         seller_intelligence = payload["seller_intelligence"]
@@ -137,11 +134,6 @@ def load_settings(
                     retention, "source_evidence_days", minimum=1, maximum=3_650
                 ),
             ),
-            olx_approval=OlxApprovalSettings(
-                confirmed=_boolean(olx_approval, "confirmed"),
-                reference=_optional_text(olx_approval, "reference"),
-                confirmed_at=_optional_text(olx_approval, "confirmed_at"),
-            ),
             seller_intelligence=SellerIntelligenceSettings(
                 enabled=_boolean(seller_intelligence, "enabled"),
                 auto_ignore_enabled=_boolean(seller_intelligence, "auto_ignore_enabled"),
@@ -191,23 +183,6 @@ def load_settings(
         raise ConfigurationError(
             "chrome_collector.enabled requires at least one allowed extension ID"
         )
-    if (
-        settings.olx.enabled
-        or settings.chrome_collector.enabled
-        or settings.analysis_worker.enabled
-    ) and not settings.olx_approval.confirmed:
-        raise ConfigurationError("Enabled OLX automation requires a recorded written approval")
-    if settings.olx_approval.confirmed and (
-        not settings.olx_approval.reference or not settings.olx_approval.confirmed_at
-    ):
-        raise ConfigurationError("Recorded OLX approval requires a reference and confirmation date")
-    if settings.olx_approval.confirmed:
-        try:
-            confirmed_at = datetime.fromisoformat(settings.olx_approval.confirmed_at)
-        except ValueError as error:
-            raise ConfigurationError("Recorded OLX approval date is invalid") from error
-        if confirmed_at.tzinfo is None or confirmed_at.utcoffset() is None:
-            raise ConfigurationError("Recorded OLX approval date must include a timezone")
     if settings.analysis_worker.max_images > 50:
         raise ConfigurationError("analysis_worker.max_images must not exceed 50")
     if (
@@ -236,6 +211,10 @@ def _merge_known(
 ) -> dict[str, Any]:
     merged = dict(base)
     for key, value in override.items():
+        # Retired product gate: accept old installations without reading or
+        # validating any legacy approval/reference/date values.
+        if not prefix and key == "olx_approval":
+            continue
         qualified = f"{prefix}.{key}" if prefix else key
         if key not in base:
             raise ConfigurationError(f"Unknown configuration key: {qualified}")
@@ -256,13 +235,6 @@ def _text(section: dict[str, Any], key: str) -> str:
     if not isinstance(value, str) or not value.strip():
         raise ValueError(key)
     return value
-
-
-def _optional_text(section: dict[str, Any], key: str) -> str:
-    value = section[key]
-    if not isinstance(value, str) or "\n" in value or "\r" in value:
-        raise ValueError(key)
-    return value.strip()
 
 
 def _positive_integer(section: dict[str, Any], key: str) -> int:

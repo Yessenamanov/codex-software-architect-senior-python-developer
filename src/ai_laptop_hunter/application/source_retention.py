@@ -70,7 +70,7 @@ class SourceRetentionService:
     def redact_expired(self, *, now: datetime | None = None) -> RetentionResult:
         if not self.enabled:
             raise ConfigurationError(
-                "Очистка отключена до письменного подтверждения срока хранения от OLX"
+                "Очистка исходных данных OLX отключена в локальной конфигурации"
             )
         current = _utc(now)
         preview = self.preview(now=current)

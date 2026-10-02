@@ -74,7 +74,7 @@ def test_search_price_range_can_be_empty_or_one_sided_and_rejects_invalid_range(
         service.save_search(SearchPreferences(15, 90, 10, (), 300_000, 200_000))
 
 
-def test_automation_can_be_enabled_and_disabled_with_a_durable_approval_record(
+def test_automation_can_be_enabled_and_disabled_without_approval(
     tmp_path: Path,
 ) -> None:
     local = tmp_path / "config" / "local.toml"
@@ -82,12 +82,10 @@ def test_automation_can_be_enabled_and_disabled_with_a_durable_approval_record(
     local.write_text("[desktop]\nshow_minimize_notification = false\n", encoding="utf-8")
     service = LocalSettingsService(Path("config/default.toml"), local, tmp_path)
 
-    enabled = service.save_automation(AutomationPreferences(True, "OLX ticket 12345", 7, 20, 60))
+    enabled = service.save_automation(AutomationPreferences(True, 7, 20, 60))
 
     assert enabled.enabled is True
-    assert enabled.approval_confirmed is True
-    assert enabled.approval_reference == "OLX ticket 12345"
-    assert enabled.confirmed_at
+    assert "olx_approval" not in local.read_text(encoding="utf-8")
     assert enabled.max_detail_pages == 7
     assert enabled.minimum_delay_seconds == 20
     assert enabled.source_evidence_days == 60
@@ -98,10 +96,9 @@ def test_automation_can_be_enabled_and_disabled_with_a_durable_approval_record(
     assert loaded.retention.enabled is True
     assert "show_minimize_notification = false" in local.read_text(encoding="utf-8")
 
-    disabled = service.save_automation(AutomationPreferences(False, "", 7, 20, 60))
+    disabled = service.save_automation(AutomationPreferences(False, 7, 20, 60))
 
     assert disabled.enabled is False
-    assert disabled.approval_confirmed is True
     loaded = load_settings(Path("config/default.toml"), local, tmp_path)
     assert loaded.olx.enabled is False
     assert loaded.chrome_collector.enabled is False
@@ -109,17 +106,25 @@ def test_automation_can_be_enabled_and_disabled_with_a_durable_approval_record(
     assert loaded.retention.enabled is True
 
 
-def test_automation_requires_written_approval_reference_without_replacing_file(
+def test_automation_preserves_but_ignores_legacy_approval(
     tmp_path: Path,
 ) -> None:
+    local = tmp_path / "local.toml"
+    legacy = '[olx_approval]\nconfirmed = true\nreference = "old ticket"\nconfirmed_at = "bad"\n'
+    local.write_text(legacy, encoding="utf-8")
+    service = LocalSettingsService(Path("config/default.toml"), local, tmp_path)
+
+    assert service.save_automation(AutomationPreferences(True, 10, 10, 90)).enabled
+    assert legacy in local.read_text(encoding="utf-8")
+
+
+def test_invalid_collection_delay_does_not_replace_file(tmp_path: Path) -> None:
     local = tmp_path / "local.toml"
     local.write_text("[desktop]\nshow_minimize_notification = false\n", encoding="utf-8")
     original = local.read_bytes()
     service = LocalSettingsService(Path("config/default.toml"), local, tmp_path)
-
-    with pytest.raises(ConfigurationError, match="номер обращения"):
-        service.save_automation(AutomationPreferences(True, "", 10, 10, 90))
-
+    with pytest.raises(ConfigurationError, match="Пауза"):
+        service.save_automation(AutomationPreferences(True, 10, 1, 90))
     assert local.read_bytes() == original
 
 

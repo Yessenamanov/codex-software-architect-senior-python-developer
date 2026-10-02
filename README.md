@@ -10,15 +10,14 @@ The project now includes durable listing history, dedicated hot and potential op
 views, a price-change journal, explainable market and deal-economics primitives, a local OCR
 adapter, and Seller Intelligence. Seller Intelligence applies manual whitelist, manual
 blacklist, then a conservative automatic commercial-seller policy before expensive
-image/OCR/analysis work. The automated collection workflow is implemented but remains
-disabled by default until the user records OLX's written response and its exact operating limits.
+image/OCR/analysis work. The collector is enabled by default and becomes available after the packaged Chrome
+extension is loaded/reloaded and paired with the desktop app.
 The selected collection architecture is a dedicated Google Chrome Manifest V3 extension
 connected to the local desktop application through an authenticated loopback protocol.
 Controlled Stage C runs, transactional deduplication, and the disabled-by-default Stage D
 scheduler and health UI are implemented. Stage B/C passed repeated bounded acceptance in a
 dedicated windowed Chrome for Testing profile on 2026-09-07. Browser and desktop-loopback
-restart recovery also passed. A longer Stage D soak remains gated on an OLX-approved request
-limit, so scheduled collection stays disabled. The implementation contract is documented in
+restart recovery also passed. Installed live acceptance remains separate from source verification. The implementation contract is documented in
 `docs/CHROME_EXTENSION_SPEC.md`.
 
 The collection screen mirrors the live run phase and bounded completed/total counts, shows
@@ -91,8 +90,7 @@ signature disagrees with its declared image type, and removes each temporary bat
 caller exits. New immutable snapshots enter a durable SQLite analysis queue in the ingestion
 transaction. A low-overhead background worker recovers interrupted jobs, processes eligible
 listings sequentially, and retries individual failures a bounded number of times without
-blocking collection or the UI. The worker remains disabled by default with OLX collection
-until the external operating-policy and packaged-OCR gates are closed.
+blocking collection or the UI. The photo/OCR worker remains an optional, separately configured component.
 
 Structured Analyzer output can already be stored against the exact immutable listing snapshot.
 The record includes analyzer/rating-policy versions, fact sources, conflicts, curated knowledge
@@ -104,14 +102,11 @@ from the current detail snapshot feed the evaluator; absent or stale analysis st
 Persisted Seller Intelligence supplies seller risk. Bootstrap usefulness does not depend on manual
 labels.
 
-The OLX adapter is disabled by default. Its provisional ceiling is one cycle every 15 minutes,
+The OLX collector defaults to one cycle every 15 minutes,
 one search page, at most 10 detail pages per cycle, and at least 10 seconds between navigations.
 Protocol 2.0 stores all valid summaries from that page, then opens details only in the desktop's
-ordered plan (discovery order, capped by the configured detail budget). These values
-are safety defaults, not authorization. Set `olx.enabled` only after OLX confirms the access
-method, rate, scope, and retention rules in writing and the remaining acceptance gates pass.
-See [the operating policy](docs/OLX_OPERATING_POLICY.md) and
-[the prepared approval request](docs/OLX_APPROVAL_REQUEST.md).
+ordered plan (discovery order, capped by the configured detail budget). These bounded defaults remain unchanged. There is no OLX response/reference field or
+approval gate; Chrome extension pairing and the extension allowlist remain required.
 
 ## Seller Intelligence
 
@@ -142,8 +137,7 @@ extension, Telegram, a verified backup, and the desktop-extension connection. Th
 **«Обучение рейтинга»** tab records an append-only user judgement and main reason for every
 eligible listing. The visible 300-example progress remains a robust future calibration target,
 not a gate that must be completed before Hunter becomes useful. The
-**«Конфиденциальность»** tab previews source evidence due for redaction; execution remains
-locked until OLX confirms the retention period in writing.
+**«Конфиденциальность»** tab previews source evidence due for redaction; execution follows the local retention enable flag and configured period.
 
 The **«Настройки»** tab edits the local search interval, minimum notification rating,
 minimum price-drop percentage, comma-separated city list, and optional **Цена от / Цена до**.
@@ -178,16 +172,13 @@ The **«Сбор OLX»** tab can run **«Проверить автоматику
 executes 102 complete protocol and ingestion cycles in a disposable database, including 100
 unchanged observations and one price change, then checks deduplication, price history,
 SQLite integrity, and foreign keys. It makes no network request and never touches the user's
-database. Passing this check proves the desktop automation path; live-page acceptance remains
-a separate OLX-policy gate.
+database. Passing this check proves the desktop automation path; live-page acceptance remains a separate installed verification step.
 
-After written approval arrives, the same screen provides **«Включить автоматизацию»**.
-The user records the OLX ticket/reference, approved maximum detail pages per run, minimum
-delay between navigations, and source-evidence retention period. One confirmed save enables
-the OLX collector, Chrome companion, analysis worker, and retention enforcement together
-after restart. **«Выключить автоматизацию»** immediately pauses new work and persists the
-disabled collection state; an already approved retention rule remains active for data that
-was previously collected.
+The **«Сбор OLX»** screen edits the maximum detail pages per run, minimum delay, and
+source-evidence retention period. **«Включить автоматизацию»** restores collection after an
+explicit local disable; it requires no OLX response/reference. Settings apply after restart.
+**«Выключить автоматизацию»** stops new work and persists the disabled collection state;
+already enabled retention remains active for previously collected evidence.
 
 Diagnostics run in a bounded background thread with visible stage progress and cooperative cancellation. Each run owns and closes its SQLite connection; the UI thread never lends its connection to a worker. Live collection and photo/OCR analysis also run outside the UI thread. Pause stops new browser and analysis work after the current safe unit; Resume continues through a fresh deduplicated browser pass; Cancel and Exit stop intake and interrupt image work at the next image boundary. Interrupted durable jobs return to the queue without consuming a retry. PaddleOCR is limited to two CPU threads to preserve UI responsiveness on ordinary laptops. Application exit requests cancellation and waits for workers before closing durable state.
 

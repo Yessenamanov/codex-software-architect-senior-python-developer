@@ -40,6 +40,10 @@ async function installChrome(t, options = {}) {
     tabs: {
       onUpdated, onRemoved,
       update: forbidden, highlight: forbidden,
+      async get(id) {
+        if (!open.has(id)) throw new Error("No tab with id");
+        return { id, status: options.loading && !options.completedBeforeListener ? "loading" : "complete" };
+      },
       async create(properties) {
         calls.created.push(properties);
         assert.equal(properties.active, false, "Managed search and detail tabs must remain inactive");
@@ -52,6 +56,7 @@ async function installChrome(t, options = {}) {
         document.visibilityState = "hidden";
         document.hidden = true;
         document.hasFocus = () => false;
+        if (options.prepareDocument) options.prepareDocument(document, page);
         let listener;
         runInNewContext(contentScript, {
           chrome: { runtime: { onMessage: { addListener: (handler) => { listener = handler; } } } },
@@ -110,6 +115,68 @@ for (const kind of ["search", "detail"]) {
   });
 }
 
+for (const countText of [null, "Мы нашли 0 объявлений", "Мы нашли 92 объявления"]) {
+  test(`hidden initial shell (${countText}) waits for hydrated summaries`, async (t) => {
+    let document;
+    let hydrated;
+    let extractions = 0;
+    const { calls, pages, open } = await installChrome(t, {
+      prepareDocument: (current, page) => {
+        if (page !== undefined && page.url.includes("/list/")) {
+          document = current;
+          hydrated = current.node;
+          current.node = { ...page, selectors: countText === null ? {} : {
+            '[data-testid="listing-count-msg"]': [{ text: countText }],
+          } };
+        }
+      },
+      onMessage: async (_id, message) => {
+        if (message.command === "extract_current_page" && ++extractions === 3) {
+          document.node = hydrated;
+        }
+      },
+    });
+    const result = await new ChromeTabCollector().collectSearch(
+      { search_id: "hydration", url: pages[0].url }, 1000);
+    assert.equal(result.listings.length, 2);
+    assert.equal(extractions, 3);
+    assert.equal(calls.created.length, 1);
+    assert.equal(calls.maxOpen, 1);
+    assert.deepEqual(calls.removed, [100]);
+    assert.equal(open.size, 0);
+  });
+}
+
+test("stable explicit zero is accepted only after the bounded DOM wait", async (t) => {
+  const { calls, pages } = await installChrome(t, {
+    prepareDocument: (document, page) => {
+      document.node = { ...page, selectors: {
+        '[data-testid="listing-count-msg"]': [{ text: "Мы нашли 0 объявлений" }],
+      } };
+    },
+  });
+  const result = await new ChromeTabCollector().collectSearch(
+    { search_id: "empty", url: pages[0].url }, 350);
+  assert.equal(result.listings.length, 0);
+  assert.ok(calls.messages.filter(({ message }) => message.command === "extract_current_page").length > 1);
+  assert.equal(calls.created.length, 1);
+  assert.deepEqual(calls.removed, [100]);
+});
+
+test("positive result count without hydrated cards never becomes a successful zero", async (t) => {
+  const { pages, calls } = await installChrome(t, {
+    prepareDocument: (document, page) => {
+      document.node = { ...page, selectors: {
+        '[data-testid="listing-count-msg"]': [{ text: "We found more than 1,000 listings" }],
+      } };
+    },
+  });
+  await assert.rejects(new ChromeTabCollector().collectSearch(
+    { search_id: "missing", url: pages[0].url }, 350),
+    (error) => error.code === "selector_contract_changed");
+  assert.deepEqual(calls.removed, [100]);
+});
+
 test("background navigation completion precedes readiness retries without extra navigation", async (t) => {
   let readyAttempts = 0;
   const { api, calls, pages } = await installChrome(t, {
@@ -148,6 +215,57 @@ test("cancellation closes the background tab and clears navigation listeners", a
   assert.equal(calls.messages.length, 0);
   assert.equal(api.tabs.onUpdated.size, 0);
   assert.equal(api.tabs.onRemoved.size, 0);
+});
+
+test("completion before listener registration is recovered without a new tab", async (t) => {
+  const { calls, pages, api } = await installChrome(t, {
+    loading: true, completedBeforeListener: true,
+  });
+  const result = await new ChromeTabCollector().collectSearch(
+    { search_id: "race", url: pages[0].url }, 1000);
+  assert.equal(result.listings.length, 2);
+  assert.equal(calls.created.length, 1);
+  assert.equal(api.tabs.onUpdated.size, 0);
+  assert.equal(api.tabs.onRemoved.size, 0);
+});
+
+test("cancellation during hydration stops polling and closes the one inactive tab", async (t) => {
+  const { pages, calls, open } = await installChrome(t, {
+    prepareDocument: (document, page) => { document.node = { ...page, selectors: {} }; },
+  });
+  const collector = new ChromeTabCollector();
+  const pending = collector.collectSearch({ search_id: "cancel-hydration", url: pages[0].url }, 1000);
+  const rejected = assert.rejects(pending, (error) => error.code === "tab_closed");
+  await new Promise(setImmediate);
+  await collector.cancel();
+  await rejected;
+  assert.equal(open.size, 0);
+  assert.equal(calls.created.length, 1);
+});
+
+test("cancellation during the final empty wait cannot complete as successful zero", async (t) => {
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"] });
+  const { pages, calls, open } = await installChrome(t, {
+    prepareDocument: (document, page) => {
+      document.node = { ...page, selectors: {
+        '[data-testid="listing-count-msg"]': [{ text: "Мы нашли 0 объявлений" }],
+      } };
+    },
+  });
+  const collector = new ChromeTabCollector();
+  const pending = collector.collectSearch({ search_id: "cancel-zero", url: pages[0].url }, 350);
+  const rejected = assert.rejects(pending, (error) => error.code === "tab_closed");
+  await new Promise(setImmediate);
+  for (let poll = 0; poll < 3; poll += 1) {
+    t.mock.timers.tick(100);
+    await new Promise(setImmediate);
+  }
+  assert.equal(calls.messages.filter(({ message }) => message.command === "extract_current_page").length, 4);
+  await collector.cancel();
+  t.mock.timers.tick(50);
+  await rejected;
+  assert.equal(open.size, 0);
+  assert.equal(calls.created.length, 1);
 });
 
 test("overlapping collection is rejected and sequential calls preserve one background tab", async (t) => {
@@ -213,5 +331,5 @@ test("controller retains bounded retries, delay and traffic with real background
   assert.equal(open.size, 0);
   assert.equal(sent.at(-1).type, "run_completed");
   assert.equal(sent.at(-1).detail_count, 1);
-  assert.equal(sent.at(-1).exhaustion_reason, "target_reached");
+    assert.equal(sent.at(-1).exhaustion_reason, "target_reached");
 });

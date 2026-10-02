@@ -104,6 +104,22 @@ test("stops on broad search selector drift", async () => {
   );
 });
 
+test("only explicit zero count supports empty extraction, never an unhydrated later page", async () => {
+  const page = await loadFixture("olx_search_page.json");
+  for (const countText of ["Мы нашли 0 объявлений", "Мы нашли 92 объявления", "We found 1,000 listings"]) {
+    page.node.selectors = { '[data-testid="listing-count-msg"]': [{ text: countText }] };
+    if (countText === "Мы нашли 0 объявлений") {
+      assert.equal(extractCurrentPage(page, page.url, "2026-10-02T00:00:00Z", "zero").listings.length, 0);
+    } else {
+      assert.throws(() => extractCurrentPage(page, page.url, "2026-10-02T00:00:00Z", "positive"),
+        (error) => error.code === "selector_contract_changed");
+    }
+  }
+  page.node.selectors = {};
+  assert.throws(() => extractCurrentPage(page, `${page.url}?page=2`, "2026-10-02T00:00:00Z", "later"),
+    (error) => error.code === "selector_contract_changed");
+});
+
 test("rejects one malformed card without failing an otherwise valid search page", async () => {
   const page = await loadFixture("olx_search_page.json");
   const cardSelector = '[data-testid="l-card"]';

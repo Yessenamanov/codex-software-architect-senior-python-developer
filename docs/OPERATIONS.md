@@ -24,8 +24,7 @@ artifacts.
 4. The packaged manifest keeps the allow-listed ID stable; no ID needs to be copied.
 5. In the desktop **Сбор OLX** screen, copy the pairing code and enter it in the extension
    popup. Treat this code as a secret.
-6. Complete the visible manual run, restart-recovery check, and bounded live soak before
-   scheduled collection is enabled.
+6. Check the desktop connection status, then use **Проверить сейчас** for a bounded run.
 
 After any application/installer upgrade that replaces the packaged unpacked extension, press
 **Reload** for **AI Laptop Hunter Collector** on `chrome://extensions` before the next live run.
@@ -37,12 +36,12 @@ uses a disposable database and sanitized messages for 102 cycles, verifies that 
 pages do not create duplicate history, verifies one price change, and runs SQLite integrity
 and foreign-key checks. It does not open Chrome, contact OLX, or alter the user's data.
 
-When OLX replies in writing, open **Сбор OLX**, enter the ticket/reference and the exact
-approved maximum cards per run, minimum delay, and source-data retention period. Press
-**Включить автоматизацию**, confirm that the values match the response, close the application,
-and open it again. Do not guess a value that OLX did not state. To stop collection, press
-**Выключить автоматизацию**; the current run is paused immediately and collection remains off
-after restart. The approved retention rule stays enabled for evidence already collected.
+Fresh installations enable the bounded collector by default. Load/reload the packaged
+extension and pair it with the desktop app; no OLX approval number, date, or response
+reference is required. Existing explicit collection-disable settings remain respected.
+Use **Включить автоматизацию** to restore collection after a local disable and restart
+after changing its limits. **Выключить автоматизацию** stops new collection and keeps it
+off after restart. Existing enabled source retention stays enabled.
 
 ## Emergency disable
 

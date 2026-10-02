@@ -229,7 +229,7 @@ def test_collector_panel_runs_safe_offline_acceptance(tmp_path: Path) -> None:
         panel.close()
 
 
-def test_collector_panel_can_persist_approved_automation_switch(
+def test_collector_panel_can_toggle_automation_without_approval(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     application = QApplication.instance() or QApplication([])
@@ -254,15 +254,20 @@ def test_collector_panel_can_persist_approved_automation_switch(
     monkeypatch.setattr(
         QMessageBox,
         "question",
-        lambda *_args, **_kwargs: QMessageBox.StandardButton.Yes,
+        lambda *_args, **_kwargs: pytest.fail("Automation must not ask for OLX confirmation"),
     )
     monkeypatch.setattr(QMessageBox, "information", lambda *_args, **_kwargs: None)
     try:
-        reference = panel.findChild(QLineEdit, "olxApprovalReference")
         toggle = panel.findChild(QPushButton, "automationToggleButton")
-        assert reference is not None
+        assert panel.findChild(QLineEdit, "olxApprovalReference") is None
+        labels = " ".join(label.text() for label in panel.findChildren(QLabel))
+        assert "ответ OLX" not in labels
+        assert "письмен" not in labels
+        assert panel.findChild(QPushButton, "copyPairingCodeButton") is not None
         assert toggle is not None
-        reference.setText("OLX ticket 12345")
+        assert service.current_automation().enabled
+        toggle.click()
+        assert not service.current_automation().enabled
 
         toggle.click()
         application.processEvents()
@@ -275,7 +280,6 @@ def test_collector_panel_can_persist_approved_automation_switch(
 
         state = service.current_automation()
         assert state.enabled is False
-        assert state.approval_confirmed is True
         assert toggle.text() == "Включить автоматизацию"
     finally:
         panel.shutdown()

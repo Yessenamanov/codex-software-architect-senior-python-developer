@@ -129,9 +129,9 @@ class HealthService:
             "olx_collection",
             "Автоматический сбор OLX",
             HealthStatus.WARNING if not self._settings.olx.enabled else HealthStatus.INFO,
-            "Отключён конфигурацией до фиксации разрешённого способа и лимитов"
+            "Отключён в локальной конфигурации"
             if not self._settings.olx.enabled
-            else "Включён конфигурацией; проверьте записанные разрешения и лимиты",
+            else "Включён в локальной конфигурации",
         )
 
     def _chrome_collector_state(self) -> HealthCheck:
@@ -140,7 +140,7 @@ class HealthService:
                 "chrome_collector",
                 "Соединение Chrome",
                 HealthStatus.WARNING,
-                "Отключено; настройте ID расширения и разрешённый режим сбора",
+                "Отключено в локальной конфигурации",
             )
         if self._collector_status is None:
             return HealthCheck(
@@ -173,7 +173,7 @@ class HealthService:
             HealthStatus.INFO if retention.enabled else HealthStatus.WARNING,
             f"Включена; срок {retention.source_evidence_days} дней"
             if retention.enabled
-            else "Заблокирована до письменного подтверждения срока хранения от OLX",
+            else "Отключена в локальной конфигурации",
         )
 
     def _analysis_worker_state(self) -> HealthCheck:
@@ -182,7 +182,7 @@ class HealthService:
                 "analysis_worker",
                 "Фоновый анализ",
                 HealthStatus.WARNING,
-                "Отключён до закрытия режима OLX и упаковки OCR",
+                "Отключён в локальной конфигурации",
             )
         if self._analysis_status is None:
             return HealthCheck(

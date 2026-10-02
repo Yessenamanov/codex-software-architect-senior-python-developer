@@ -1,4 +1,4 @@
-"""Visible source-retention gate and safe manual execution surface."""
+"""Visible source-retention settings and safe manual execution surface."""
 
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ class PrivacyPanel(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(12)
         explanation = QLabel(
-            "После согласованного срока приложение удалит исходные заголовки, описания и "
+            "После настроенного срока приложение удалит исходные заголовки, описания и "
             "ссылки на фотографии. Проверенные характеристики, цены, временные отметки, "
             "хэши и ваши сделки сохранятся."
         )
@@ -50,8 +50,7 @@ class PrivacyPanel(QWidget):
             "Очистка включена в текущей локальной конфигурации и применяется при запуске "
             "приложения. Её также можно выполнить вручную для данных с истёкшим сроком."
             if self._service.enabled
-            else "Очистка отключена в текущей локальной конфигурации. "
-            "Для включения требуется письменное подтверждение срока хранения от OLX."
+            else "Очистка отключена в текущей локальной конфигурации."
         )
         try:
             preview = self._service.preview()

@@ -83,7 +83,7 @@ class FirstRunPanel(QWidget):
         gate.setObjectName("infoBanner")
         gate_layout = QVBoxLayout(gate)
         gate_layout.setContentsMargins(16, 12, 16, 12)
-        gate_title = QLabel("Разрешение OLX")
+        gate_title = QLabel("Сбор OLX")
         gate_title.setObjectName("infoTitle")
         self._olx = QLabel()
         self._olx.setWordWrap(True)
@@ -153,7 +153,7 @@ class FirstRunPanel(QWidget):
             _state(status.verified_backup, "Последняя копия проверена", status.backup_detail)
         )
         self._olx.setText(
-            "✓ Разрешённый режим включён. Можно переходить к контрольному запуску."
+            "✓ Сбор OLX включён. Можно переходить к контрольному запуску."
             if status.olx_mode_enabled
             else "Сбор OLX отключён в текущей локальной конфигурации."
         )

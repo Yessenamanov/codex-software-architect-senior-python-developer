@@ -48,7 +48,7 @@ class FirstRunStatus:
 
 
 class FirstRunService:
-    """Aggregate setup state without claiming OLX approval or Chrome installation state."""
+    """Aggregate setup state from local configuration and the authenticated Chrome connection."""
 
     def __init__(
         self,

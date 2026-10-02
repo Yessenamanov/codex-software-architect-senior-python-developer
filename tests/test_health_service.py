@@ -26,7 +26,7 @@ def test_health_service_reports_operational_initialized_database(tmp_path: Path)
     assert checks["foreign_keys"].status is HealthStatus.PASS
     assert checks["migrations"].status is HealthStatus.PASS
     assert checks["database_write"].status is HealthStatus.PASS
-    assert checks["olx_collection"].status is HealthStatus.WARNING
+    assert checks["olx_collection"].status is HealthStatus.INFO
     assert checks["source_retention"].status is HealthStatus.WARNING
     assert checks["chrome_collector"].status is HealthStatus.WARNING
     assert checks["analysis_worker"].status is HealthStatus.WARNING

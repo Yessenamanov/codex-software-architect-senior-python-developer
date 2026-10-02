@@ -458,7 +458,9 @@ Current provisional envelope:
 - one category/search page per run;
 - maximum 10 detail pages;
 - minimum 10 seconds between navigation;
-- scheduled collection disabled until written OLX permission exists.
+- Collector defaults enabled after extension loading and authenticated pairing; no OLX
+  approval/reference/date gate (owner decision, 2026-10-02). Legacy `[olx_approval]` is
+  accepted but ignored. Existing explicit enable/disable overrides remain respected.
 
 Multiple configured cities must **not** multiply search pages.
 

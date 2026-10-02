@@ -32,8 +32,8 @@ maximum_price = 0
 ranking_enabled = false
 
 [olx]
-# Disabled by default: enable only after recording the approved operating limits.
-enabled = false
+# Ready after the packaged Chrome extension is loaded and paired.
+enabled = true
 base_url = "https://www.olx.kz"
 laptop_category_path = "/elektronika/noutbuki-i-aksesuary/noutbuki/"
 card_selector = "[data-testid='l-card']"
@@ -48,7 +48,7 @@ listing_published_at_selector = "[data-testid='ad-posted-at']"
 listing_photo_selector = "[data-testid='ad-photo'] img"
 
 [chrome_collector]
-enabled = false
+enabled = true
 host = "127.0.0.1"
 port = 17654
 allowed_extension_ids = ["khfkkndegceoimingfldmaiheakgdhcc"]
@@ -56,15 +56,14 @@ allowed_extension_ids = ["khfkkndegceoimingfldmaiheakgdhcc"]
 # Keep the transport ceiling comfortably above the protocol's legitimate payload.
 max_message_bytes = 262144
 handshake_timeout_seconds = 5
-# Provisional conservative caps. They are not OLX authorization and collection stays disabled
-# until OLX confirms an allowed method, rate, scope, and retention policy in writing.
+# Conservative sequential collection caps.
 run_timeout_seconds = 300
 max_detail_pages = 10
 navigation_timeout_ms = 30000
 minimum_delay_ms = 10000
 
 [analysis_worker]
-# Keep disabled until OLX operating approval is recorded and OCR is packaged.
+# Enable background photo analysis when the OCR runtime is available.
 enabled = false
 max_attempts = 3
 retry_delay_seconds = 300
@@ -76,15 +75,9 @@ ocr_language = "en"
 ocr_device = "cpu"
 
 [retention]
-# Disabled until OLX confirms the allowed retention period in writing.
+# Optional source-evidence cleanup; the configured retention period is unchanged.
 enabled = false
 source_evidence_days = 90
-
-[olx_approval]
-# Filled by the in-application automation switch after written OLX approval is received.
-confirmed = false
-reference = ""
-confirmed_at = ""
 
 [privacy]
 # Tokens and chat identifiers are intentionally absent. Store secrets in the OS credential vault.
