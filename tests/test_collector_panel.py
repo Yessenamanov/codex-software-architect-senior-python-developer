@@ -33,6 +33,9 @@ def test_collector_panel_renders_bounded_detail_progress(tmp_path: Path) -> None
         phase="detail",
         completed=3,
         total=10,
+        detail_count=3,
+        planned_count=10,
+        processed_count=0,
     )
     panel = CollectorPanel(runtime)
     try:
@@ -41,7 +44,7 @@ def test_collector_panel_renders_bounded_detail_progress(tmp_path: Path) -> None
         assert progress.minimum() == 0
         assert progress.maximum() == 10
         assert progress.value() == 3
-        assert progress.format() == "Чтение карточек: %v из %m"
+        assert progress.format() == "Прочитано карточек: 3 из 10"
         run = next(
             button
             for button in panel.findChildren(QPushButton)
@@ -54,6 +57,94 @@ def test_collector_panel_renders_bounded_detail_progress(tmp_path: Path) -> None
             if button.text() == "Отменить текущий сбор"
         )
         assert cancel.isEnabled()
+        application.processEvents()
+    finally:
+        panel.close()
+
+
+@pytest.mark.parametrize("changed", [0, 4])
+def test_collector_panel_final_success_distinguishes_read_and_changed(
+    tmp_path: Path, changed: int
+) -> None:
+    application = QApplication.instance() or QApplication([])
+    runtime = ChromeCollectorRuntime(load_settings(Path("config/default.toml")), tmp_path)
+    runtime._replace_snapshot(
+        state="succeeded",
+        phase="detail",
+        completed=changed,
+        total=10,
+        detail_count=10,
+        planned_count=10,
+        processed_count=changed,
+        exhaustion_reason="target_reached",
+    )
+    panel = CollectorPanel(runtime)
+    try:
+        assert panel._progress.value() == 10
+        assert panel._progress.format() == "Прочитано карточек: 10 из 10"
+        result = panel.findChild(QLabel, "collectorRunResult")
+        assert result is not None
+        assert result.text() == f"Новых/изменённых: {changed} · Сбор завершён: цель достигнута"
+        application.processEvents()
+    finally:
+        panel.close()
+
+
+@pytest.mark.parametrize(
+    ("state", "reason", "outcome"),
+    [
+        ("succeeded", "results_exhausted", "доступные результаты исчерпаны"),
+        ("succeeded", "request_budget_exhausted", "бюджет запросов исчерпан"),
+        ("failed", None, "Сбор завершился ошибкой"),
+        ("cancelled", None, "Сбор отменён"),
+    ],
+)
+def test_collector_panel_preserves_partial_reads_and_terminal_outcome(
+    tmp_path: Path, state: str, reason: str | None, outcome: str
+) -> None:
+    application = QApplication.instance() or QApplication([])
+    runtime = ChromeCollectorRuntime(load_settings(Path("config/default.toml")), tmp_path)
+    runtime._replace_snapshot(
+        state=state,
+        phase="detail",
+        completed=1,
+        total=10,
+        detail_count=3,
+        planned_count=10,
+        processed_count=1,
+        exhaustion_reason=reason,
+    )
+    panel = CollectorPanel(runtime)
+    try:
+        assert panel._progress.value() == 3
+        assert panel._progress.maximum() == 10
+        assert panel._progress.format() == "Прочитано карточек: 3 из 10"
+        assert "Новых/изменённых: 1" in panel._run_result.text()
+        assert outcome in panel._run_result.text()
+        application.processEvents()
+    finally:
+        panel.close()
+
+
+def test_collector_panel_read_progress_keeps_semantics_across_phases(tmp_path: Path) -> None:
+    application = QApplication.instance() or QApplication([])
+    runtime = ChromeCollectorRuntime(load_settings(Path("config/default.toml")), tmp_path)
+    panel = CollectorPanel(runtime)
+    try:
+        for phase, read in (("detail", 3), ("ingestion", 7), ("detail", 10)):
+            runtime._replace_snapshot(
+                state="running",
+                phase=phase,
+                completed=0,
+                total=10,
+                detail_count=read,
+                planned_count=10,
+                processed_count=0,
+            )
+            panel.refresh()
+            assert panel._progress.value() == read
+            assert panel._progress.format() == f"Прочитано карточек: {read} из 10"
+            assert panel._run_result.text() == "Новых/изменённых: 0"
         application.processEvents()
     finally:
         panel.close()

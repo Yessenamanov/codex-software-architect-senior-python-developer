@@ -120,7 +120,7 @@ def test_dashboard_constructs_all_tabs_offscreen(tmp_path: Path) -> None:
         assert collector_page.findChild(QWidget, "collectorContent") is not None
         assert "QWidget#collectorContent" in application.styleSheet()
         assert tabs.tabText(14) == "Конфиденциальность"
-        assert window.windowTitle() == "AI Laptop Hunter 0.2.0"
+        assert window.windowTitle() == "AI Laptop Hunter 0.2.1"
         navigation = window.findChild(QListWidget, "navigation")
         assert navigation is not None
         assert navigation.count() == tabs.count()

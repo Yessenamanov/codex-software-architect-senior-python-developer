@@ -90,6 +90,30 @@ test("empty plan completes without detail navigation", async () => {
   assert.equal(transport.sent.at(-1).exhaustion_reason, "results_exhausted");
 });
 
+for (const changedCount of [0, 4]) {
+  test(`completion preserves ten read details separately from ${changedCount} changed`, async () => {
+    const browser = new Browser();
+    browser.listings = Array.from({ length: 10 }, (_, index) => listing(`id${index}`));
+    const transport = new Transport();
+    transport.planIds = browser.listings.map((item) => item.listing_id);
+    transport.detailBudget = 10;
+    let details = 0;
+    transport.submitDetail = async (message) => ({
+      type: "listing_accepted", run_id: message.run_id,
+      listing_id: message.listing.listing_id, counts_toward_limit: details++ < changedCount,
+    });
+    const controller = new CollectorRunController(browser, transport, () => Date.parse(observedAt));
+    await controller.start({ ...request(), max_detail_pages: 10 });
+    assert.equal(transport.sent.at(-1).detail_count, 10);
+    assert.equal(transport.sent.at(-1).processed_count, changedCount);
+    assert.equal(transport.sent.at(-1).exhaustion_reason, "target_reached");
+    assert.equal(controller.status.detail,
+      `Прочитано карточек: 10 из 10. Новых/изменённых: ${changedCount}. Сбор завершён: цель достигнута`);
+    const progress = transport.sent.filter((message) => message.type === "run_progress" && message.phase === "detail");
+    assert.deepEqual(progress.map((message) => message.detail_count), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+  });
+}
+
 for (const ids of [["id1", "id1"], ["unknown"], ["id1", "id2", "id3"]]) {
   test(`invalid plan ${ids.join(",")} opens no detail`, async () => {
     const browser = new Browser();

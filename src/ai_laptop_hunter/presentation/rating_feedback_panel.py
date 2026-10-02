@@ -7,6 +7,7 @@ from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QComboBox,
     QHBoxLayout,
+    QHeaderView,
     QLabel,
     QLineEdit,
     QMessageBox,
@@ -72,7 +73,12 @@ class RatingFeedbackPanel(QWidget):
         self._table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self._table.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
         self._table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
-        self._table.horizontalHeader().setStretchLastSection(True)
+        header = self._table.horizontalHeader()
+        header.setMinimumSectionSize(100)
+        header.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
+        for column, width in enumerate((320, 125, 125, 110, 140, 180, 175, 200)):
+            self._table.setColumnWidth(column, width)
+        header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         self._table.itemSelectionChanged.connect(self._selection_changed)
         layout.addWidget(self._table, 1)
 
@@ -145,20 +151,23 @@ class RatingFeedbackPanel(QWidget):
                 ),
             )
             for column, value in enumerate(values):
-                self._table.setItem(row, column, QTableWidgetItem(value))
+                cell = QTableWidgetItem(value)
+                cell.setToolTip(value)
+                self._table.setItem(row, column, cell)
             if item.listing_id == selected_id:
                 selected_row = row
-        self._table.resizeColumnsToContents()
         progress = self._repository.progress()
         self._progress.setValue(min(progress.bound_listing_total, _TARGET))
-        self._progress.setFormat(f"{progress.bound_listing_total} привязанных · ориентир {_TARGET}")
+        self._progress.setFormat(
+            f"{progress.bound_listing_total} объявлений с HUMAN-метками · ориентир {_TARGET}"
+        )
         self._progress_text.setText(
             f"Доступно: {progress.eligible_total} · Событий: {progress.event_total} · "
             f"Разных объявлений: {progress.labelled_total} · "
             f"С привязкой: {progress.bound_listing_total} · "
             f"Legacy: {progress.legacy_event_total} · "
-            f"Горячих: {progress.hot} · Потенциальных: {progress.potential} · "
-            f"Обычных: {progress.ordinary} · Плохих: {progress.bad}"
+            f"\nВаши ручные HUMAN-метки: Hot: {progress.hot} · Potential: {progress.potential} · "
+            f"Ordinary: {progress.ordinary} · Bad: {progress.bad}"
         )
         if selected_row >= 0:
             self._table.selectRow(selected_row)

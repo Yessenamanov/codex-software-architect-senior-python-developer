@@ -50,6 +50,9 @@ class AnalysisWorkerSnapshot:
     failed_count: int
     current_listing_id: str | None
     last_error: str | None
+    retrying_count: int = 0
+    terminal_failed_count: int = 0
+    next_retry_at: datetime | None = None
 
 
 class AnalysisJobProcessor:
@@ -238,20 +241,27 @@ class AnalysisWorkerRuntime:
                 if outcome is not None:
                     listing_id, error = outcome
                     current = self.snapshot()
+                    queue = jobs.diagnostics()
                     self._replace_snapshot(
-                        state="idle" if error is None else "retrying",
+                        state="retrying" if queue.retrying_count else "idle",
                         processed_count=current.processed_count + (error is None),
                         failed_count=current.failed_count + (error is not None),
                         current_listing_id=listing_id,
-                        last_error=error,
+                        last_error=queue.last_error,
+                        retrying_count=queue.retrying_count,
+                        terminal_failed_count=queue.failed_count,
+                        next_retry_at=queue.next_retry_at,
                     )
                     continue
                 next_available_at = processor.next_available_at()
+                queue = jobs.diagnostics()
                 self._replace_snapshot(
-                    state="retrying"
-                    if next_available_at is not None and self.snapshot().last_error
-                    else "idle",
+                    state="retrying" if queue.retrying_count else "idle",
                     current_listing_id=None,
+                    last_error=queue.last_error,
+                    retrying_count=queue.retrying_count,
+                    terminal_failed_count=queue.failed_count,
+                    next_retry_at=queue.next_retry_at,
                 )
                 wait_seconds = _wait_seconds(next_available_at, datetime.now(UTC))
                 self._wake_requested.wait(wait_seconds)
@@ -324,6 +334,9 @@ class AnalysisWorkerRuntime:
         failed_count: int | None = None,
         current_listing_id: str | None = None,
         last_error: str | None | object = _UNSET,
+        retrying_count: int | None = None,
+        terminal_failed_count: int | None = None,
+        next_retry_at: datetime | None | object = _UNSET,
     ) -> None:
         with self._snapshot_lock:
             current = self._snapshot
@@ -337,6 +350,19 @@ class AnalysisWorkerRuntime:
                 current_listing_id=current_listing_id,
                 last_error=(
                     current.last_error if last_error is _UNSET else cast(str | None, last_error)
+                ),
+                retrying_count=(
+                    current.retrying_count if retrying_count is None else retrying_count
+                ),
+                terminal_failed_count=(
+                    current.terminal_failed_count
+                    if terminal_failed_count is None
+                    else terminal_failed_count
+                ),
+                next_retry_at=(
+                    current.next_retry_at
+                    if next_retry_at is _UNSET
+                    else cast(datetime | None, next_retry_at)
                 ),
             )
 

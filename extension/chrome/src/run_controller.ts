@@ -221,7 +221,7 @@ export class CollectorRunController {
         : exhaustionReason === "results_exhausted"
           ? "доступная выдача исчерпана"
           : "достигнут защитный лимит запросов";
-    this.setStatus("completed", `Запланировано: ${plan.listing_ids.length}. Проверено: ${processedCount}. Причина: ${reason}`);
+    this.setStatus("completed", `Прочитано карточек: ${detailCount} из ${plan.listing_ids.length}. Новых/изменённых: ${processedCount}. Сбор завершён: ${reason}`);
   }
 
   private async collectOneDetail(

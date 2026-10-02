@@ -54,6 +54,9 @@ class CollectorRunSnapshot:
     exhaustion_reason: ExhaustionReason | None
     error_code: str | None
     error_detail: str | None
+    detail_count: int = 0
+    planned_count: int = 0
+    processed_count: int = 0
 
 
 class CollectorRunCoordinator:
@@ -308,6 +311,9 @@ class CollectorRunCoordinator:
             exhaustion_reason=self._exhaustion_reason,
             error_code=self._error_code,
             error_detail=self._error_detail,
+            detail_count=len(self._detail_ingested),
+            planned_count=len(self._detail_plan or ()),
+            processed_count=len(self._processed_ids),
         )
 
     def _handle_summary(self, message: ListingSummaryMessage) -> SummaryAckMessage:

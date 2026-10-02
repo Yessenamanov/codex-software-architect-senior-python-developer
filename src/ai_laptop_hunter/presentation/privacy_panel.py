@@ -37,10 +37,8 @@ class PrivacyPanel(QWidget):
         self._run.setObjectName("runRetentionButton")
         self._run.clicked.connect(self._redact)
         layout.addWidget(self._run)
-        note = QLabel(
-            "Пока OLX не подтвердит срок хранения письменно, очистка заблокирована. "
-            "После подтверждения срок будет внесён в настройки и проверен перед включением."
-        )
+        note = QLabel()
+        self._note = note
         note.setObjectName("mutedText")
         note.setWordWrap(True)
         layout.addWidget(note)
@@ -48,6 +46,13 @@ class PrivacyPanel(QWidget):
         self.refresh()
 
     def refresh(self) -> None:
+        self._note.setText(
+            "Очистка включена в текущей локальной конфигурации и применяется при запуске "
+            "приложения. Её также можно выполнить вручную для данных с истёкшим сроком."
+            if self._service.enabled
+            else "Очистка отключена в текущей локальной конфигурации. "
+            "Для включения требуется письменное подтверждение срока хранения от OLX."
+        )
         try:
             preview = self._service.preview()
         except ApplicationError as error:

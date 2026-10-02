@@ -137,9 +137,9 @@
           "properties": {
             "type": { "const": "hello" },
             "extension_id": { "type": "string", "pattern": "^[a-p]{32}$" },
-            "client_version": { "const": "0.2.1" },
+            "client_version": { "const": "0.2.2" },
             "collector_contract_version": { "const": "summary-detail-plan-v1" },
-            "client_build_id": { "const": "hunter-collector-0.2.1-plan-v1" },
+            "client_build_id": { "const": "hunter-collector-0.2.2-plan-v1" },
             "capabilities": {
               "type": "array", "minItems": 3, "maxItems": 3, "uniqueItems": true,
               "items": { "enum": ["summary_phase", "ordered_detail_plan", "strict_detail_plan"] }

@@ -89,6 +89,8 @@ class DashboardWindow(QMainWindow):
     ) -> None:
         super().__init__()
         self._dashboard_repository = dashboard_repository
+        self._collector_runtime = collector_runtime
+        self._first_run_service = first_run_service
         self._close_to_tray = False
         self._exit_requested = False
         self.setWindowTitle(f"AI Laptop Hunter {__version__}")
@@ -213,11 +215,8 @@ class DashboardWindow(QMainWindow):
         banner_title = QLabel("Безопасный режим сбора OLX")
         banner_title.setObjectName("infoTitle")
         banner_layout.addWidget(banner_title)
-        note = QLabel(
-            "Автоматический сбор OLX по-прежнему отключён до подтверждения "
-            "разрешённого способа и лимитов. "
-            "Интерфейс не покупает товары и не связывается с продавцами."
-        )
+        note = QLabel()
+        self._collection_note = note
         note.setObjectName("mutedText")
         note.setWordWrap(True)
         banner_layout.addWidget(note)
@@ -308,6 +307,19 @@ class DashboardWindow(QMainWindow):
         return value, hint
 
     def refresh_overview(self) -> None:
+        enabled = (
+            self._first_run_service.status().olx_mode_enabled
+            if self._collector_runtime is None
+            else self._collector_runtime.snapshot().enabled
+        )
+        self._collection_note.setText(
+            (
+                "Сбор OLX включён в текущем локальном режиме. "
+                if enabled
+                else "Сбор OLX отключён в текущем локальном режиме. "
+            )
+            + "Интерфейс не покупает товары и не связывается с продавцами."
+        )
         stats = self._dashboard_repository.statistics()
         self._listing_value.setText(str(stats.listings_total))
         self._listing_hint.setText(f"{stats.listings_eligible} допущено к анализу")
@@ -384,7 +396,7 @@ def _money(value: int) -> str:
 
 _PAGE_SUBTITLES = {
     "Обзор": "Главные показатели и состояние локальной базы",
-    "Начало работы": "Проверка локальной настройки без включения сбора OLX",
+    "Начало работы": "Проверка локальной настройки и текущего режима OLX",
     "Горячие": "Объявления с сильной экономикой по проверяемой политике оценки сделок",
     "Потенциальные": "Выгодные варианты с неизвестными данными, требующие проверки",
     "Объявления": "Все собранные записи и причины фильтрации",

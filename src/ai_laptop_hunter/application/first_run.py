@@ -76,18 +76,14 @@ class FirstRunService:
             except ConfigurationError:
                 telegram_configured = False
         verified_backup, backup_detail = self._backup_status()
-        connected = (
-            False
-            if self.collector_runtime is None
-            else bool(self.collector_runtime.snapshot().connected)
-        )
+        collector = None if self.collector_runtime is None else self.collector_runtime.snapshot()
         return FirstRunStatus(
             chrome_installed=chrome.chrome_installed,
             extension_package_ready=chrome.extension_package_ready,
             telegram_configured=telegram_configured,
             verified_backup=verified_backup,
-            chrome_connected=connected,
-            olx_mode_enabled=self._olx_mode_enabled,
+            chrome_connected=False if collector is None else collector.connected,
+            olx_mode_enabled=self._olx_mode_enabled if collector is None else collector.enabled,
             completed=self.is_completed(),
             backup_detail=backup_detail,
         )

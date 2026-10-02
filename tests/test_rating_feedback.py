@@ -603,6 +603,12 @@ def test_qt_click_exact_binding_and_failure_no_false_success(tmp_path: Path) -> 
         app.processEvents()
         assert cell_text(3) == "Potential"
         assert cell_text(4) == "Не размечено"
+        assert "Ваши ручные HUMAN-метки: Hot: 0" in panel._progress_text.text()
+        system_header = panel._table.horizontalHeaderItem(3)
+        assert system_header is not None and system_header.text() == "Система"
+        assert panel._table.columnWidth(0) >= 300
+        assert panel._table.columnWidth(3) >= 100
+        assert panel._table.columnWidth(5) >= 180
         _append_test_evaluation(connection, "bad")
         with patch(
             "ai_laptop_hunter.presentation.rating_feedback_panel.QMessageBox.warning"
@@ -622,6 +628,7 @@ def test_qt_click_exact_binding_and_failure_no_false_success(tmp_path: Path) -> 
         ).fetchall() == [("hot", refreshed_id)]
         assert cell_text(3) == "Bad"
         assert cell_text(4) == "Hot"
+        assert "Ваши ручные HUMAN-метки: Hot: 1" in panel._progress_text.text()
         connection.execute("""CREATE TRIGGER reject_test_label BEFORE INSERT ON listing_label_events
                              BEGIN SELECT RAISE(ABORT, 'test failure'); END""")
         connection.commit()
@@ -634,6 +641,36 @@ def test_qt_click_exact_binding_and_failure_no_false_success(tmp_path: Path) -> 
         assert connection.execute("SELECT COUNT(*) FROM listing_label_events").fetchone() == (1,)
         assert not connection.in_transaction
         assert panel.grab().save(str(tmp_path / "stage7a-feedback.png"))
+    finally:
+        panel.close()
+        connection.close()
+
+
+def test_qt_empty_feedback_has_explicit_human_summary_and_disabled_actions(tmp_path: Path) -> None:
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtWidgets import QApplication
+
+    from ai_laptop_hunter.presentation.rating_feedback_panel import RatingFeedbackPanel
+
+    app = QApplication.instance() or QApplication([])
+    connection = initialize_database(tmp_path / "empty-feedback.sqlite3")
+    panel = RatingFeedbackPanel(SQLiteRatingFeedbackRepository(connection))
+    try:
+        panel.resize(1400, 600)
+        panel.show()
+        app.processEvents()
+        assert panel._table.rowCount() == 0
+        assert "Ваши ручные HUMAN-метки: Hot: 0" in panel._progress_text.text()
+        assert "HUMAN-метками" in panel._progress.format()
+        assert all(not button.isEnabled() for button in panel._label_buttons)
+        assert not panel._open.isEnabled()
+        assert panel._table.columnWidth(0) >= 300
+        panel._table.setColumnWidth(5, 220)
+        panel.refresh()
+        assert panel._table.columnWidth(5) == 220
+        panel.resize(900, 600)
+        app.processEvents()
+        assert panel._table.horizontalScrollBar().maximum() > 0
     finally:
         panel.close()
         connection.close()

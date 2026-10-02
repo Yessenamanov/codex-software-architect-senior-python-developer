@@ -77,7 +77,7 @@ export class ChromeTabCollector implements BrowserCollector {
     try {
       let tab: chrome.tabs.Tab;
       try {
-        tab = await chrome.tabs.create({ url, active: true });
+        tab = await chrome.tabs.create({ url, active: false });
       } catch (error) {
         throw new BrowserCollectionError(
           "extension_unavailable",

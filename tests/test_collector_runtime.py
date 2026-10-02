@@ -261,6 +261,67 @@ def test_successful_run_requests_evaluation_refresh(tmp_path: Path) -> None:
     assert requested == ["refresh"]
 
 
+@pytest.mark.parametrize("changed_count", [0, 4])
+@pytest.mark.parametrize("state", ["completed", "failed", "cancelled"])
+def test_terminal_runtime_retains_read_and_changed_counters(
+    tmp_path: Path, changed_count: int, state: str,
+) -> None:
+    runtime = ChromeCollectorRuntime(
+        _enabled_settings(tmp_path, ("Экибастуз",)), tmp_path,
+    )
+
+    async def observe() -> None:
+        result = CollectorRunSnapshot(
+            "run", cast(RunState, state), "detail", changed_count, 10,
+            "target_reached" if state == "completed" else None,
+            None, "failure" if state == "failed" else None,
+            detail_count=10, planned_count=10, processed_count=changed_count,
+        )
+        task = asyncio.create_task(asyncio.sleep(0, result=result))
+        await task
+        runtime._active_run = task
+        runtime._active_run_city = "Экибастуз"
+        runtime._observe_active_run(cast(ChromeCollectorLoopbackServer, Mock(connected=True)))
+
+    asyncio.run(observe())
+    snapshot = runtime.snapshot()
+    assert snapshot.state == ("succeeded" if state == "completed" else state)
+    assert snapshot.detail_count == snapshot.planned_count == 10
+    assert snapshot.processed_count == changed_count
+    assert snapshot.exhaustion_reason == ("target_reached" if state == "completed" else None)
+
+    async def start_again() -> None:
+        service = Mock(spec=ChromeCollectorRunService)
+        service.run_once = AsyncMock(return_value=CollectorRunSnapshot(
+            "next", "completed", None, 0, 10, "results_exhausted", None, None,
+        ))
+        runtime._start_run(service, Mock(spec=CollectorRunCoordinator))
+        fresh = runtime.snapshot()
+        assert fresh.detail_count == fresh.planned_count == fresh.processed_count == 0
+        assert fresh.exhaustion_reason is None
+        assert runtime._active_run is not None
+        await runtime._active_run
+        runtime._observe_active_run(cast(ChromeCollectorLoopbackServer, Mock(connected=True)))
+        assert runtime.snapshot().detail_count == 0
+
+    asyncio.run(start_again())
+
+
+def test_preflight_failure_resets_previous_run_counters(tmp_path: Path) -> None:
+    runtime = ChromeCollectorRuntime(_enabled_settings(tmp_path, ()), tmp_path)
+    runtime._replace_snapshot(
+        state="succeeded", completed=4, total=10,
+        detail_count=10, planned_count=10, processed_count=4, exhaustion_reason="target_reached",
+    )
+    service = Mock(spec=ChromeCollectorRunService)
+    runtime._start_run(service, Mock(spec=CollectorRunCoordinator))
+    snapshot = runtime.snapshot()
+    assert snapshot.state == "failed"
+    assert snapshot.detail_count == snapshot.planned_count == snapshot.processed_count == 0
+    assert snapshot.exhaustion_reason is None
+    service.run_once.assert_not_called()
+
+
 def _enabled_settings(tmp_path: Path, cities: tuple[str, ...]) -> ApplicationSettings:
     base = load_settings(Path("config/default.toml"), data_root=tmp_path)
     return replace(

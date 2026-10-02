@@ -88,6 +88,66 @@ def test_plan_budget_is_discovery_order_not_processed_count(tmp_path: Path) -> N
     connection.close()
 
 
+@pytest.mark.parametrize("changed_count", [0, 4])
+def test_snapshot_distinguishes_ten_read_details_from_changed_snapshots(
+    tmp_path: Path, changed_count: int
+) -> None:
+    connection = initialize_database(tmp_path / "read-counts.sqlite3")
+    repository = SQLiteListingRepository(connection)
+    listing_ids = tuple(f"fixture{index}" for index in range(10))
+    try:
+        initial = _coordinator(repository)
+        _start(initial, "initial-ten")
+        for listing_id in listing_ids:
+            initial.handle(_summary("initial-ten", "100 000 тг.", listing_id))
+        assert _plan(initial, "initial-ten", discovered_count=10).listing_ids == listing_ids
+        for listing_id in listing_ids:
+            initial.handle(_detail("initial-ten", "100 000 тг.", listing_id))
+
+        coordinator = _coordinator(repository)
+        _start(coordinator, "read-ten")
+        for listing_id in listing_ids:
+            # A changed summary can request a detail whose immutable content is unchanged.
+            summary = _summary("read-ten", "100 000 тг.", listing_id)
+            coordinator.handle(summary.model_copy(update={
+                "listing": summary.listing.model_copy(update={"title": "Updated search card"})
+            }))
+        assert _plan(coordinator, "read-ten", discovered_count=10).listing_ids == listing_ids
+        for index, listing_id in enumerate(listing_ids):
+            price = "90 000 тг." if index < changed_count else "100 000 тг."
+            accepted = coordinator.handle(_detail("read-ten", price, listing_id))
+            assert isinstance(accepted, ListingAcceptedMessage)
+            assert accepted.created_snapshot is (index < changed_count)
+            progress = coordinator.snapshot()
+            assert progress.detail_count == index + 1
+            assert progress.planned_count == 10
+            assert progress.processed_count == min(index + 1, changed_count)
+
+        coordinator.handle(RunCompletedMessage(
+            type="run_completed",
+            protocol_version=PROTOCOL_VERSION,
+            request_id="read-ten-completed",
+            run_id="read-ten",
+            discovered_count=10,
+            planned_count=10,
+            detail_count=10,
+            processed_count=changed_count,
+            detail_budget=10,
+            exhaustion_reason="target_reached",
+        ))
+        final = coordinator.snapshot()
+        assert final.state == "completed"
+        assert final.detail_count == 10
+        assert final.planned_count == 10
+        assert final.processed_count == changed_count
+        assert final.exhaustion_reason == "target_reached"
+        assert connection.execute("SELECT COUNT(*) FROM listing_snapshots").fetchone() == (
+            10 + changed_count,
+        )
+    finally:
+        connection.close()
+
+
 @pytest.mark.parametrize("reject_out_of_order", [False, True])
 def test_detail_plan_accepts_only_the_next_id_without_rejected_writes(
     tmp_path: Path, reject_out_of_order: bool

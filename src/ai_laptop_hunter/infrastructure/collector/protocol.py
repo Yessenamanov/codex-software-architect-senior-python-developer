@@ -22,7 +22,7 @@ from ai_laptop_hunter.infrastructure.olx.image_urls import validated_olx_photo_u
 
 PROTOCOL_VERSION: Literal["2.0"] = "2.0"
 COLLECTOR_CONTRACT_VERSION: Literal["summary-detail-plan-v1"] = "summary-detail-plan-v1"
-COLLECTOR_BUILD_ID: Literal["hunter-collector-0.2.1-plan-v1"] = "hunter-collector-0.2.1-plan-v1"
+COLLECTOR_BUILD_ID: Literal["hunter-collector-0.2.2-plan-v1"] = "hunter-collector-0.2.2-plan-v1"
 REQUIRED_CAPABILITIES = frozenset({"summary_phase", "ordered_detail_plan", "strict_detail_plan"})
 OLX_PARSER_CONTRACT_VERSION: Literal["olx.kz-2026-09-08.1"] = "olx.kz-2026-09-08.1"
 MAX_REQUEST_ID_LENGTH = 128
@@ -68,9 +68,9 @@ class _RunMessage(_Message):
 class HelloMessage(_Message):
     type: Literal["hello"]
     extension_id: str = Field(pattern=r"^[a-p]{32}$")
-    client_version: Literal["0.2.1"]
+    client_version: Literal["0.2.2"]
     collector_contract_version: Literal["summary-detail-plan-v1"]
-    client_build_id: Literal["hunter-collector-0.2.1-plan-v1"]
+    client_build_id: Literal["hunter-collector-0.2.2-plan-v1"]
     capabilities: tuple[Literal["summary_phase", "ordered_detail_plan", "strict_detail_plan"], ...]
     token: SecretStr = Field(min_length=32, max_length=256)
 

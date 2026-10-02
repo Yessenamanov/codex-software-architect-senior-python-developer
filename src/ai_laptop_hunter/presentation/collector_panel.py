@@ -86,6 +86,10 @@ class CollectorPanel(QWidget):
         self._progress.setValue(0)
         self._progress.setFormat("Ожидание запуска")
         layout.addWidget(self._progress)
+        self._run_result = QLabel()
+        self._run_result.setObjectName("collectorRunResult")
+        self._run_result.setWordWrap(True)
+        layout.addWidget(self._run_result)
         self._run = QPushButton("Проверить сейчас")
         self._run.clicked.connect(self._runtime.request_run)
         self._cancel = QPushButton("Отменить текущий сбор")
@@ -205,7 +209,29 @@ class CollectorPanel(QWidget):
             and snapshot.state != "running"
         )
         self._cancel.setEnabled(snapshot.state == "running" or snapshot.paused)
-        self._render_progress(snapshot.state, snapshot.phase, snapshot.completed, snapshot.total)
+        self._render_progress(
+            snapshot.state,
+            snapshot.phase,
+            snapshot.completed,
+            snapshot.total,
+            snapshot.detail_count,
+            snapshot.planned_count,
+        )
+        result = {
+            "succeeded": {
+                "target_reached": "Сбор завершён: цель достигнута",
+                "results_exhausted": "Сбор завершён: доступные результаты исчерпаны",
+                "request_budget_exhausted": "Сбор завершён: бюджет запросов исчерпан",
+            }.get(snapshot.exhaustion_reason or "", "Сбор завершён"),
+            "failed": "Сбор завершился ошибкой",
+            "cancelled": "Сбор отменён",
+        }.get(snapshot.state)
+        self._run_result.setText(
+            f"Новых/изменённых: {snapshot.processed_count}"
+            + (f" · {result}" if result is not None else "")
+            if snapshot.phase is not None or result is not None
+            else ""
+        )
         self._pause.setEnabled(snapshot.enabled)
         self._pause.setText("Продолжить сбор" if snapshot.paused else "Приостановить сбор")
 
@@ -215,7 +241,14 @@ class CollectorPanel(QWidget):
         phase: str | None,
         completed: int,
         total: int,
+        detail_count: int,
+        planned_count: int,
     ) -> None:
+        if planned_count > 0 or phase in {"detail", "ingestion"}:
+            self._progress.setRange(0, max(1, planned_count))
+            self._progress.setValue(detail_count)
+            self._progress.setFormat(f"Прочитано карточек: {detail_count} из {planned_count}")
+            return
         if state == "running" and total <= 0:
             self._progress.setRange(0, 0)
             self._progress.setFormat("Подготовка запуска…")
@@ -228,15 +261,15 @@ class CollectorPanel(QWidget):
             "detail": "Чтение карточек",
             "ingestion": "Сохранение результатов",
         }.get(phase or "", "Прогресс")
-        if total > 0:
-            self._progress.setFormat(f"{phase_label}: %v из %m")
-        elif state == "succeeded":
+        if state == "succeeded":
             self._progress.setValue(maximum)
             self._progress.setFormat("Последний сбор завершён")
         elif state == "cancelled":
             self._progress.setFormat("Сбор отменён")
         elif state == "failed":
             self._progress.setFormat("Сбор завершился ошибкой")
+        elif total > 0:
+            self._progress.setFormat(f"{phase_label}: %v из %m")
         else:
             self._progress.setFormat("Ожидание запуска")
 

@@ -43,7 +43,7 @@ Never publish an inference, hypothesis, stale memory, or historical document as 
 
 ## 2. Repository and current Git state
 
-**FACT — verified 2026-10-02 before Stage 10 implementation**
+**FACT — verified 2026-10-02 before final acceptance corrective**
 
 Repository:
 
@@ -53,9 +53,9 @@ Active branch:
 
 `fix/live-chrome-pairing-2026-09-15`
 
-Stage 10 starting HEAD / accepted Stage 9 source:
+Final acceptance corrective starting HEAD / Stage 10 release source:
 
-`4562613874c36d94b20a48f54e2d69ee57abbd0d`
+`560209ae674479c2be7c48544388cddf305f9e92`
 
 Stage 7C: `ACCEPTED / CLOSED`.
 
@@ -77,7 +77,11 @@ Stage 8: `CLOSED`. Selection alone never activates ranking.
 Stage 9: `ACCEPTED / CLOSED`; accepted source
 `4562613874c36d94b20a48f54e2d69ee57abbd0d` — explicit manual retraining,
 candidate comparison and model health.
-Stage 10: `IN PROGRESS` — final product UI and release readiness.
+Stage 10 source/release gate from `560209ae674479c2be7c48544388cddf305f9e92`
+passed automated release verification (owner-supplied acceptance evidence).
+Installed Computer Use QA of AI Laptop Hunter 0.2.0 found no BLOCKER/MAJOR
+crash or data-loss issue, but found the bounded correctives recorded in section 22.
+Final acceptance: `PENDING` corrective review and new installed verification.
 
 Before each Codex task:
 - verify exact branch;
@@ -318,7 +322,7 @@ Protocol:
 
 Chrome client/package/manifest version:
 
-`0.2.1`
+`0.2.2`
 
 Collector contract:
 
@@ -326,7 +330,7 @@ Collector contract:
 
 Build identity:
 
-`hunter-collector-0.2.1-plan-v1`
+`hunter-collector-0.2.2-plan-v1`
 
 Required capabilities:
 - `summary_phase`
@@ -401,7 +405,8 @@ Historical live issue:
 
 Current protection:
 - stale client/build `0.2.0` / `hunter-collector-0.2.0-plan-v1` must be rejected before `connected=True`;
-- required current identity is `0.2.1` / `hunter-collector-0.2.1-plan-v1`;
+- old active-tab client/build `0.2.1` / `hunter-collector-0.2.1-plan-v1` is also rejected;
+- required current identity is `0.2.2` / `hunter-collector-0.2.2-plan-v1`;
 - pairing token is preserved;
 - manifest key / extension ID are preserved.
 
@@ -940,7 +945,8 @@ As of 2026-10-02:
 - Stage 8B: `ACCEPTED / CLOSED`; source `7e65760696627583ed18167998d3e5f33f6eeaf0`
 - Stage 8: `CLOSED`
 - Stage 9: `ACCEPTED / CLOSED`; source `4562613874c36d94b20a48f54e2d69ee57abbd0d`
-- Stage 10: `IN PROGRESS`; final product UI / release stage, source acceptance pending
+- Stage 10: source/release automated gate passed at `560209ae674479c2be7c48544388cddf305f9e92`;
+  final acceptance `PENDING` corrective review and new installed verification
 - Ranking: default OFF, explicit within-band opt-in only; DealBand / notification / traffic
   influence: `NONE`; no automatic activation
 
@@ -966,14 +972,51 @@ Do not infer these from repository defaults or old screenshots.
 
 **WIP = 1**
 
-**Stage 10**: final product UI, personalization control and release readiness; `IN PROGRESS`.
+**Final acceptance corrective**: background Chrome collection, truthful collector progress,
+bounded SQL Listings filters, current local status and explainable analysis retry diagnostics.
+Final acceptance remains `PENDING`; project is not `LIVE VERIFIED`.
+
+Owner requirements from installed QA:
+- collector-managed Chrome search/detail tabs must remain inactive when the existing
+  content-script path is safe; collection must not steal the active tab or keyboard focus,
+  so the owner can continue normal Chrome and Windows work;
+- retain exactly one controlled tab and the existing navigation/delay/retry/traffic limits;
+- final collector UI must distinguish detail cards actually read (`detail_count` / `planned_count`)
+  from new/changed snapshots persisted (`processed_count`), preserving the terminal reason;
+- Listings needs compact structured text/city/last-observed-period/price/SYSTEM/eligibility
+  filters before final acceptance, applied in SQL before pagination with shared count/page semantics;
+- the Listings SYSTEM column reads deterministic evaluation bands only from the current global
+  batch, with no historical-batch, HUMAN or personalization fallback;
+- Overview/Getting Started/Privacy reflect effective local runtime/service configuration;
+  Diagnostics explains pending retries and safe failure reasons without repairing OCR behavior.
+
+Corrective candidate: app 0.2.1; Chrome package/client 0.2.2, build
+`hunter-collector-0.2.2-plan-v1`; protocol remains 2.0 and contract `summary-detail-plan-v1`.
+Old active-tab Chrome identity is rejected before connection; pairing token, manifest key,
+stable extension ID, installer AppId and application-data paths remain unchanged.
+No migration, dependency, business/ranking/personalization, geography or traffic change.
+This source task does not authorize commit/push, Actions, installer/release build or live OLX.
+Corrective local verification: 293 targeted Python cases passed, including collector transport/
+runtime, SQL filters and pagination, current evaluation/snapshot identity, HUMAN persistence,
+effective status, diagnostics, startup/shutdown, offscreen UI and personalization boundaries.
+All 29 touched Python/test files passed Ruff and strict mypy; `git diff --check` passed.
+Chrome full typecheck/build/test passed (44 cases); tests execute the bundled content script
+against sanitized hidden-document fixtures with mock Chrome tab lifecycle. This is offline
+source evidence, not proof of installed inactive-tab behavior on real OLX.
+Rendered Listings/Diagnostics/HUMAN panels were inspected. Graphify updated once: 4063 nodes,
+11307 edges; old temporary-directory access and absent SQL-parser warnings remain bounded.
+Local logs contain two OCR inference timeout warnings; the read-only immutable SQLite checkpoint
+contains 13 succeeded jobs and one pending retry (attempt 2), retained reason
+`Analysis paused or cancelled`. Immutable reads exclude WAL; no larger package/OCR defect was
+established, and no failure was cleared or OCR pipeline repaired by this corrective.
 
 Reuse existing local artifact selection/rollback, persisted training/holdout metadata and
 read-only prospective HUMAN shadow health. Ranking is default OFF; an explicit local settings
 save applies after restart and does not reconfigure the Stage 8B repository during a run.
 Selection alone never enables ranking. Corrupt optional state never repairs selection automatically.
 No training UI or training-library package dependency; maintenance remains a source operation.
-Application version: 0.2.0 (previous 0.1.0); existing stable installer AppId/data paths remain.
+Application corrective candidate version: 0.2.1 (released test build 0.2.0);
+existing stable installer AppId/data paths remain.
 Explanation remains an internal capability; no mutable feature reconstruction UI.
 
 Final release plan:

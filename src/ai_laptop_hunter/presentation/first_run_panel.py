@@ -32,8 +32,8 @@ class FirstRunPanel(QWidget):
         layout.setSpacing(14)
 
         intro = QLabel(
-            "Пройдите четыре локальных шага один раз. Разрешение OLX показано отдельно: "
-            "оно не мешает подготовить компьютер, но сбор останется выключенным."
+            "Пройдите четыре локальных шага один раз. "
+            "Текущее состояние режима OLX показано отдельно."
         )
         intro.setWordWrap(True)
         layout.addWidget(intro)
@@ -139,7 +139,11 @@ class FirstRunPanel(QWidget):
             + (
                 "\nСвязь с приложением установлена"
                 if status.chrome_connected
-                else "\nСвязь проверится после разрешения OLX"
+                else (
+                    "\nОжидается подключение расширения"
+                    if status.olx_mode_enabled
+                    else "\nСвязь проверится после включения режима OLX"
+                )
             )
         )
         self._telegram.setText(
@@ -151,14 +155,18 @@ class FirstRunPanel(QWidget):
         self._olx.setText(
             "✓ Разрешённый режим включён. Можно переходить к контрольному запуску."
             if status.olx_mode_enabled
-            else "Ожидаем письменный ответ OLX. Автоматический сбор заблокирован настройками."
+            else "Сбор OLX отключён в текущей локальной конфигурации."
         )
         self._complete.setEnabled(status.local_ready and not status.completed)
         self._complete.setText(
             "Подготовка отмечена завершённой" if status.completed else "Подготовка завершена"
         )
         self._message.setText(
-            "Компьютер готов. Осталось дождаться OLX."
+            (
+                "Компьютер готов. Режим сбора OLX включён."
+                if status.olx_mode_enabled
+                else "Компьютер готов. Режим сбора OLX отключён."
+            )
             if status.local_ready
             else "Завершите недостающие локальные шаги."
         )
@@ -202,7 +210,7 @@ class FirstRunPanel(QWidget):
         QMessageBox.information(
             self,
             "Компьютер подготовлен",
-            "Локальная настройка завершена. Сбор OLX останется выключенным до разрешения.",
+            "Локальная настройка завершена. " + self._olx.text(),
         )
 
 

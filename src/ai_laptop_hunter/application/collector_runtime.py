@@ -19,6 +19,7 @@ from urllib.parse import urlencode, urljoin
 from ai_laptop_hunter.application.collector_run import (
     CollectorRunCoordinator,
     CollectorRunSnapshot,
+    ExhaustionReason,
 )
 from ai_laptop_hunter.application.collector_service import ChromeCollectorRunService
 from ai_laptop_hunter.application.ingestion import IngestOlxListing
@@ -95,6 +96,10 @@ class CollectorRuntimeSnapshot:
     phase: str | None
     completed: int
     total: int
+    detail_count: int = 0
+    planned_count: int = 0
+    processed_count: int = 0
+    exhaustion_reason: ExhaustionReason | None = None
 
 
 class ChromeCollectorRuntime:
@@ -328,6 +333,10 @@ class ChromeCollectorRuntime:
                         phase=progress.phase,
                         completed=progress.completed,
                         total=progress.total,
+                        detail_count=progress.detail_count,
+                        planned_count=progress.planned_count,
+                        processed_count=progress.processed_count,
+                        exhaustion_reason=progress.exhaustion_reason,
                     )
                     await asyncio.sleep(0.1)
                     continue
@@ -448,6 +457,10 @@ class ChromeCollectorRuntime:
                     phase=result.phase,
                     completed=result.completed,
                     total=result.total,
+                    detail_count=result.detail_count,
+                    planned_count=result.planned_count,
+                    processed_count=result.processed_count,
+                    exhaustion_reason=result.exhaustion_reason,
                 )
             if self._run_completed is not None:
                 try:
@@ -462,6 +475,10 @@ class ChromeCollectorRuntime:
                 phase=result.phase,
                 completed=result.completed,
                 total=result.total,
+                detail_count=result.detail_count,
+                planned_count=result.planned_count,
+                processed_count=result.processed_count,
+                exhaustion_reason=result.exhaustion_reason,
             )
 
     def _request_active_cancel(self) -> None:
@@ -522,9 +539,15 @@ class ChromeCollectorRuntime:
         phase: str | None | object = _UNSET,
         completed: int | None = None,
         total: int | None = None,
+        detail_count: int | None = None,
+        planned_count: int | None = None,
+        processed_count: int | None = None,
+        exhaustion_reason: ExhaustionReason | None | object = _UNSET,
     ) -> None:
         with self._snapshot_lock:
             current = self._snapshot
+            # Reset all retained counters together before a fresh run/preflight failure.
+            reset_counts = completed == 0 and total == 0
             self._snapshot = CollectorRuntimeSnapshot(
                 state=current.state if state is None else state,
                 enabled=current.enabled,
@@ -539,6 +562,17 @@ class ChromeCollectorRuntime:
                 phase=current.phase if phase is _UNSET else cast(str | None, phase),
                 completed=current.completed if completed is None else completed,
                 total=current.total if total is None else total,
+                detail_count=(detail_count if detail_count is not None
+                              else 0 if reset_counts else current.detail_count),
+                planned_count=(planned_count if planned_count is not None
+                               else 0 if reset_counts else current.planned_count),
+                processed_count=(processed_count if processed_count is not None
+                                 else 0 if reset_counts else current.processed_count),
+                exhaustion_reason=(
+                    None if reset_counts else current.exhaustion_reason
+                    if exhaustion_reason is _UNSET
+                    else cast(ExhaustionReason | None, exhaustion_reason)
+                ),
             )
 
 

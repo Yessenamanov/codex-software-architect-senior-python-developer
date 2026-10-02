@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from PySide6.QtWidgets import (
     QHBoxLayout,
+    QHeaderView,
     QLabel,
     QProgressBar,
     QPushButton,
@@ -31,8 +32,7 @@ class HealthPanel(QWidget):
         layout = QVBoxLayout(self)
         build = current_build_info()
         self._build_identity = QLabel(
-            f"Версия {build.app_version} · Git {build.short_git_sha}\n"
-            f"Full SHA: {build.git_sha}"
+            f"Версия {build.app_version} · Git {build.short_git_sha}\nFull SHA: {build.git_sha}"
         )
         self._build_identity.setObjectName("buildIdentity")
         layout.addWidget(self._build_identity)
@@ -56,7 +56,11 @@ class HealthPanel(QWidget):
         self._table = QTableWidget(0, 3)
         self._table.setHorizontalHeaderLabels(["Статус", "Проверка", "Результат"])
         self._table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
-        self._table.horizontalHeader().setStretchLastSection(True)
+        header = self._table.horizontalHeader()
+        header.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
+        header.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
+        header.setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
+        self._table.setWordWrap(True)
         layout.addWidget(self._table)
         self._summary.setText("Самодиагностика ещё не запускалась")
 
@@ -99,15 +103,23 @@ class HealthPanel(QWidget):
             return
         report = result
         self._summary.setText(
-            "Приложение готово к локальной работе"
-            if report.operational
-            else "Обнаружены ошибки, требующие исправления"
+            "Обнаружены ошибки, требующие исправления"
+            if not report.operational
+            else (
+                "Локальная работа доступна; есть замечания в диагностике"
+                if report.has_warnings
+                else "Приложение готово к локальной работе"
+            )
         )
         self._table.setRowCount(len(report.checks))
         for row, check in enumerate(report.checks):
             values = (_status(check.status), check.label, check.details)
             for column, value in enumerate(values):
                 self._table.setItem(row, column, QTableWidgetItem(value))
+                item = self._table.item(row, column)
+                if item is not None:
+                    item.setToolTip(value)
+        self._table.resizeRowsToContents()
 
     def _show_error(self, details: str) -> None:
         self._summary.setText(f"Ошибка самодиагностики: {details}")

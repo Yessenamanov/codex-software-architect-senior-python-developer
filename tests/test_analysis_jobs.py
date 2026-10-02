@@ -201,6 +201,88 @@ def test_cancelled_job_returns_to_queue_without_consuming_attempt(tmp_path: Path
     connection.close()
 
 
+def test_queue_diagnostics_distinguishes_retries_from_terminal_failures(tmp_path: Path) -> None:
+    connection = initialize_database(tmp_path / "application.sqlite3")
+    _ingest(SQLiteListingRepository(connection))
+    jobs = SQLiteAnalysisJobRepository(connection)
+    assert jobs.diagnostics().retrying_count == 0
+    assert jobs.diagnostics().last_error is None
+    job = jobs.claim_next(NOW)
+    assert job is not None
+    retry_at = NOW + timedelta(minutes=5)
+    jobs.fail(
+        job.id,
+        RuntimeError("OCR inference timed out"),
+        NOW,
+        max_attempts=2,
+        retry_delay=timedelta(minutes=5),
+    )
+    queued = jobs.diagnostics()
+    assert queued.retrying_count == 1
+    assert queued.failed_count == 0
+    assert queued.next_retry_at == retry_at
+    assert queued.last_error == "OCR inference timed out"
+    assert jobs.diagnostics() == queued
+    job = jobs.claim_next(retry_at)
+    assert job is not None
+    jobs.fail(
+        job.id,
+        RuntimeError("OCR inference timed out"),
+        retry_at,
+        max_attempts=2,
+        retry_delay=timedelta(minutes=5),
+    )
+    terminal = jobs.diagnostics()
+    assert terminal.retrying_count == 0
+    assert terminal.failed_count == 1
+    assert terminal.next_retry_at is None
+    assert terminal.last_error == "OCR inference timed out"
+    connection.close()
+
+
+def test_runtime_restores_persisted_delayed_retry_reason_after_restart(tmp_path: Path) -> None:
+    base = load_settings(Path("config/default.toml"), data_root=tmp_path)
+    settings = replace(
+        base,
+        olx=replace(base.olx, enabled=True),
+        analysis_worker=replace(base.analysis_worker, enabled=True),
+    )
+    connection = initialize_database(settings.storage.database_path)
+    _ingest(SQLiteListingRepository(connection))
+    jobs = SQLiteAnalysisJobRepository(connection)
+    job = jobs.claim_next(NOW)
+    assert job is not None
+    now = datetime.now(UTC).replace(microsecond=0)
+    jobs.fail(
+        job.id,
+        RuntimeError("OCR inference timed out"),
+        now,
+        max_attempts=3,
+        retry_delay=timedelta(minutes=5),
+    )
+    connection.close()
+    runtime = _TestAnalysisRuntime(settings, tmp_path)
+    runtime.start()
+    try:
+        deadline = time.monotonic() + 2
+        while time.monotonic() < deadline and runtime.snapshot().state != "retrying":
+            time.sleep(0.02)
+        snapshot = runtime.snapshot()
+        assert snapshot.state == "retrying"
+        assert snapshot.processed_count == 0
+        assert snapshot.retrying_count == 1
+        assert snapshot.next_retry_at == now + timedelta(minutes=5)
+        assert snapshot.last_error == "OCR inference timed out"
+        runtime.pause()
+        deadline = time.monotonic() + 2
+        while time.monotonic() < deadline and runtime.snapshot().state != "paused":
+            time.sleep(0.02)
+        assert runtime.snapshot().state == "paused"
+        assert runtime.snapshot().next_retry_at == snapshot.next_retry_at
+    finally:
+        runtime.stop(timeout=1)
+
+
 def test_seller_ineligible_snapshot_is_recorded_without_becoming_claimable(
     tmp_path: Path,
 ) -> None:

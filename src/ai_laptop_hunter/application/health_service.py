@@ -44,6 +44,10 @@ class HealthReport:
     def operational(self) -> bool:
         return all(check.status is not HealthStatus.FAIL for check in self.checks)
 
+    @property
+    def has_warnings(self) -> bool:
+        return any(check.status is HealthStatus.WARNING for check in self.checks)
+
 
 class HealthService:
     """Check local prerequisites without invoking OLX, downloading models, or mutating user data."""
@@ -188,17 +192,36 @@ class HealthService:
                 "Состояние worker недоступно в этой диагностике",
             )
         snapshot = self._analysis_status()
+        details = (
+            f"Состояние: {snapshot.state}; обработано: {snapshot.processed_count}; "
+            f"ошибок попыток: {snapshot.failed_count}; "
+            f"ожидают повтора: {snapshot.retrying_count}; "
+            f"не выполнено после всех попыток: {snapshot.terminal_failed_count}"
+        )
+        if snapshot.next_retry_at is not None:
+            details += f"\nСледующий повтор: {snapshot.next_retry_at.isoformat(timespec='seconds')}"
+        elif snapshot.state == "retrying":
+            details += "\nВремя следующего повтора недоступно"
+        if snapshot.last_error:
+            details += f"\nПричина: {_safe_analysis_reason(snapshot.last_error)}"
+        elif snapshot.state in {"retrying", "failed"}:
+            details += "\nПричина недоступна"
+        status = HealthStatus.PASS
         if snapshot.state == "failed":
-            return _fail(
-                "analysis_worker",
-                "Фоновый анализ",
-                snapshot.last_error or "Worker завершился с ошибкой",
-            )
+            status = HealthStatus.FAIL
+        elif (
+            not snapshot.enabled
+            or snapshot.state == "retrying"
+            or snapshot.retrying_count
+            or snapshot.terminal_failed_count
+            or snapshot.last_error
+        ):
+            status = HealthStatus.WARNING
         return HealthCheck(
             "analysis_worker",
             "Фоновый анализ",
-            HealthStatus.PASS,
-            f"Состояние: {snapshot.state}; обработано: {snapshot.processed_count}",
+            status,
+            details,
         )
 
     def _database_integrity(self, connection: sqlite3.Connection) -> HealthCheck:
@@ -305,3 +328,27 @@ class HealthService:
 
 def _fail(code: str, label: str, details: str) -> HealthCheck:
     return HealthCheck(code, label, HealthStatus.FAIL, details)
+
+
+def _safe_analysis_reason(error: str) -> str:
+    """Display only fixed application messages, never arbitrary OCR/process payloads."""
+    known = {
+        "OCR inference timed out": "Превышено время распознавания фотографий (OCR)",
+        "OCR request timed out before dispatch": "Превышено время ожидания запуска OCR",
+        "OCR worker did not initialize": "Процесс OCR не инициализирован",
+        "OCR request queue is unavailable": "Очередь запросов OCR недоступна",
+        "OCR response queue is unavailable": "Очередь ответов OCR недоступна",
+        "OCR worker returned a malformed response": "Некорректный ответ процесса OCR",
+        "OCR worker returned an unknown response": "Неизвестный ответ процесса OCR",
+        "OCR worker result failed validation": "Результат OCR не прошёл проверку",
+        "OCR worker result has an invalid shape": "Некорректная структура результата OCR",
+        "OCR worker reported an error": "Процесс OCR сообщил об ошибке",
+        "OCR worker failed": "Ошибка процесса OCR",
+        "OCR worker is closed": "Процесс OCR закрыт",
+        "Unable to download an OLX photo": "Не удалось загрузить фотографию OLX",
+        "Cannot create the temporary photo cache": "Не удалось создать кэш фотографий",
+        "Cannot write a temporary OLX photo": "Не удалось сохранить временную фотографию",
+        "Previous analysis process was interrupted": "Предыдущий анализ был прерван",
+        "Analysis paused or cancelled": "Анализ приостановлен или отменён",
+    }
+    return known.get(error, "Подробности ошибки скрыты: безопасное описание недоступно")

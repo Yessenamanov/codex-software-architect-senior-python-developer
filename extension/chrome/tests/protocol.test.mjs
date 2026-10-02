@@ -6,17 +6,18 @@ import { OLX_PARSER_CONTRACT_VERSION } from "../dist/olx_extractor.js";
 import { PROTOCOL_VERSION, buildHello, parseServerMessage } from "../dist/protocol.js";
 
 test("buildHello creates a versioned strict envelope", () => {
-  const message = buildHello("a".repeat(32), "0.2.1", "x".repeat(32), "request-one");
+  const message = buildHello("a".repeat(32), "0.2.2", "x".repeat(32), "request-one");
   assert.equal(message.type, "hello");
   assert.equal(message.protocol_version, "2.0");
   assert.equal(message.collector_contract_version, "summary-detail-plan-v1");
-  assert.equal(message.client_build_id, "hunter-collector-0.2.1-plan-v1");
+  assert.equal(message.client_build_id, "hunter-collector-0.2.2-plan-v1");
   assert.deepEqual(message.capabilities, ["summary_phase", "ordered_detail_plan", "strict_detail_plan"]);
   assert.equal(message.request_id, "request-one");
 });
 
 test("parseServerMessage rejects incompatible versions", () => {
   assert.throws(() => buildHello("a".repeat(32), "0.2.0", "x".repeat(32), "stale"));
+  assert.throws(() => buildHello("a".repeat(32), "0.2.1", "x".repeat(32), "stale-active-tab"));
   assert.throws(() =>
     parseServerMessage(
       JSON.stringify({ type: "pong", protocol_version: "1.0", request_id: "request-one" }),

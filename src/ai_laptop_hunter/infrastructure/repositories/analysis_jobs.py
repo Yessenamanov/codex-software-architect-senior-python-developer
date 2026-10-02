@@ -21,6 +21,14 @@ class AnalysisJob:
     listing: ListingDetails
 
 
+@dataclass(frozen=True, slots=True)
+class AnalysisQueueDiagnostics:
+    retrying_count: int
+    failed_count: int
+    next_retry_at: datetime | None
+    last_error: str | None
+
+
 class SQLiteAnalysisJobRepository:
     """Claim and settle analysis work through explicit durable state transitions."""
 
@@ -184,6 +192,38 @@ class SQLiteAnalysisJobRepository:
         if value.tzinfo is None:
             raise PersistenceError("Analysis job retry timestamp has no timezone")
         return value.astimezone(UTC)
+
+    def diagnostics(self) -> AnalysisQueueDiagnostics:
+        """Project retained errors without changing queue or retry semantics."""
+        try:
+            row = self._connection.execute(
+                """
+                SELECT
+                    COUNT(CASE WHEN status = 'pending' AND attempt_count > 0 THEN 1 END),
+                    COUNT(CASE WHEN status = 'failed' THEN 1 END),
+                    MIN(CASE WHEN status = 'pending' AND attempt_count > 0
+                        THEN available_at END),
+                    (SELECT last_error FROM analysis_jobs
+                     WHERE status IN ('pending', 'failed') AND last_error IS NOT NULL
+                     ORDER BY COALESCE(started_at, created_at) DESC, id DESC LIMIT 1)
+                FROM analysis_jobs
+                """
+            ).fetchone()
+        except sqlite3.Error as error:
+            raise PersistenceError("Unable to inspect analysis retry evidence") from error
+        if row is None:
+            raise PersistenceError("Unable to inspect analysis retry evidence")
+        try:
+            retry_at = None if row[2] is None else datetime.fromisoformat(str(row[2]))
+        except ValueError as error:
+            raise PersistenceError("Analysis job has an invalid retry timestamp") from error
+        if retry_at is not None:
+            if retry_at.tzinfo is None:
+                raise PersistenceError("Analysis job retry timestamp has no timezone")
+            retry_at = retry_at.astimezone(UTC)
+        return AnalysisQueueDiagnostics(
+            int(row[0]), int(row[1]), retry_at, None if row[3] is None else str(row[3])
+        )
 
     def _mark_newly_ineligible(self, completed_at: str) -> None:
         self._connection.execute(

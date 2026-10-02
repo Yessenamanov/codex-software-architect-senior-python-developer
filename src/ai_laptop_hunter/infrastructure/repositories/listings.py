@@ -7,12 +7,45 @@ import json
 import sqlite3
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from ai_laptop_hunter.domain.errors import PersistenceError
+from ai_laptop_hunter.domain.geography import normalize_city
 from ai_laptop_hunter.domain.observations import ListingObservation, ObservationResult
 
 _MAX_PAGE_SIZE = 500
+
+# The same current global evaluation scope as the deterministic opportunity views.
+_CURRENT_LISTING_FROM = """
+    FROM advertisements AS a
+    LEFT JOIN market_summaries AS m ON m.listing_id = a.listing_id
+    LEFT JOIN deal_evaluations AS e
+      ON e.listing_id = a.listing_id
+     AND e.batch_id = (SELECT MAX(id) FROM deal_evaluation_batches)
+"""
+_CITY = "COALESCE(NULLIF(m.city_key, ''), NULLIF(hunter_city(a.location_text), ''))"
+
+
+@dataclass(frozen=True, slots=True)
+class ListingFilters:
+    query: str = ""
+    city: str | None = None
+    observed_period: str = "all"
+    minimum_price: int | None = None
+    maximum_price: int | None = None
+    system_band: str = "all"
+
+    def __post_init__(self) -> None:
+        for value in (self.minimum_price, self.maximum_price):
+            if value is not None and (type(value) is not int or value < 0):
+                raise ValueError("Price must be a non-negative integer")
+        if (self.minimum_price is not None and self.maximum_price is not None
+                and self.minimum_price > self.maximum_price):
+            raise ValueError("Minimum price must not exceed maximum price")
+        if self.observed_period not in {"all", "today", "24h", "7d", "30d"}:
+            raise ValueError("Unknown observed period")
+        if self.system_band not in {"all", "hot", "potential", "ordinary", "bad", "none"}:
+            raise ValueError("Unknown system band")
 
 
 @dataclass(frozen=True, slots=True)
@@ -30,6 +63,7 @@ class ListingListItem:
     manufacturer: str | None
     model: str | None
     cpu: str | None
+    system_band: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -57,6 +91,8 @@ class SQLiteListingRepository:
 
     def __init__(self, connection: sqlite3.Connection) -> None:
         self._connection = connection
+        connection.create_function("hunter_casefold", 1, str.casefold, deterministic=True)
+        connection.create_function("hunter_city", 1, normalize_city, deterministic=True)
 
     def record_observation(self, observation: ListingObservation) -> ObservationResult:
         try:
@@ -120,12 +156,23 @@ class SQLiteListingRepository:
             location_text=None if row[3] is None else str(row[3]),
         )
 
-    def count_current(self, filter_name: str = "eligible") -> int:
-        where = _listing_filter_where(filter_name)
+    def count_current(
+        self, filter_name: str = "eligible", *, filters: ListingFilters | None = None,
+        as_of: datetime | None = None,
+    ) -> int:
+        where, args = _current_listing_filter(filter_name, filters or ListingFilters(), as_of)
         row = self._connection.execute(
-            f"SELECT COUNT(*) FROM advertisements {where}"
+            f"SELECT COUNT(*) {_CURRENT_LISTING_FROM} {where}", args
         ).fetchone()
         return _count(row)
+
+    def available_cities(self) -> tuple[str, ...]:
+        rows = self._connection.execute(
+            f"""SELECT DISTINCT {_CITY} AS city FROM advertisements AS a
+                LEFT JOIN market_summaries AS m ON m.listing_id = a.listing_id
+                WHERE {_CITY} IS NOT NULL ORDER BY city"""
+        )
+        return tuple(str(row[0]) for row in rows)
 
     def page_current(
         self,
@@ -133,19 +180,21 @@ class SQLiteListingRepository:
         *,
         limit: int = 100,
         offset: int = 0,
+        filters: ListingFilters | None = None,
+        as_of: datetime | None = None,
     ) -> list[ListingListItem]:
         _validate_page(limit, offset)
-        where = _listing_filter_where(filter_name)
+        where, args = _current_listing_filter(filter_name, filters or ListingFilters(), as_of)
         cursor = self._connection.execute(
             f"""
-            SELECT listing_id, source_url, title, current_price_minor, currency_code,
-                   location_text, rating, eligibility_status, eligibility_reason, last_seen_at,
-                   manufacturer, model, cpu
-            FROM advertisements {where}
-            ORDER BY last_seen_at DESC, listing_id DESC
+            SELECT a.listing_id, a.source_url, a.title, a.current_price_minor, a.currency_code,
+                   {_CITY}, a.rating, a.eligibility_status, a.eligibility_reason, a.last_seen_at,
+                   a.manufacturer, a.model, a.cpu, e.band
+            {_CURRENT_LISTING_FROM} {where}
+            ORDER BY a.last_seen_at DESC, a.listing_id DESC
             LIMIT ? OFFSET ?
             """,
-            (limit, offset),
+            (*args, limit, offset),
         )
         return [_listing_item(row) for row in cursor]
 
@@ -403,15 +452,51 @@ class SQLiteListingRepository:
         return True
 
 
-def _listing_filter_where(filter_name: str) -> str:
+def _current_listing_filter(
+    filter_name: str, filters: ListingFilters, as_of: datetime | None,
+) -> tuple[str, tuple[str | int, ...]]:
     where = {
-        "all": "",
-        "eligible": "WHERE eligibility_status IN ('eligible', 'unknown_seller')",
-        "filtered": "WHERE eligibility_status IN ('filtered_blacklist', 'filtered_commercial')",
+        "all": "1 = 1",
+        "eligible": "a.eligibility_status IN ('eligible', 'unknown_seller')",
+        "filtered": "a.eligibility_status IN ('filtered_blacklist', 'filtered_commercial')",
     }.get(filter_name)
     if where is None:
         raise ValueError(f"Unknown listing filter: {filter_name}")
-    return where
+    conditions = [where]
+    args: list[str | int] = []
+    query = filters.query.strip().casefold()
+    if query:
+        columns = ("title", "manufacturer", "model", "cpu")
+        conditions.append("(" + " OR ".join(
+            f"instr(hunter_casefold(COALESCE(a.{column}, '')), ?) > 0"
+            for column in columns
+        ) + ")")
+        args.extend([query] * len(columns))
+    if filters.city is not None:
+        conditions.append(f"{_CITY} = ?")
+        args.append(normalize_city(filters.city))
+    if filters.observed_period != "all":
+        now = as_of or datetime.now().astimezone()
+        if now.tzinfo is None:
+            raise ValueError("Observed-period timestamp must include a timezone")
+        start = (now.replace(hour=0, minute=0, second=0, microsecond=0)
+                 if filters.observed_period == "today"
+                 else now - timedelta(days={"24h": 1, "7d": 7, "30d": 30}[
+                     filters.observed_period]))
+        conditions.append("julianday(a.last_seen_at) BETWEEN julianday(?) AND julianday(?)")
+        args.extend((start.isoformat(), now.isoformat()))
+    if filters.minimum_price is not None:
+        conditions.append("a.current_price_minor >= ?")
+        args.append(filters.minimum_price)
+    if filters.maximum_price is not None:
+        conditions.append("a.current_price_minor <= ?")
+        args.append(filters.maximum_price)
+    if filters.system_band == "none":
+        conditions.append("e.band IS NULL")
+    elif filters.system_band != "all":
+        conditions.append("e.band = ?")
+        args.append(filters.system_band)
+    return "WHERE " + " AND ".join(conditions), tuple(args)
 
 
 def _validate_page(limit: int, offset: int) -> None:
@@ -481,6 +566,7 @@ def _listing_item(row: tuple[object, ...]) -> ListingListItem:
         manufacturer=None if row[10] is None else str(row[10]),
         model=None if row[11] is None else str(row[11]),
         cpu=None if row[12] is None else str(row[12]),
+        system_band=None if len(row) < 14 or row[13] is None else str(row[13]),
     )
 
 
