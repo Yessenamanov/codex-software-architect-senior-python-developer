@@ -29,7 +29,7 @@ def create_backup(
         raise PersistenceError("Cannot back up a missing database")
     backup_directory.mkdir(parents=True, exist_ok=True)
     timestamp = (created_at or datetime.now(UTC)).astimezone(UTC)
-    backup_path = backup_directory / f"ai_laptop_hunter-{timestamp:%Y%m%dT%H%M%SZ}{_BACKUP_SUFFIX}"
+    backup_path = backup_directory / f"cookie-fresh-{timestamp:%Y%m%dT%H%M%SZ}{_BACKUP_SUFFIX}"
     if backup_path.exists():
         raise PersistenceError("Backup filename collision")
     source: sqlite3.Connection | None = None
@@ -62,8 +62,9 @@ def list_backups(backup_directory: Path) -> list[Path]:
     if not backup_directory.exists():
         return []
     return sorted(
-        backup_directory.glob(f"ai_laptop_hunter-*{_BACKUP_SUFFIX}"),
-        key=lambda path: path.name,
+        (path for prefix in ("cookie-fresh", "ai_laptop_hunter")
+         for path in backup_directory.glob(f"{prefix}-*{_BACKUP_SUFFIX}")),
+        key=lambda path: path.name.rsplit("-", 1)[-1],
         reverse=True,
     )
 
@@ -147,11 +148,7 @@ def _prune_backups(
     *,
     protected_paths: tuple[Path, ...] = (),
 ) -> None:
-    backups = sorted(
-        backup_directory.glob(f"ai_laptop_hunter-*{_BACKUP_SUFFIX}"),
-        key=lambda path: path.name,
-        reverse=True,
-    )
+    backups = list_backups(backup_directory)
     protected = {path.resolve() for path in protected_paths}
     remaining_slots = max(0, retention_count - len(protected))
     retained_unprotected = 0

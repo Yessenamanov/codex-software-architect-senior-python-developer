@@ -1,4 +1,4 @@
-# AI Laptop Hunter — Deal Ranking Algorithm v1 (DRAFT)
+# Cookie Fresh — Deal Ranking Algorithm v1 (DRAFT)
 
 Status: implementation-ready design draft. It is not active runtime behavior yet.
 

@@ -37,9 +37,9 @@ def main(arguments: list[str] | None = None) -> int:
         print("Usage: check_wheel.py <wheel-or-directory>")
         return 2
     candidate = Path(values[0])
-    wheels = sorted(candidate.glob("ai_laptop_hunter-*.whl")) if candidate.is_dir() else [candidate]
+    wheels = sorted(candidate.glob("cookie_fresh-*.whl")) if candidate.is_dir() else [candidate]
     if len(wheels) != 1 or not wheels[0].is_file():
-        print("Expected exactly one AI Laptop Hunter wheel")
+        print("Expected exactly one Cookie Fresh wheel")
         return 2
     missing = missing_assets(wheels[0])
     if missing:

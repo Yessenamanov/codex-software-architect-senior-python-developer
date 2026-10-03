@@ -6,6 +6,7 @@ from PySide6.QtWidgets import QLabel, QMessageBox, QPushButton, QVBoxLayout, QWi
 
 from ai_laptop_hunter.application.source_retention import SourceRetentionService
 from ai_laptop_hunter.domain.errors import ApplicationError
+from ai_laptop_hunter.presentation.display import user_message
 
 
 class PrivacyPanel(QWidget):
@@ -18,7 +19,7 @@ class PrivacyPanel(QWidget):
         explanation = QLabel(
             "После настроенного срока приложение удалит исходные заголовки, описания и "
             "ссылки на фотографии. Проверенные характеристики, цены, временные отметки, "
-            "хэши и ваши сделки сохранятся."
+            "данные проверки и ваши сделки сохранятся."
         )
         explanation.setWordWrap(True)
         layout.addWidget(explanation)
@@ -55,10 +56,10 @@ class PrivacyPanel(QWidget):
         try:
             preview = self._service.preview()
         except ApplicationError as error:
-            self._preview.setText(str(error))
+            self._preview.setText(user_message(str(error)))
             return
         self._status.setText(
-            f"Статус: {'включена' if self._service.enabled else 'ожидает условий OLX'} · "
+            f"Статус: {'включена' if self._service.enabled else 'отключена'} · "
             f"Срок: {self._service.source_evidence_days} дней"
         )
         self._preview.setText(
@@ -79,7 +80,7 @@ class PrivacyPanel(QWidget):
         try:
             result = self._service.redact_expired()
         except ApplicationError as error:
-            QMessageBox.warning(self, "Очистка не выполнена", str(error))
+            QMessageBox.warning(self, "Очистка не выполнена", user_message(str(error)))
             return
         QMessageBox.information(
             self,

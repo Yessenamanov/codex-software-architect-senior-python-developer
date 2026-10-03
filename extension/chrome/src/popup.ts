@@ -1,3 +1,5 @@
+import { popupError } from "./popup_copy.js";
+
 interface CollectorStatus {
   status: string;
   detail: string;
@@ -24,7 +26,7 @@ saveElement.addEventListener("click", async () => {
     tokenElement.value = "";
     await refresh();
   } catch (error) {
-    statusElement.textContent = error instanceof Error ? error.message : "Ошибка сопряжения";
+    statusElement.textContent = popupError(error);
   } finally {
     saveElement.disabled = false;
   }
@@ -33,15 +35,19 @@ saveElement.addEventListener("click", async () => {
 await refresh();
 
 async function refresh(): Promise<void> {
-  const response = (await chrome.runtime.sendMessage({ command: "collector_status" })) as
-    | CollectorStatus
-    | undefined;
-  if (response === undefined) {
-    statusElement.textContent = chrome.runtime.lastError?.message ?? "Фоновый процесс недоступен";
-    return;
+  try {
+    const response = (await chrome.runtime.sendMessage({ command: "collector_status" })) as
+      | CollectorStatus
+      | undefined;
+    if (response === undefined) {
+      statusElement.textContent = popupError(chrome.runtime.lastError?.message);
+      return;
+    }
+    statusElement.textContent = response.detail;
+    extensionIdElement.textContent = response.extensionId;
+  } catch (error) {
+    statusElement.textContent = popupError(error);
   }
-  statusElement.textContent = response.detail;
-  extensionIdElement.textContent = response.extensionId;
 }
 
 function requiredElement<T extends HTMLElement>(id: string): T {

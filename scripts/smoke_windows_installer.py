@@ -44,7 +44,7 @@ def main(arguments: list[str] | None = None) -> int:
     errors = distribution_errors(install_directory)
     if errors:
         raise RuntimeError(f"Installed distribution is invalid: {'; '.join(errors)}")
-    installed_executable = install_directory / "AI Laptop Hunter.exe"
+    installed_executable = install_directory / "Cookie Fresh.exe"
     _verify_build_info(
         installed_executable,
         work_root / "installed-build-info.json",
@@ -163,7 +163,7 @@ def _run_upgraded_application(
     environment = dict(os.environ)
     environment["LOCALAPPDATA"] = str(database.parents[2])
     process = subprocess.Popen(  # noqa: S603 - fixed verified executable, no shell
-        [str(install_directory / "AI Laptop Hunter.exe")],
+        [str(install_directory / "Cookie Fresh.exe")],
         cwd=working_directory,
         env=environment,
         creationflags=subprocess.CREATE_NO_WINDOW,

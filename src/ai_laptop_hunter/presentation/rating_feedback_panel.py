@@ -26,6 +26,7 @@ from ai_laptop_hunter.infrastructure.repositories.rating_feedback import (
     RatingFeedbackItem,
     SQLiteRatingFeedbackRepository,
 )
+from ai_laptop_hunter.presentation.display import deal_band_label, format_datetime, user_message
 
 _TARGET = 300
 
@@ -40,11 +41,9 @@ class RatingFeedbackPanel(QWidget):
         layout.setSpacing(10)
 
         help_text = QLabel(
-            "Откройте объявление, оцените его своим решением и сохраните основную причину. "
-            "HUMAN-метки сохраняются для персонализации. Обучение запускается явно, вручную. "
-            "Сохранение метки не переобучает модель и не меняет ranking автоматически. "
-            "Ориентир: 50–100 разных объявлений с привязанными метками для первой калибровки, "
-            "около 300 — для более содержательной персонализации."
+            "Оценивайте объявления своими решениями. Эти оценки используются для персонализации. "
+            "Обучение запускается вручную.\n"
+            "50–100 оценок — начальная персонализация; около 300 — более надёжная персонализация."
         )
         help_text.setWordWrap(True)
         layout.addWidget(help_text)
@@ -63,11 +62,11 @@ class RatingFeedbackPanel(QWidget):
                 "Объявление",
                 "Цена оценки",
                 "Город",
-                "Система",
+                "Оценка системы",
                 "Моя оценка",
                 "Причина",
-                "Оценка выполнена",
-                "Привязка метки",
+                "Дата оценки",
+                "Актуальность оценки",
             ]
         )
         self._table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
@@ -76,7 +75,7 @@ class RatingFeedbackPanel(QWidget):
         header = self._table.horizontalHeader()
         header.setMinimumSectionSize(100)
         header.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
-        for column, width in enumerate((320, 125, 125, 110, 140, 180, 175, 200)):
+        for column, width in enumerate((320, 125, 125, 155, 140, 180, 145, 180)):
             self._table.setColumnWidth(column, width)
         header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         self._table.itemSelectionChanged.connect(self._selection_changed)
@@ -107,10 +106,10 @@ class RatingFeedbackPanel(QWidget):
         actions = QHBoxLayout()
         self._label_buttons: list[QPushButton] = []
         for text, label in (
-            ("🔥 Горячее", ListingLabel.HOT),
-            ("● Потенциальное", ListingLabel.POTENTIAL),
-            ("Обычное", ListingLabel.ORDINARY),
-            ("Плохое", ListingLabel.BAD),
+            (deal_band_label(ListingLabel.HOT), ListingLabel.HOT),
+            (deal_band_label(ListingLabel.POTENTIAL), ListingLabel.POTENTIAL),
+            (deal_band_label(ListingLabel.ORDINARY), ListingLabel.ORDINARY),
+            (deal_band_label(ListingLabel.BAD), ListingLabel.BAD),
         ):
             button = QPushButton(text)
             button.setProperty("feedbackLabel", label.value)
@@ -138,14 +137,14 @@ class RatingFeedbackPanel(QWidget):
                 item.title,
                 _money(item.asking_price_minor, item.currency_code),
                 item.location_text or "—",
-                "—" if item.system_band is None else item.system_band.title(),
+                deal_band_label(item.system_band),
                 _label(item.label),
                 _reason(item.reason),
-                item.evaluated_at or "—",
+                format_datetime(item.evaluated_at),
                 (
-                    "Legacy / без привязки"
+                    "Старая оценка — оцените заново"
                     if item.legacy_label
-                    else f"Оценка #{item.human_deal_evaluation_id}"
+                    else "По данным объявления"
                     if item.human_deal_evaluation_id is not None
                     else "—"
                 ),
@@ -159,15 +158,16 @@ class RatingFeedbackPanel(QWidget):
         progress = self._repository.progress()
         self._progress.setValue(min(progress.bound_listing_total, _TARGET))
         self._progress.setFormat(
-            f"{progress.bound_listing_total} объявлений с HUMAN-метками · ориентир {_TARGET}"
+            f"Оценено объявлений: {progress.bound_listing_total} · ориентир {_TARGET}"
         )
         self._progress_text.setText(
-            f"Доступно: {progress.eligible_total} · Событий: {progress.event_total} · "
-            f"Разных объявлений: {progress.labelled_total} · "
-            f"С привязкой: {progress.bound_listing_total} · "
-            f"Legacy: {progress.legacy_event_total} · "
-            f"\nВаши ручные HUMAN-метки: Hot: {progress.hot} · Potential: {progress.potential} · "
-            f"Ordinary: {progress.ordinary} · Bad: {progress.bad}"
+            f"Доступно: {progress.eligible_total} · Оценено: {progress.labelled_total} · "
+            f"Для персонализации: {progress.bound_listing_total} · "
+            f"Старых оценок: {progress.legacy_event_total}\n"
+            f"Ваши оценки: {deal_band_label('hot')}: {progress.hot} · "
+            f"{deal_band_label('potential')}: {progress.potential} · "
+            f"{deal_band_label('ordinary')}: {progress.ordinary} · "
+            f"{deal_band_label('bad')}: {progress.bad}"
         )
         if selected_row >= 0:
             self._table.selectRow(selected_row)
@@ -184,9 +184,9 @@ class RatingFeedbackPanel(QWidget):
             item is not None and QUrl(item.source_url).scheme().lower() in {"http", "https"}
         )
         self._binding_text.setText(
-            f"Новая метка будет привязана к оценке #{item.deal_evaluation_id}."
+            "Ваша оценка будет сохранена по текущим данным объявления."
             if item is not None and item.can_label
-            else "Для сохранения новой метки требуется текущая оценка с поддерживаемыми данными."
+            else "Дождитесь новой оценки системы и обновите список, чтобы сохранить свою оценку."
         )
         if item is None:
             self._notes.clear()
@@ -211,7 +211,7 @@ class RatingFeedbackPanel(QWidget):
                 item.listing_id, item.deal_evaluation_id, label, reason, self._notes.text()
             )
         except (ApplicationError, ValueError) as error:
-            QMessageBox.warning(self, "Оценка не сохранена", str(error))
+            QMessageBox.warning(self, "Оценка не сохранена", user_message(str(error)))
             return
         self.refresh()
 
@@ -230,13 +230,7 @@ def _money(value: int | None, currency: str | None) -> str:
 
 
 def _label(value: ListingLabel | None) -> str:
-    return {
-        None: "Не размечено",
-        ListingLabel.HOT: "Hot",
-        ListingLabel.POTENTIAL: "Potential",
-        ListingLabel.ORDINARY: "Ordinary",
-        ListingLabel.BAD: "Bad",
-    }[value]
+    return deal_band_label(value)
 
 
 def _reason(value: LabelReason | None) -> str:

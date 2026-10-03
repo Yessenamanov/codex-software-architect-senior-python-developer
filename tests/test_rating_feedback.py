@@ -601,11 +601,11 @@ def test_qt_click_exact_binding_and_failure_no_false_success(tmp_path: Path) -> 
         row = next(i for i, item in enumerate(panel._items) if item.listing_id == "target")
         panel._table.selectRow(row)
         app.processEvents()
-        assert cell_text(3) == "Potential"
-        assert cell_text(4) == "Не размечено"
-        assert "Ваши ручные HUMAN-метки: Hot: 0" in panel._progress_text.text()
+        assert cell_text(3) == "Перспективное"
+        assert cell_text(4) == "Без оценки"
+        assert "Ваши оценки: Выгодное: 0" in panel._progress_text.text()
         system_header = panel._table.horizontalHeaderItem(3)
-        assert system_header is not None and system_header.text() == "Система"
+        assert system_header is not None and system_header.text() == "Оценка системы"
         assert panel._table.columnWidth(0) >= 300
         assert panel._table.columnWidth(3) >= 100
         assert panel._table.columnWidth(5) >= 180
@@ -626,9 +626,9 @@ def test_qt_click_exact_binding_and_failure_no_false_success(tmp_path: Path) -> 
         assert connection.execute(
             "SELECT label, deal_evaluation_id FROM listing_label_events"
         ).fetchall() == [("hot", refreshed_id)]
-        assert cell_text(3) == "Bad"
-        assert cell_text(4) == "Hot"
-        assert "Ваши ручные HUMAN-метки: Hot: 1" in panel._progress_text.text()
+        assert cell_text(3) == "Невыгодное"
+        assert cell_text(4) == "Выгодное"
+        assert "Ваши оценки: Выгодное: 1" in panel._progress_text.text()
         connection.execute("""CREATE TRIGGER reject_test_label BEFORE INSERT ON listing_label_events
                              BEGIN SELECT RAISE(ABORT, 'test failure'); END""")
         connection.commit()
@@ -637,7 +637,7 @@ def test_qt_click_exact_binding_and_failure_no_false_success(tmp_path: Path) -> 
         ) as warn:
             panel._label_buttons[1].click()
             warn.assert_called_once()
-        assert cell_text(4) == "Hot"
+        assert cell_text(4) == "Выгодное"
         assert connection.execute("SELECT COUNT(*) FROM listing_label_events").fetchone() == (1,)
         assert not connection.in_transaction
         assert panel.grab().save(str(tmp_path / "stage7a-feedback.png"))
@@ -660,8 +660,8 @@ def test_qt_empty_feedback_has_explicit_human_summary_and_disabled_actions(tmp_p
         panel.show()
         app.processEvents()
         assert panel._table.rowCount() == 0
-        assert "Ваши ручные HUMAN-метки: Hot: 0" in panel._progress_text.text()
-        assert "HUMAN-метками" in panel._progress.format()
+        assert "Ваши оценки: Выгодное: 0" in panel._progress_text.text()
+        assert "Оценено объявлений:" in panel._progress.format()
         assert all(not button.isEnabled() for button in panel._label_buttons)
         assert not panel._open.isEnabled()
         assert panel._table.columnWidth(0) >= 300
@@ -694,7 +694,7 @@ def test_qt_unbindable_rows_disable_actions(tmp_path: Path) -> None:
             panel._table.selectRow(row)
             app.processEvents()
             assert all(not button.isEnabled() for button in panel._label_buttons)
-            assert "требуется текущая оценка" in panel._binding_text.text()
+            assert "Дождитесь новой оценки системы" in panel._binding_text.text()
         panel._save(ListingLabel.HOT)
         assert connection.execute("SELECT COUNT(*) FROM listing_label_events").fetchone() == (0,)
     finally:

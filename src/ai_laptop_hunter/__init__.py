@@ -1,1 +1,1 @@
-"""AI Laptop Hunter application package."""
+"""Cookie Fresh application; the import namespace is retained for compatibility."""

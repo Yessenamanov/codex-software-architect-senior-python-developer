@@ -1,6 +1,6 @@
 {
-  "name": "ai-laptop-hunter-chrome-collector",
-  "version": "0.2.2",
+  "name": "cookie-fresh-chrome-collector",
+  "version": "0.2.3",
   "private": true,
   "type": "module",
   "scripts": {

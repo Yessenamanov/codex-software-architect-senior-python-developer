@@ -36,7 +36,7 @@ def prepare_models(destination: Path) -> None:
 
 def _download_model(model_name: str, target: Path, expected_files: dict[str, str]) -> None:
     url = f"{BASE_URL}/{model_name}_infer.tar"
-    with tempfile.TemporaryDirectory(prefix="ai-laptop-hunter-ocr-") as temporary_text:
+    with tempfile.TemporaryDirectory(prefix="cookie-fresh-ocr-") as temporary_text:
         temporary = Path(temporary_text)
         archive = temporary / f"{model_name}.tar"
         with urlopen(url, timeout=120) as response, archive.open("wb") as output:

@@ -4,12 +4,21 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from PySide6.QtCore import QLibraryInfo, QTranslator
 from PySide6.QtGui import QFont, QFontDatabase
 from PySide6.QtWidgets import QApplication
 
 
 def apply_application_theme(application: QApplication, font_path: Path) -> None:
-    """Apply one restrained theme without changing platform behavior."""
+    """Apply the product theme and Russian text for Qt's standard dialogs."""
+    translator_name = "cookieFreshRussianQtTranslator"
+    if application.findChild(QTranslator, translator_name) is None:
+        translator = QTranslator(application)
+        translator.setObjectName(translator_name)
+        translations = QLibraryInfo.path(QLibraryInfo.LibraryPath.TranslationsPath)
+        if not translator.load("qtbase_ru", translations):
+            raise RuntimeError("Не удалось загрузить русский перевод диалогов приложения.")
+        application.installTranslator(translator)
     font_id = QFontDatabase.addApplicationFont(str(font_path))
     families = QFontDatabase.applicationFontFamilies(font_id) if font_id >= 0 else []
     family = families[0] if families else "Segoe UI"

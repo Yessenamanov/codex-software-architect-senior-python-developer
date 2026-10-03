@@ -24,6 +24,7 @@ from ai_laptop_hunter.infrastructure.personalization_artifacts import (
     PersonalizationArtifactStore,
     PersonalizationStoreError,
 )
+from ai_laptop_hunter.presentation.display import deal_band_label, format_datetime
 
 
 class PersonalizationPanel(QWidget):
@@ -56,7 +57,7 @@ class PersonalizationPanel(QWidget):
         self._artifacts = QComboBox()
         self._artifacts.setObjectName("personalizationArtifacts")
         self._artifacts.currentIndexChanged.connect(self._candidate_changed)
-        layout.addWidget(QLabel("Локальные артефакты (ID)"))
+        layout.addWidget(QLabel("Сохранённые модели"))
         layout.addWidget(self._artifacts)
         self._candidate_text = self._label(layout, "personalizationCandidate")
         actions = QHBoxLayout()
@@ -75,10 +76,10 @@ class PersonalizationPanel(QWidget):
         self._status = self._label(layout, "personalizationStatus")
         note = self._label(layout, "personalizationNote")
         note.setText(
-            "Метрики описывают сохранённые данные и не гарантируют качество. "
+            "Показатели описывают сохранённые оценки и не гарантируют качество. "
             "Выбор и откат выполняются только по вашему действию, без удаления моделей. "
             "Персональный порядок включается отдельно в Настройках. "
-            "Обучение — ручная операция обслуживания из исходников."
+            "Обучение запускается вручную из исходников приложения."
         )
         layout.addStretch()
         scroll.setWidget(page)
@@ -101,10 +102,11 @@ class PersonalizationPanel(QWidget):
         self._rollback.setEnabled(False)
         self._rollback.setToolTip("Предыдущего выбора нет либо история недоступна.")
         self._training_text.setText("Обучение: модель не выбрана.")
-        self._holdout_text.setText("Holdout: модель не выбрана.")
-        self._health_text.setText("Prospective shadow health: модель не выбрана.")
+        self._holdout_text.setText("Проверка на отложенных оценках: модель не выбрана.")
+        self._health_text.setText("Проверка на новых оценках: модель не выбрана.")
         self._ranking_text.setText(
-            "Ranking в текущем запуске: " + ("включён" if self._ranking_enabled else "выключен")
+            "Персональный порядок в текущем запуске: "
+            + ("включён" if self._ranking_enabled else "выключен")
         )
         try:
             saved = self._settings.current_personalization().ranking_enabled
@@ -119,11 +121,11 @@ class PersonalizationPanel(QWidget):
             )
         self._artifacts.blockSignals(True)
         self._artifacts.clear()
-        self._artifacts.addItem("Выберите ID для явного выбора", None)
+        self._artifacts.addItem("Выберите сохранённую модель", None)
         try:
             ids = self._store.list_ids()
         except (OSError, PersonalizationStoreError):
-            self._candidate_text.setText("Список локальных артефактов недоступен.")
+            self._candidate_text.setText("Список сохранённых моделей недоступен.")
         else:
             for artifact_id in ids:
                 self._artifacts.addItem(artifact_id[:12], artifact_id)
@@ -131,7 +133,7 @@ class PersonalizationPanel(QWidget):
                     self._artifacts.count() - 1, artifact_id, role=Qt.ItemDataRole.ToolTipRole
                 )
             self._candidate_text.setText(
-                f"Локальных артефактов: {len(ids)}." if ids else "Локальных артефактов пока нет."
+                f"Сохранённых моделей: {len(ids)}." if ids else "Сохранённых моделей пока нет."
             )
         self._artifacts.blockSignals(False)
         try:
@@ -140,7 +142,7 @@ class PersonalizationPanel(QWidget):
             self._selected_id = selection.selected_artifact_id
             self._rollback.setEnabled(bool(selection.history))
             self._rollback.setToolTip(
-                "Восстановить предыдущий выбор без удаления артефактов."
+                "Восстановить предыдущий выбор без удаления моделей."
                 if selection.history else "Предыдущего выбора нет."
             )
             if self._selected_id is None:
@@ -153,20 +155,31 @@ class PersonalizationPanel(QWidget):
             metadata = artifact.training_metadata
             counts = metadata.train_class_counts
             self._training_text.setText(
-                f"TRAIN: {metadata.train_count} · HOLDOUT: {metadata.holdout_count}\n"
-                f"Readiness: {artifact.readiness.value} (ориентир, не оценка качества)\n"
-                f"Split cutoff (UTC): {metadata.split_cutoff.astimezone(UTC).isoformat()}\n"
-                f"HUMAN TRAIN: Hot {counts.hot}, Potential {counts.potential}, "
-                f"Ordinary {counts.ordinary}, Bad {counts.bad}"
+                f"Оценок для обучения: {metadata.train_count} · "
+                f"Для проверки: {metadata.holdout_count}\n"
+                "Данных для персонализации: "
+                + {
+                    "technical_only": "пока мало",
+                    "initial_calibration": "достаточно для начальной персонализации",
+                    "meaningful_personalization": "достаточно для более надёжной персонализации",
+                }.get(artifact.readiness.value, "готовность не определена")
+                + " (ориентир, не оценка качества)\n"
+                + f"Граница обучающих данных: {format_datetime(metadata.split_cutoff)}\n"
+                + f"Ваши оценки: {deal_band_label('hot')} {counts.hot}, "
+                + f"{deal_band_label('potential')} {counts.potential}, "
+                + f"{deal_band_label('ordinary')} {counts.ordinary}, "
+                + f"{deal_band_label('bad')} {counts.bad}"
             )
-            self._holdout_text.setText("Holdout\n" + _metrics_text(artifact.holdout_metrics))
+            self._holdout_text.setText(
+                "Проверка на отложенных оценках\n" + _metrics_text(artifact.holdout_metrics)
+            )
         except (PersonalizationStoreError, OSError, ValueError, RecursionError):
             self._selection_valid = False
             self._select.setEnabled(False)
             self._rollback.setEnabled(False)
             self._selection_text.setText(
-                "Выбор модели недоступен: состояние или артефакт повреждён, "
-                "отсутствует либо несовместим. Автоматическое исправление не выполняется."
+                "Выбор модели недоступен: сохранённые данные повреждены, "
+                "отсутствуют либо несовместимы. Автоматическое исправление не выполняется."
             )
             self._selection_text.setToolTip("")
             return
@@ -175,12 +188,12 @@ class PersonalizationPanel(QWidget):
                 artifact_id=artifact.artifact_id, cutoff=datetime.now(UTC)
             )
             self._health_text.setText(
-                f"Prospective shadow health · UTC {report.cutoff.isoformat()}\n"
-                f"Пригодных HUMAN-меток shadow: {report.usable_labelled_count}\n"
+                f"Проверка на новых оценках · {format_datetime(report.cutoff)}\n"
+                f"Пригодных оценок: {report.usable_labelled_count}\n"
                 + _metrics_text(report.metrics)
             )
         except (ApplicationError, sqlite3.Error, OSError, ValueError):
-            self._health_text.setText("Prospective shadow health: данные недоступны.")
+            self._health_text.setText("Проверка на новых оценках: данные недоступны.")
 
     def _candidate_changed(self) -> None:
         artifact_id = self._artifacts.currentData()
@@ -190,9 +203,9 @@ class PersonalizationPanel(QWidget):
         try:
             self._store.load(artifact_id, check_prediction=False)
         except (PersonalizationStoreError, OSError, RecursionError):
-            self._candidate_text.setText("Артефакт отсутствует, повреждён или несовместим.")
+            self._candidate_text.setText("Данные модели отсутствуют, повреждены или несовместимы.")
             return
-        self._candidate_text.setText(f"ID: {artifact_id}")
+        self._candidate_text.setText(f"Модель: {artifact_id[:12]}")
         self._select.setEnabled(self._selection_valid and artifact_id != self._selected_id)
 
     def _select_artifact(self) -> None:
@@ -202,9 +215,9 @@ class PersonalizationPanel(QWidget):
         try:
             self._store.select(artifact_id)
         except (PersonalizationStoreError, OSError, RecursionError):
-            message = "Модель не выбрана: проверьте локальный артефакт и состояние выбора."
+            message = "Модель не выбрана: сохранённые данные недоступны. Обновите список моделей."
         else:
-            message = "Модель выбрана явно. Настройка ranking не изменена."
+            message = "Модель выбрана явно. Настройка персонального порядка не изменена."
         self.refresh()
         self._status.setText(message)
 
@@ -216,18 +229,19 @@ class PersonalizationPanel(QWidget):
         except (PersonalizationStoreError, OSError, RecursionError):
             message = "Откат не выполнен: предыдущий выбор недоступен."
         else:
-            message = "Предыдущий выбор восстановлен. Артефакты сохранены."
+            message = "Предыдущий выбор восстановлен. Модели сохранены."
         self.refresh()
         self._status.setText(message)
 
 
 def _metrics_text(metrics: PersonalizationMetrics | None) -> str:
     if metrics is None:
-        return "Недостаточно данных / нет пригодных примеров; метрики отсутствуют."
+        return "Недостаточно данных: пока нет пригодных оценок для проверки."
     return (
-        f"Примеров: {metrics.example_count} · Accuracy: {metrics.accuracy:.3f}\n"
-        f"Balanced accuracy: {metrics.balanced_accuracy:.3f} · Macro F1: {metrics.macro_f1:.3f}\n"
-        f"Ordinal MAE: {metrics.mean_absolute_ordinal_distance:.3f} · "
-        f"Hot↔Bad: {metrics.catastrophic_disagreement_count} "
-        f"(rate {metrics.catastrophic_disagreement_rate:.3f})"
+        f"Оценок: {metrics.example_count} · Доля совпадений: {metrics.accuracy:.3f}\n"
+        f"Средняя точность по категориям: {metrics.balanced_accuracy:.3f} · "
+        f"Средний F1 по категориям: {metrics.macro_f1:.3f}\n"
+        f"Среднее расхождение в категориях: {metrics.mean_absolute_ordinal_distance:.3f}\n"
+        f"Противоположных оценок: {metrics.catastrophic_disagreement_count} "
+        f"(доля {metrics.catastrophic_disagreement_rate:.3f})"
     )

@@ -232,7 +232,7 @@ def test_listing_ui_filters_reset_page_clear_and_validate(
     assert panel._page == 1
     panel._search.setText("row-0")
     assert panel._page == 0 and panel._model.rowCount() == 1
-    assert panel._model.data(panel._model.index(0, 3)) == "Hot"
+    assert panel._model.data(panel._model.index(0, 3)) == "Выгодное"
     assert not panel._open_source.isEnabled()
     panel._table.selectRow(0)
     assert panel._open_source.isEnabled()

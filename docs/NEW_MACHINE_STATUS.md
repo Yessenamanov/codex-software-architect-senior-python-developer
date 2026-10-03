@@ -1,5 +1,8 @@
 # Continuation on the replacement computer — 2026-09-05
 
+> Historical record. Current product identity is Cookie Fresh. PROJECT_CONTEXT.md
+> supersedes this document; the OLX approval/reference gate was removed on 2026-10-02.
+
 The source was recovered through the authenticated GitHub connector from commit
 `5e590ed2fa456258262032b7cd00a73d577b018a`, including all 129 tracked files.
 The original recent commits were inspected through that connector.
@@ -184,4 +187,4 @@ evidence; ~300 varied labels is a robust evaluation target rather than a prerequ
 bootstrap usefulness. Disappearance is not treated as sale/liquidity evidence, current seed deals
 remain calibration-only until their metadata is sufficient for live comparables, and optional
 cities remain separate markets. See `CURRENT_STATE.md`, `LOGIC_AUDIT_2026-09-28.md`,
-`DEAL_RANKING_ALGORITHM_V1_DRAFT.md`, and `HUNTER_KNOWLEDGE_V1_EXPANDED_DRAFT.md`.
+`DEAL_RANKING_ALGORITHM_V1_DRAFT.md`, and `COOKIE_FRESH_KNOWLEDGE_V1_EXPANDED_DRAFT.md`.

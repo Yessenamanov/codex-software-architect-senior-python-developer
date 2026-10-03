@@ -15,7 +15,7 @@ from PySide6.QtCore import QObject, Qt, QTimer, Signal, Slot
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication, QMessageBox
 
-from ai_laptop_hunter.__about__ import __version__
+from ai_laptop_hunter.__about__ import PRODUCT_NAME, __version__
 from ai_laptop_hunter.application.analysis_worker import AnalysisWorkerRuntime
 from ai_laptop_hunter.application.backup_service import BackupService
 from ai_laptop_hunter.application.chrome_extension_setup import ChromeExtensionSetup
@@ -122,7 +122,7 @@ def main() -> int:
             settings,
         )
     application = QApplication(sys.argv)
-    application.setApplicationName(settings.name)
+    application.setApplicationName(PRODUCT_NAME)
     application.setApplicationVersion(__version__)
     application.setWindowIcon(QIcon(str(runtime.app_icon)))
     apply_application_theme(application, runtime.app_font)
@@ -130,8 +130,8 @@ def main() -> int:
     if settings.desktop.single_instance_enabled and not guard.try_acquire():
         QMessageBox.warning(
             None,
-            settings.name,
-            "AI Laptop Hunter уже запущен. Откройте существующее окно через область уведомлений.",
+            PRODUCT_NAME,
+            "Cookie Fresh уже запущен. Откройте существующее окно через область уведомлений.",
         )
         return 2
     connection: sqlite3.Connection | None = None
@@ -148,9 +148,9 @@ def main() -> int:
                 runtime.legacy_database_candidates,
                 settings.storage.database_path,
             )
-        except PersistenceError as error:
+        except PersistenceError:
             QMessageBox.critical(
-                None, settings.name, f"Не удалось импортировать прежнюю базу:\n{error}"
+                None, PRODUCT_NAME, "Не удалось прочитать прежнюю базу. Исходные данные сохранены."
             )
             return 3
         if legacy_import.source is not None:
@@ -223,11 +223,11 @@ def main() -> int:
         if retention_service.enabled:
             try:
                 retention_result = retention_service.redact_expired()
-            except ApplicationError as error:
+            except ApplicationError:
                 QMessageBox.critical(
                     None,
-                    settings.name,
-                    f"Не удалось применить обязательный срок хранения данных:\n{error}",
+                    PRODUCT_NAME,
+                    "Не удалось применить срок хранения данных. Проверьте настройки и диагностику.",
                 )
                 return 4
             logging.getLogger(__name__).info(

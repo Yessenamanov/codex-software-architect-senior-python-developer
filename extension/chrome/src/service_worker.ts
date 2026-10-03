@@ -9,8 +9,9 @@ import {
 } from "./protocol.js";
 import { CollectorRunController } from "./run_controller.js";
 import { WebSocketRunTransport } from "./run_transport.js";
+import { runStatusText } from "./popup_copy.js";
 
-const CLIENT_VERSION = "0.2.2";
+const CLIENT_VERSION = "0.2.3";
 const TOKEN_KEY = "pairingToken";
 const KEEPALIVE_MILLISECONDS = 20_000;
 const RECONNECT_ALARM = "collector-reconnect";
@@ -47,7 +48,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       detail:
         runStatus === undefined || runStatus.phase === "idle"
           ? detail
-          : `${detail}. ${runStatus.detail}`,
+          : `${detail}. ${runStatusText(runStatus)}`,
       extensionId: chrome.runtime.id,
     });
     return;
@@ -69,7 +70,7 @@ async function connectIfPaired(): Promise<void> {
   const stored = await chrome.storage.local.get([TOKEN_KEY]);
   const token = stored[TOKEN_KEY];
   if (typeof token !== "string" || token.length < 32) {
-    setStatus("unpaired", "Введите код сопряжения из AI Laptop Hunter");
+    setStatus("unpaired", "Введите код сопряжения из Cookie Fresh");
     return;
   }
   connect(token);
@@ -77,7 +78,7 @@ async function connectIfPaired(): Promise<void> {
 
 async function saveTokenAndConnect(token: string): Promise<void> {
   if (incompatibleBuild) {
-    throw new Error("Collector extension is incompatible; reload/update the packaged extension.");
+    throw new Error("Версия расширения устарела. Обновите расширение из Cookie Fresh.");
   }
   if (token.length < 32) {
     throw new Error("Код сопряжения слишком короткий");
@@ -101,13 +102,13 @@ function connect(token: string): void {
     previous.close(1000, "pairing changed");
   }
   clearKeepalive();
-  setStatus("connecting", "Подключение к AI Laptop Hunter…");
+  setStatus("connecting", "Подключение к Cookie Fresh…");
   const candidate = new WebSocket(SERVER_URL);
   socket = candidate;
   socketToken = token;
   const transport = new WebSocketRunTransport((payload) => {
     if (candidate.readyState !== WebSocket.OPEN || socket !== candidate) {
-      throw new Error("Hunter connection is closed");
+      throw new Error("Соединение с Cookie Fresh закрыто");
     }
     candidate.send(payload);
   });
@@ -133,12 +134,12 @@ function connect(token: string): void {
         authenticated = true;
         reconnectAttempt = 0;
         void chrome.alarms.clear(RECONNECT_ALARM);
-        setStatus("connected", `Подключено к Hunter ${message.server_version}`);
+        setStatus("connected", `Подключено к Cookie Fresh ${message.server_version}`);
         startKeepalive(candidate);
         return;
       }
       if (!authenticated) {
-        throw new Error("Hunter sent a command before authentication");
+        throw new Error("Cookie Fresh прислал команду до подключения");
       }
       handleCollectorMessage(message, controller, transport);
     } catch {
@@ -148,14 +149,14 @@ function connect(token: string): void {
           void chrome.alarms.clear(RECONNECT_ALARM);
         }
         setStatus("error", !authenticated
-          ? "Collector extension is incompatible; reload/update the packaged extension."
-          : "Hunter прислал несовместимый ответ");
+          ? "Версия расширения устарела. Обновите расширение из Cookie Fresh."
+          : "Cookie Fresh прислал несовместимый ответ");
       }
       candidate.close(1002, "invalid server message");
     }
   });
   candidate.addEventListener("close", (event: CloseEvent) => {
-    transport.rejectAll("Hunter connection closed");
+    transport.rejectAll("Соединение с Cookie Fresh закрыто");
     const activeRunId = controller.status.runId;
     if (activeRunId !== null) {
       void controller.cancel(activeRunId);
@@ -164,13 +165,13 @@ function connect(token: string): void {
       if (!authenticated && isIncompatibleHandshakeClose(event.code, event.reason)) {
         incompatibleBuild = true;
         void chrome.alarms.clear(RECONNECT_ALARM);
-        setStatus("error", "Collector extension is incompatible; reload/update the packaged extension.");
+        setStatus("error", "Версия расширения устарела. Обновите расширение из Cookie Fresh.");
       }
       socket = undefined;
       socketToken = undefined;
       clearKeepalive();
       if (status !== "error") {
-        setStatus("disconnected", "Hunter недоступен или отклонил подключение");
+        setStatus("disconnected", "Cookie Fresh недоступен или отклонил подключение");
       }
       if (runTransport === transport) {
         runTransport = undefined;
@@ -185,7 +186,7 @@ function connect(token: string): void {
   });
   candidate.addEventListener("error", () => {
     if (socket === candidate) {
-      setStatus("error", "Не удалось подключиться к локальному Hunter");
+      setStatus("error", "Не удалось подключиться к Cookie Fresh");
     }
   });
 }
@@ -210,7 +211,7 @@ function handleCollectorMessage(
   }
   if (message.type === "cancel_run") {
     void controller.cancel(message.run_id).then(() => {
-      transport.rejectAll("Collection run cancelled");
+      transport.rejectAll("Сбор отменён");
     });
   }
 }

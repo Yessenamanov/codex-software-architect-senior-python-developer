@@ -1,10 +1,14 @@
 # -*- mode: python ; coding: utf-8 -*-
 
+import json
 import os
 import sys
 from pathlib import Path
 
 from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs, copy_metadata
+from PyInstaller.utils.win32.versioninfo import (
+    FixedFileInfo, StringFileInfo, StringStruct, StringTable, VarFileInfo, VarStruct, VSVersionInfo,
+)
 
 
 PROJECT_ROOT = Path(SPECPATH).resolve().parent
@@ -40,6 +44,24 @@ os.environ["PATH"] = os.pathsep.join(
 build_manifest = PROJECT_ROOT / "build" / "build_manifest.json"
 if not build_manifest.is_file():
     raise FileNotFoundError(f"Required build identity manifest is missing: {build_manifest}")
+app_version = json.loads(build_manifest.read_text(encoding="utf-8"))["app_version"]
+version_parts = tuple(int(part) for part in app_version.split(".")) + (0,)
+version_info = VSVersionInfo(
+    ffi=FixedFileInfo(filevers=version_parts, prodvers=version_parts, fileType=1),
+    kids=[
+        StringFileInfo([
+            StringTable("040904B0", [
+                StringStruct("FileDescription", "Cookie Fresh"),
+                StringStruct("FileVersion", app_version),
+                StringStruct("InternalName", "Cookie Fresh"),
+                StringStruct("OriginalFilename", "Cookie Fresh.exe"),
+                StringStruct("ProductName", "Cookie Fresh"),
+                StringStruct("ProductVersion", app_version),
+            ]),
+        ]),
+        VarFileInfo([VarStruct("Translation", [1033, 1200])]),
+    ],
+)
 
 datas = [
     (str(PROJECT_ROOT / "config" / "default.toml"), f"{PACKAGE_DESTINATION}/_bundled"),
@@ -133,7 +155,7 @@ executable = EXE(
     analysis.scripts,
     [],
     exclude_binaries=True,
-    name="AI Laptop Hunter",
+    name="Cookie Fresh",
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
@@ -141,6 +163,7 @@ executable = EXE(
     console=False,
     disable_windowed_traceback=False,
     icon=str(PROJECT_ROOT / "resources" / "icons" / "app_icon.ico"),
+    version=version_info,
     argv_emulation=False,
     target_arch=None,
     codesign_identity=None,
@@ -154,5 +177,5 @@ distribution = COLLECT(
     strip=False,
     upx=False,
     upx_exclude=[],
-    name="AI Laptop Hunter",
+    name="Cookie Fresh",
 )

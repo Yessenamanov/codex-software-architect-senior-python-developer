@@ -9,7 +9,7 @@ from pathlib import Path
 
 def installer_errors(path: Path, version: str) -> tuple[str, ...]:
     errors: list[str] = []
-    expected_name = f"ai-laptop-hunter-setup-{version}-windows-x64.exe"
+    expected_name = f"cookie-fresh-setup-{version}-windows-x64.exe"
     if path.name != expected_name:
         errors.append(f"unexpected installer filename: {path.name}")
     if not re.fullmatch(r"(?:0|[1-9]\d*)(?:\.(?:0|[1-9]\d*)){2}", version):

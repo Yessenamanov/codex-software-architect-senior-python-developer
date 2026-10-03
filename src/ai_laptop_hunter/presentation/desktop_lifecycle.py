@@ -6,6 +6,7 @@ from PySide6.QtCore import QObject
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import QApplication, QMenu, QStyle, QSystemTrayIcon
 
+from ai_laptop_hunter.__about__ import PRODUCT_NAME
 from ai_laptop_hunter.config.models import DesktopSettings
 from ai_laptop_hunter.presentation.dashboard_window import DashboardWindow
 
@@ -45,7 +46,7 @@ class DesktopLifecycle(QObject):
     def notify_minimized(self) -> None:
         if self._tray is not None and self._settings.show_minimize_notification:
             self._tray.showMessage(
-                "AI Laptop Hunter",
+                PRODUCT_NAME,
                 "Приложение продолжает работать в области уведомлений.",
                 QSystemTrayIcon.MessageIcon.Information,
                 3000,
@@ -66,11 +67,13 @@ class DesktopLifecycle(QObject):
     def _enable_tray(self) -> None:
         self._application.setQuitOnLastWindowClosed(False)
         self._window.configure_close_to_tray(self._settings.close_to_tray)
-        icon = self._application.style().standardIcon(QStyle.StandardPixmap.SP_ComputerIcon)
+        icon = self._application.windowIcon()
+        if icon.isNull():
+            icon = self._application.style().standardIcon(QStyle.StandardPixmap.SP_ComputerIcon)
         tray = QSystemTrayIcon(icon, self._window)
-        tray.setToolTip("AI Laptop Hunter")
+        tray.setToolTip(PRODUCT_NAME)
         menu = QMenu(self._window)
-        show_action = QAction("Открыть AI Laptop Hunter", menu)
+        show_action = QAction(f"Открыть {PRODUCT_NAME}", menu)
         show_action.triggered.connect(self.show_window)
         exit_action = QAction("Выйти", menu)
         exit_action.triggered.connect(self.exit_application)

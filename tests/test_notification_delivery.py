@@ -22,7 +22,7 @@ def test_dispatcher_marks_accepted_notification_sent(tmp_path: Path) -> None:
     summary = dispatcher.deliver_pending()
 
     assert summary.delivered == 1
-    assert messages[0][0] == "Горячий ноутбук"
+    assert messages[0][0] == "Cookie Fresh — выгодное объявление"
     assert "60 000 ₸" in messages[0][1]
     assert connection.execute("SELECT status FROM notifications").fetchone()[0] == "sent"
     connection.close()

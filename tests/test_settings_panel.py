@@ -72,6 +72,14 @@ def test_ranking_requires_explicit_save_and_preserves_search(tmp_path: Path) -> 
         save = panel.findChild(QPushButton, "savePersonalizationRanking")
         status = panel.findChild(QLabel, "personalizationRankingStatus")
         assert checkbox is not None and save is not None and status is not None
+        assert "Выгодное" in checkbox.text()
+        assert "Перспективное" in checkbox.text()
+        visible = " ".join(label.text() for label in panel.findChildren(QLabel))
+        assert "ranking" not in visible
+        assert "Hot" not in checkbox.text()
+        assert "Potential" not in checkbox.text()
+        assert "Chat ID" not in visible
+        assert "token" not in visible
         assert not checkbox.isChecked()
         checkbox.setChecked(True)
         assert service.current_personalization().ranking_enabled is False

@@ -65,7 +65,7 @@ jobs:
       - name: Upload final installer
         uses: actions/upload-artifact@v7
         with:
-          name: ai-laptop-hunter-release-${{ github.sha }}
+          name: cookie-fresh-release-${{ github.sha }}
           path: |
             artifacts/*setup*.exe
             artifacts/*setup*.exe.sha256

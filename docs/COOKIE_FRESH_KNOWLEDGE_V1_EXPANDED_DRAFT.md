@@ -1,4 +1,4 @@
-# AI Laptop Hunter — Knowledge & Deal Policy v1 (EXPANDED DRAFT)
+# Cookie Fresh — Knowledge & Deal Policy v1 (EXPANDED DRAFT)
 
 Status: approved deal-intelligence design. Stage 1 runtime knowledge and GPU extraction are
 implemented; market pricing, scoring and collector changes remain future work.
@@ -7,7 +7,7 @@ This expands the original owner-review draft into an implementation package. The
 
 ## 1. Product goal
 
-Hunter must be useful from zero human labels. It should scan many OLX summary cards inside the existing bounded/approved collection limits, rank them cheaply, open details only for the best candidates plus a small exploration sample, estimate quick-sale economics, and surface mainly Hot/Potential opportunities.
+Cookie Fresh must be useful from zero human labels. It should scan many OLX summary cards inside the existing bounded/approved collection limits, rank them cheaply, open details only for the best candidates plus a small exploration sample, estimate quick-sale economics, and surface mainly Hot/Potential opportunities.
 
 The user should not have to open the application and manually clear a pile of the first ten listings.
 
@@ -60,7 +60,7 @@ Important rules:
 
 Static files do not contain a table such as “ThinkPad T480 = X KZT”. Those values become stale quickly.
 
-Hunter learns local price distributions from:
+Cookie Fresh learns local price distributions from:
 1. sufficiently complete user-confirmed sold deals (city + actual sale time + comparable hardware);
 2. current same-city asking prices collected from summary/detail evidence.
 

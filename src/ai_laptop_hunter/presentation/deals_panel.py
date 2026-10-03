@@ -29,6 +29,7 @@ from ai_laptop_hunter.infrastructure.repositories.deals import (
     DealListItem,
     SQLiteDealRepository,
 )
+from ai_laptop_hunter.presentation.display import format_datetime, user_message
 
 
 class DealsPanel(QWidget):
@@ -69,7 +70,7 @@ class DealsPanel(QWidget):
                 "Себестоимость",
                 "Продажа",
                 "Прибыль",
-                "ROI",
+                "Доходность",
                 "Статус",
                 "Добавлено",
             ]
@@ -89,7 +90,7 @@ class DealsPanel(QWidget):
         try:
             result = self._seed_importer.import_all(datetime.now(UTC))
         except ValueError as error:
-            QMessageBox.warning(self, "Ошибка импорта", str(error))
+            QMessageBox.warning(self, "Ошибка импорта", user_message(str(error)))
             return
         self.refresh()
         QMessageBox.information(
@@ -119,7 +120,7 @@ class DealsPanel(QWidget):
                 _money(performance.realized_profit_minor),
                 _percent(performance.realized_roi_percent),
                 _status(item.status),
-                item.created_at,
+                format_datetime(item.created_at),
             )
             for column, value in enumerate(values):
                 cell = QTableWidgetItem(value)
@@ -133,7 +134,7 @@ class DealsPanel(QWidget):
         try:
             self._repository.create(dialog.draft(), datetime.now(UTC))
         except ValueError as error:
-            QMessageBox.warning(self, "Некорректная сделка", str(error))
+            QMessageBox.warning(self, "Некорректная сделка", user_message(str(error)))
             return
         self.refresh()
 
@@ -159,7 +160,7 @@ class DealsPanel(QWidget):
                 at=datetime.now(UTC),
             )
         except ValueError as error:
-            QMessageBox.warning(self, "Некорректный результат", str(error))
+            QMessageBox.warning(self, "Некорректный результат", user_message(str(error)))
             return
         self.refresh()
 
@@ -181,7 +182,7 @@ class DealsPanel(QWidget):
                 at=datetime.now(UTC),
             )
         except ValueError as error:
-            QMessageBox.warning(self, "Некорректный расход", str(error))
+            QMessageBox.warning(self, "Некорректный расход", user_message(str(error)))
             return
         self.refresh()
 
@@ -191,7 +192,10 @@ class DealsPanel(QWidget):
             self._note.setText("Выберите сделку, чтобы увидеть журнал изменений.")
             return
         events = self._repository.list_events(item.id)
-        lines = [f"{event.occurred_at}: {_event_text(event)}" for event in events[:8]]
+        lines = [
+            f"{format_datetime(event.occurred_at)}: {_event_text(event)}"
+            for event in events[:8]
+        ]
         self._note.setText("\n".join(lines) or "Журнал изменений пока пуст.")
 
 
@@ -228,6 +232,8 @@ class _DealDialog(QDialog):
         buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel
         )
+        buttons.button(QDialogButtonBox.StandardButton.Save).setText("Сохранить")
+        buttons.button(QDialogButtonBox.StandardButton.Cancel).setText("Отмена")
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         layout.addRow(buttons)
@@ -271,6 +277,8 @@ class _OutcomeDialog(QDialog):
         buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel
         )
+        buttons.button(QDialogButtonBox.StandardButton.Save).setText("Сохранить")
+        buttons.button(QDialogButtonBox.StandardButton.Cancel).setText("Отмена")
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         layout.addRow(buttons)
@@ -290,7 +298,7 @@ class _CostDialog(QDialog):
         layout = QFormLayout(self)
         self._type = QComboBox()
         self._type.addItem("Ремонт", "repair")
-        self._type.addItem("Апгрейд", "upgrade")
+        self._type.addItem("Улучшение", "upgrade")
         self._type.addItem("Резерв риска", "risk_reserve")
         self._type.addItem("Другое", "other")
         self._amount = QLineEdit()
@@ -301,6 +309,8 @@ class _CostDialog(QDialog):
         buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel
         )
+        buttons.button(QDialogButtonBox.StandardButton.Save).setText("Сохранить")
+        buttons.button(QDialogButtonBox.StandardButton.Cancel).setText("Отмена")
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         layout.addRow(buttons)
@@ -338,9 +348,16 @@ def _status(value: str) -> str:
 
 def _event_text(event: DealEvent) -> str:
     if event.event_type == "cost_added":
-        return f"добавлен расход {_money(event.amount_minor)} ({event.cost_type})"
+        return f"добавлен расход {_money(event.amount_minor)} ({_cost_type(event.cost_type)})"
     if event.event_type == "outcome_updated" and event.status is not None:
         return f"результат: {_status(event.status)}, продажа {_money(event.sale_price_minor)}"
     if event.event_type == "created":
         return "сделка создана"
     return "зафиксировано исходное состояние"
+
+
+def _cost_type(value: str | None) -> str:
+    return {
+        "repair": "ремонт", "upgrade": "улучшение",
+        "risk_reserve": "резерв риска", "other": "другое",
+    }.get(value or "", "другое")

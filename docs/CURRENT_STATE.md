@@ -1,40 +1,37 @@
-# Current state — 2026-09-30
+# Cookie Fresh current state — 2026-10-03
 
 This file is the authoritative continuation snapshot. Historical handoff/status files remain useful
 as chronology, but this document supersedes their old branch, release-candidate, live-collector,
 and rating-plan status.
 
-## Repository and installed build
+## Current source candidate
 
-Current working branch:
+Canonical owner decisions and accepted-stage evidence are in `PROJECT_CONTEXT.md`.
+Branch: `fix/live-chrome-pairing-2026-09-15`.
+Cookie Fresh rebrand starting SHA: `34d46ba4c20916d1d12c25641c6f4b1f2d8a8112`;
+the preceding collector corrective is CTO accepted, committed and pushed.
 
-`fix/live-chrome-pairing-2026-09-15`
+Current target identities:
+- Desktop **Cookie Fresh 0.2.2**, executable `Cookie Fresh.exe`.
+- **Cookie Fresh Collector 0.2.3**, build `cookie-fresh-collector-0.2.3-plan-v1`.
+- Protocol **2.0**, contract `summary-detail-plan-v1`; pairing/key/extension ID unchanged.
+- Installer AppId `{5E32976D-A559-4B32-89EF-D5235C6B36D7}` unchanged.
+- Fresh data uses `%LOCALAPPDATA%\Cookie Fresh`; existing `%LOCALAPPDATA%\AI Laptop Hunter`
+  data is reused in place without a rebrand migration, overwrite or deletion.
+- `ai_laptop_hunter` remains the internal Python namespace and DB compatibility filename.
 
-The currently installed Windows test build that passed the live Chrome collection is based on:
+The current outcome is the approved-logo rebrand and Russian user-facing presentation pass.
+Versions identify the source candidate; they do not prove packaged, installed or live acceptance.
+No commit/push, GitHub Actions, release workflow, installer publication or live OLX run is
+allowed in this task. A later combined Windows release gate remains separate.
 
-`b1bfc319febd1d4db89131245f16afe1b9010fc1`
+Stage 5 visible Windows+Chrome Protocol 2.0 acceptance and Stages 6–9 are accepted/closed.
+Preserve the accepted inactive-tab/hydration corrective, one controlled tab, one search page,
+10-card limit, delay/concurrency, city rotation and deterministic/personalization boundaries.
+The current local installed build and loaded Chrome worker are unknown without fresh evidence.
+Do not infer private local configuration from repository defaults.
 
-The deal-intelligence design package began as documentation/draft resources at
-`c4faa4f667be5fc554c57b4c543348655edb7e45`. Stages 1–4B are now implemented. The accepted
-Stage 3 corrective commit is:
-
-`47538936e27a0d4862bb9f1619aa10cfb885d929`
-
-Its GitHub Actions run `36421163991` completed successfully on 2026-09-28: Windows/Python,
-Chrome extension, and Windows packaging all passed. Stage 4B implementation is based on
-`39c655cd7852ce7374ea48cc183fb108397a43ea` with a corrective condition-parser pass.
-Stage 4 is complete. Stage 5 Protocol 2.0 source implementation is complete after corrective;
-visible Windows+Chrome Protocol 2.0 acceptance is still pending. Stage 6 starts only after
-Stage 5 acceptance. The corrective is based on `908a07d2b359f1293ac025362292a552bc73d215`.
-Desktop requires client `0.2.1`, contract `summary-detail-plan-v1`, and build
-`hunter-collector-0.2.1-plan-v1`; stale Stage 5 `0.2.0` is rejected before connected state.
-Pairing tokens and the manifest key/extension ID remain reusable.
-
-Do not infer the user's current local configuration from repository defaults. Source defaults
-remain conservative/disabled where documented; a user's installed configuration is private local
-state and may differ.
-
-## Live collector status
+## Historical live collector evidence
 
 The Windows desktop + authenticated loopback + unpacked Chrome extension path works in a real
 visible Chrome session.
@@ -45,7 +42,7 @@ A live failure on 2026-09-19 was diagnosed exactly:
 - Chrome was still executing an older cached unpacked-extension service worker;
 - the stale extension sent a search-phase progress total based on search count;
 - the desktop correctly rejected that incompatible semantic message and cancelled the run;
-- reloading **AI Laptop Hunter Collector** on `chrome://extensions` loaded the current packaged
+- reloading **AI Laptop Hunter Collector** (the name at that time) on `chrome://extensions` loaded the current packaged
   extension and the live run succeeded.
 
 This was not a pairing/WebSocket disconnect. It exposed a version-discipline defect: protocol
@@ -98,10 +95,12 @@ Implemented now:
 - Hot/Potential views, rating-feedback storage, deals/history, backup/restore, diagnostics,
   retention workflow, packaging, and installer lifecycle tests.
 
-Not implemented yet:
+Accepted later stages (see canonical context for exact SHAs/evidence):
 
-- Hunter pre-ranking and 8+2 exploit/explore selection before detail navigation;
-- automatic/personalized retraining from human labels.
+- Stage 6 deterministic pre-ranking, 8+2 exploit/explore selection and one-city rotation;
+- Stages 7–9 immutable label-bound datasets, manual offline training/artifact lifecycle,
+  shadow observation and explicit opt-in within-band personalized ordering.
+Automatic retraining and automatic activation remain excluded.
 
 Stage 3 remains a pure domain engine. Stage 4A/4B write separate evaluation history and never
 map bands into `advertisements.rating` or `advertisements.analysis_confidence`. Stage 4B uses
@@ -116,8 +115,8 @@ calibration evidence.
 
 Canonical design inputs:
 
-- `docs/HUNTER_KNOWLEDGE_V1_DRAFT.md`
-- `docs/HUNTER_KNOWLEDGE_V1_EXPANDED_DRAFT.md`
+- `docs/COOKIE_FRESH_KNOWLEDGE_V1_DRAFT.md`
+- `docs/COOKIE_FRESH_KNOWLEDGE_V1_EXPANDED_DRAFT.md`
 - `docs/DEAL_RANKING_ALGORITHM_V1_DRAFT.md`
 - `resources/deal_policy.v1.json`
 - `resources/hardware_catalog.v1.json`
@@ -156,8 +155,8 @@ The 2026-09-28 audit found and closed the following design traps in the document
 6. **Defect phrases require positive/context-aware evidence.** A phrase such as “не залит” must
    not trigger a liquid-damage hard reject.
 7. **One-search-page provisional envelope remains binding.** Multiple configured cities must not
-   multiply search-page navigations per run before written authorization allows that. Until then,
-   a multi-city implementation must rotate one selected city/search per run.
+   multiply search-page navigations per run; the accepted implementation rotates one selected
+   city/search per run.
 8. **Breaking transport semantics require a protocol bump.** No future semantic change may remain
    under `1.0` merely because the JSON shape still parses.
 9. **Stages 1–4B are implemented but remain separated by responsibility.** Stage 1 owns validated
@@ -178,28 +177,14 @@ Legacy `[olx_approval]` settings are accepted but ignored. The existing one-sear
 Any summary-ranking implementation must improve which detail pages are selected **inside** the
 authorized/configured navigation budget; it must not use ranking as a reason to increase traffic.
 
-## Next implementation order
+## Current presentation decisions
 
-The deal-intelligence roadmap has seven major stages. Stages 1–4B are implemented locally;
-Stage 4B is complete.
+- Approved compact cookie/radar/laptop mark derived from the owner's PNG; no alternate logo.
+- Russian labels: Выгодное / Перспективное / Обычное / Невыгодное; enum storage unchanged.
+- **Мои оценки** replaces the training-page title; user actions replace internal ML terminology.
+- Stored UTC/ISO dates display in the machine's local timezone as `DD.MM.YYYY HH:MM`.
+- The misleading safe-mode Overview card is removed.
+- The already removed OLX approval/reference/date gate stays removed.
 
-1. **Done — Stage 1:** strict loaders for deal policy and hardware catalog, wheel/PyInstaller
-   assets, packaged-asset validation, safe hardware normalization, and GPU extraction.
-2. **Done — Stage 2:** lightweight summary-market persistence, same-city comparator selection,
-   weighted robust quick-sale ranges, confidence, and limited-coverage reporting.
-3. **Done — Stage 3:** pure deterministic cost reserves, all-in economics, confidence,
-   hard-reject handling, batch scarcity, and explainable Hot/Potential/Ordinary/Bad bands.
-4. **Stage 4 implemented:** 4A versioned evaluation persistence + real Hot/Potential UI; 4B
-   current-snapshot condition/seller evidence and recoverable Hot notifications.
-5. **Source complete after corrective — Stage 5:** collector protocol `2.0`: summary phase ->
-   desktop ordered detail plan -> detail phase, with explicit handshake capability/build identity and stale-client
-   rejection. Local gates verify code; visible Windows+Chrome v2 acceptance is pending.
-6. **Next, only after Stage 5 acceptance — Stage 6:** deterministic Hunter pre-ranking and
-   8+2 exploitation/exploration
-   inside the approved navigation envelope. Stage 5 selects the first configured city/search;
-   Stage 6 owns rotation across enabled cities without adding search pages per run.
-7. **Stage 7:** only after bootstrap behavior is validated, add export/holdout-based personalized
-   calibration from human labels; never train on system-generated labels.
-
-Do not rebuild/release merely because documentation changed. A runtime implementation stage needs
-its own tests and a deliberate Windows build/live acceptance cycle.
+Local source/rendered verification is required for the candidate. Historical CI/live runs above
+are evidence for their original builds only. Do not rebuild/release merely because docs changed.

@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from ai_laptop_hunter.__about__ import PRODUCT_NAME
 from ai_laptop_hunter.application.automation_acceptance import (
     AutomationAcceptanceReport,
     OfflineAutomationAcceptanceService,
@@ -37,6 +38,7 @@ from ai_laptop_hunter.presentation.background_tasks import (
     TaskContext,
     TaskHandle,
 )
+from ai_laptop_hunter.presentation.display import format_datetime, user_message
 
 
 class CollectorPanel(QWidget):
@@ -157,14 +159,9 @@ class CollectorPanel(QWidget):
         pairing.clicked.connect(self._copy_pairing_code)
         layout.addWidget(pairing)
         note = QLabel(
-            "Код вставляется один раз в расширение AI Laptop Hunter. Управляемые вкладки "
+            f"Вставьте код один раз в расширение {PRODUCT_NAME}. Вкладки "
             "открываются последовательно и закрываются после чтения. Безопасная проверка "
             "работает только во временной базе и не открывает OLX."
-            + (
-                f"\nПапка расширения: {extension_setup.extension_directory}"
-                if extension_setup is not None
-                else ""
-            )
         )
         note.setWordWrap(True)
         layout.addWidget(note)
@@ -191,11 +188,13 @@ class CollectorPanel(QWidget):
             "failed": "Ошибка сбора",
             "cancelled": "Проверка отменена",
             "paused": "Приостановлен",
-        }.get(snapshot.state, snapshot.state)
+        }.get(snapshot.state, "Состояние недоступно")
         self._status.setText(f"Статус: {state}")
         last_success = _last_success(snapshot.last_success_at)
         self._last_success.setText(f"Последний успешный сбор: {last_success}")
-        self._error.setText("" if snapshot.error is None else f"Причина: {snapshot.error}")
+        self._error.setText(
+            "" if snapshot.error is None else f"Причина: {user_message(snapshot.error)}"
+        )
         self._run.setEnabled(
             snapshot.enabled
             and snapshot.connected
@@ -215,7 +214,7 @@ class CollectorPanel(QWidget):
             "succeeded": {
                 "target_reached": "Сбор завершён: цель достигнута",
                 "results_exhausted": "Сбор завершён: доступные результаты исчерпаны",
-                "request_budget_exhausted": "Сбор завершён: бюджет запросов исчерпан",
+                "request_budget_exhausted": "Сбор завершён: достигнут лимит запросов",
             }.get(snapshot.exhaustion_reason or "", "Сбор завершён"),
             "failed": "Сбор завершился ошибкой",
             "cancelled": "Сбор отменён",
@@ -303,7 +302,7 @@ class CollectorPanel(QWidget):
 
     def _show_acceptance_progress(self, percent: int, message: str) -> None:
         self._acceptance_progress.setValue(percent)
-        self._acceptance_progress.setFormat(message)
+        self._acceptance_progress.setFormat(user_message(message))
 
     def _show_acceptance_result(self, result: object) -> None:
         if not isinstance(result, AutomationAcceptanceReport):
@@ -315,7 +314,7 @@ class CollectorPanel(QWidget):
         )
 
     def _show_acceptance_error(self, details: str) -> None:
-        self._acceptance_progress.setFormat(f"Ошибка безопасной проверки: {details}")
+        self._acceptance_progress.setFormat(f"Ошибка проверки: {user_message(details)}")
 
     def _finish_offline_acceptance(self) -> None:
         self._acceptance_task = None
@@ -332,7 +331,7 @@ class CollectorPanel(QWidget):
         try:
             state = service.current_automation()
         except ConfigurationError as error:
-            self._automation_status.setText(f"Ошибка настроек: {error}")
+            self._automation_status.setText(f"Ошибка настроек: {user_message(str(error))}")
             self._automation_toggle.setEnabled(False)
             return
         self._automation_state = state
@@ -363,7 +362,7 @@ class CollectorPanel(QWidget):
                 QMessageBox.warning(
                     self,
                     "Автоматизация не включена",
-                    "Сначала установите Chrome и загрузите расширение AI Laptop Hunter.",
+                    f"Сначала установите Chrome и загрузите расширение {PRODUCT_NAME}.",
                 )
                 return
         preferences = (
@@ -384,7 +383,7 @@ class CollectorPanel(QWidget):
         try:
             service.save_automation(preferences)
         except ConfigurationError as error:
-            QMessageBox.warning(self, "Настройки не сохранены", str(error))
+            QMessageBox.warning(self, "Настройки не сохранены", user_message(str(error)))
             return
         if not enabling:
             self._runtime.pause()
@@ -421,7 +420,7 @@ class CollectorPanel(QWidget):
         try:
             action()
         except ExternalServiceError as error:
-            self._setup_status.setText(f"Статус настройки: {error}")
+            self._setup_status.setText(f"Статус настройки: {user_message(str(error))}")
             return
         self._setup_status.setText(f"Статус настройки: {success_message}")
 
@@ -436,4 +435,4 @@ def _last_success(value: datetime | None) -> str:
         return f"{seconds // 60} мин. назад"
     if seconds < 86_400:
         return f"{seconds // 3_600} ч. назад"
-    return value.astimezone().strftime("%d.%m.%Y %H:%M")
+    return format_datetime(value)

@@ -2,7 +2,7 @@
 
 ## 0. Purpose and authority
 
-Project: **AI Laptop Hunter**
+Project: **Cookie Fresh**
 
 This file is the canonical project context for approved facts, constraints, decisions, current durable state, and the next active outcome.
 
@@ -43,7 +43,7 @@ Never publish an inference, hypothesis, stale memory, or historical document as 
 
 ## 2. Repository and current Git state
 
-**FACT — verified 2026-10-02 before final acceptance corrective**
+**FACT — owner-specified starting state for the 2026-10-03 rebrand corrective**
 
 Repository:
 
@@ -53,9 +53,9 @@ Active branch:
 
 `fix/live-chrome-pairing-2026-09-15`
 
-Final acceptance corrective starting HEAD / Stage 10 release source:
+Cookie Fresh rebrand starting HEAD; previous collector corrective CTO accepted, committed and pushed:
 
-`560209ae674479c2be7c48544388cddf305f9e92`
+`34d46ba4c20916d1d12c25641c6f4b1f2d8a8112`
 
 Stage 7C: `ACCEPTED / CLOSED`.
 
@@ -79,7 +79,7 @@ Stage 9: `ACCEPTED / CLOSED`; accepted source
 candidate comparison and model health.
 Stage 10 source/release gate from `560209ae674479c2be7c48544388cddf305f9e92`
 passed automated release verification (owner-supplied acceptance evidence).
-Installed Computer Use QA of AI Laptop Hunter 0.2.0 found no BLOCKER/MAJOR
+Historical installed Computer Use QA of AI Laptop Hunter 0.2.0 found no BLOCKER/MAJOR
 crash or data-loss issue, but found the bounded correctives recorded in section 22.
 Final acceptance: `PENDING` corrective review and new installed verification.
 
@@ -122,7 +122,7 @@ CI success does **not** prove visible live Windows+Chrome acceptance.
 
 ## 4. Product goal
 
-AI Laptop Hunter helps identify laptop resale opportunities using collected marketplace evidence and deterministic deal analysis.
+Cookie Fresh helps identify laptop resale opportunities using collected marketplace evidence and deterministic deal analysis.
 
 Primary owner buying objective:
 1. fast resale;
@@ -322,7 +322,7 @@ Protocol:
 
 Chrome client/package/manifest version:
 
-`0.2.2`
+`0.2.3`
 
 Collector contract:
 
@@ -330,7 +330,7 @@ Collector contract:
 
 Build identity:
 
-`hunter-collector-0.2.2-plan-v1`
+`cookie-fresh-collector-0.2.3-plan-v1`
 
 Required capabilities:
 - `summary_phase`
@@ -406,13 +406,14 @@ Historical live issue:
 Current protection:
 - stale client/build `0.2.0` / `hunter-collector-0.2.0-plan-v1` must be rejected before `connected=True`;
 - old active-tab client/build `0.2.1` / `hunter-collector-0.2.1-plan-v1` is also rejected;
-- required current identity is `0.2.2` / `hunter-collector-0.2.2-plan-v1`;
+- pre-rebrand client/build `0.2.2` / `hunter-collector-0.2.2-plan-v1` is rejected;
+- required current identity is `0.2.3` / `cookie-fresh-collector-0.2.3-plan-v1`;
 - pairing token is preserved;
 - manifest key / extension ID are preserved.
 
 After updating packaged extension:
 1. open `chrome://extensions`;
-2. find AI Laptop Hunter Collector;
+2. find Cookie Fresh Collector;
 3. press **Reload**.
 
 Do not re-pair without evidence that pairing itself is broken.
@@ -907,7 +908,7 @@ see section 9 for its accepted live evidence.
 
 ## 20. Current release-state ledger
 
-As of 2026-10-02:
+Historical ledger as of 2026-10-02 (Cookie Fresh candidate is not released):
 
 - Stage 1: `ACCEPTED`
 - Stage 2: `ACCEPTED`
@@ -972,45 +973,45 @@ Do not infer these from repository defaults or old screenshots.
 
 ## 22. One next outcome
 
-**WIP = 1**
+**WIP = 1 — Cookie Fresh product identity and complete Russian presentation pass.**
 
-**Final acceptance corrective**: background Chrome collection, truthful collector progress,
-bounded SQL Listings filters, current local status and explainable analysis retry diagnostics.
-Final acceptance remains `PENDING`; project is not `LIVE VERIFIED`.
+Owner decisions (2026-10-03):
+- Current product name is **Cookie Fresh**; desktop candidate version is **0.2.2**.
+- The supplied cookie / teal radar / tiny laptop PNG is the approved visual source.
+  Compact PNG/ICO assets are derived from its app-icon mark; the brand board is not UI art.
+- Normal desktop and extension text uses clear Russian. The ratings page is **Мои оценки**;
+  HUMAN, legacy, artifact, shadow, eligibility and raw reason codes stay internal.
+- Display bands are `hot` → **Выгодное**, `potential` → **Перспективное**,
+  `ordinary` → **Обычное**, `bad` → **Невыгодное**. Persisted enum values stay unchanged.
+- Persisted UTC/ISO timestamps display in the machine's local timezone as
+  `DD.MM.YYYY HH:MM` or date-only `DD.MM.YYYY`; ordering/storage are unchanged.
+- Remove the misleading **Безопасный режим сбора OLX** Overview card.
+- The OLX approval/reference/date gate was already removed in the accepted corrective;
+  do not reintroduce it. Legacy `[olx_approval]` is compatibility-only and ignored.
+- Extension is **Cookie Fresh Collector**, version/client **0.2.3**, build
+  `cookie-fresh-collector-0.2.3-plan-v1`; protocol **2.0** and
+  `summary-detail-plan-v1` remain unchanged. Pairing token, manifest key and
+  stable extension ID `khfkkndegceoimingfldmaiheakgdhcc` are preserved.
+- Installer identity remains `{5E32976D-A559-4B32-89EF-D5235C6B36D7}`.
+  Current executable is `Cookie Fresh.exe`; installer output is
+  `cookie-fresh-setup-0.2.2-windows-x64.exe`. Existing installation location is reused.
+- Fresh runtime data uses `%LOCALAPPDATA%\Cookie Fresh`. An existing
+  `%LOCALAPPDATA%\AI Laptop Hunter` root is reused in place to retain DB, configuration,
+  pairing and personalization. No rebrand data migration, overwrite or deletion.
+- Python `ai_laptop_hunter`, its SQLite filename and existing Windows credential identifiers
+  remain legacy internal/compatibility identifiers; they are not the current product name.
+- DealPolicy, economics, seller semantics, HUMAN persistence, dataset/model/ranking math,
+  city rotation, notifications and collector traffic/protocol/hydration remain unchanged.
 
-Owner requirements from installed QA:
-- collector-managed Chrome search/detail tabs must remain inactive when the existing
-  content-script path is safe; collection must not steal the active tab or keyboard focus,
-  so the owner can continue normal Chrome and Windows work;
-- retain exactly one controlled tab and the existing navigation/delay/retry/traffic limits;
-- final collector UI must distinguish detail cards actually read (`detail_count` / `planned_count`)
-  from new/changed snapshots persisted (`processed_count`), preserving the terminal reason;
-- Listings needs compact structured text/city/last-observed-period/price/SYSTEM/eligibility
-  filters before final acceptance, applied in SQL before pagination with shared count/page semantics;
-- the Listings SYSTEM column reads deterministic evaluation bands only from the current global
-  batch, with no historical-batch, HUMAN or personalization fallback;
-- Overview/Getting Started/Privacy reflect effective local runtime/service configuration;
-  Diagnostics explains pending retries and safe failure reasons without repairing OCR behavior.
+This task authorizes source/assets/docs and local verification only: **no commit, push,
+GitHub Actions, release workflow, installer publication or live OLX run**. Installed and
+live acceptance of Cookie Fresh remain pending the later combined Windows release gate.
+Verification results must come from actual checks; previous historical gates do not prove
+this candidate. Final patch is exported against the starting SHA for CTO review.
 
-Corrective candidate: app 0.2.1; Chrome package/client 0.2.2, build
-`hunter-collector-0.2.2-plan-v1`; protocol remains 2.0 and contract `summary-detail-plan-v1`.
-Old active-tab Chrome identity is rejected before connection; pairing token, manifest key,
-stable extension ID, installer AppId and application-data paths remain unchanged.
-No migration, dependency, business/ranking/personalization, geography or traffic change.
-This source task does not authorize commit/push, Actions, installer/release build or live OLX.
-Corrective local verification: 293 targeted Python cases passed, including collector transport/
-runtime, SQL filters and pagination, current evaluation/snapshot identity, HUMAN persistence,
-effective status, diagnostics, startup/shutdown, offscreen UI and personalization boundaries.
-All 29 touched Python/test files passed Ruff and strict mypy; `git diff --check` passed.
-Chrome full typecheck/build/test passed (44 cases); tests execute the bundled content script
-against sanitized hidden-document fixtures with mock Chrome tab lifecycle. This is offline
-source evidence, not proof of installed inactive-tab behavior on real OLX.
-Rendered Listings/Diagnostics/HUMAN panels were inspected. Graphify updated once: 4063 nodes,
-11307 edges; old temporary-directory access and absent SQL-parser warnings remain bounded.
-Local logs contain two OCR inference timeout warnings; the read-only immutable SQLite checkpoint
-contains 13 succeeded jobs and one pending retry (attempt 2), retained reason
-`Analysis paused or cancelled`. Immutable reads exclude WAL; no larger package/OCR defect was
-established, and no failure was cleared or OCR pipeline repaired by this corrective.
+### Historical Stage 10 and collector corrective evidence
+
+The source/installed facts below describe prior stages and are not Cookie Fresh release evidence.
 
 Reuse existing local artifact selection/rollback, persisted training/holdout metadata and
 read-only prospective HUMAN shadow health. Ranking is default OFF; an explicit local settings

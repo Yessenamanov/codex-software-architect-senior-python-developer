@@ -1,4 +1,7 @@
 # AI Laptop Hunter
+
+> Historical record. Current product identity is Cookie Fresh. PROJECT_CONTEXT.md
+> supersedes this document; the OLX approval/reference gate was removed on 2026-10-02.
 ## Software Requirements Specification (SRS)
 
 **Версия:** 1.0  

@@ -10,7 +10,9 @@ from pathlib import Path
 
 from ai_laptop_hunter.domain.errors import ConfigurationError
 
-_APPLICATION_DIRECTORY = "AI Laptop Hunter"
+_APPLICATION_DIRECTORY = "Cookie Fresh"
+# Preserve the complete 0.2.1 state, including pairing, configuration and locks.
+_LEGACY_APPLICATION_DIRECTORY = "AI Laptop Hunter"
 _DATABASE_NAME = "ai_laptop_hunter.sqlite3"
 
 
@@ -83,7 +85,11 @@ def resolve_runtime_paths(
         detected_executable / "chrome-extension",
         detected_source / "extension" / "chrome" / "dist",
     )
-    application_data = Path(local_app_data).expanduser().resolve() / _APPLICATION_DIRECTORY
+    local_root = Path(local_app_data).expanduser().resolve()
+    legacy_root = local_root / _LEGACY_APPLICATION_DIRECTORY
+    application_data = (
+        legacy_root if legacy_root.exists() else local_root / _APPLICATION_DIRECTORY
+    )
     target_database = application_data / "data" / _DATABASE_NAME
     candidates = _unique_existing_candidates(
         (

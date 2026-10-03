@@ -53,7 +53,7 @@ class TelegramSetupService:
         credentials = TelegramCredentials(token, chat_id)
         self._client.send_text(
             credentials,
-            "✅ AI Laptop Hunter подключён. Telegram-уведомления будут приходить сюда.",
+            "✅ Cookie Fresh подключён. Telegram-уведомления будут приходить сюда.",
         )
         self._credential_store.save(credentials)
         if self._connected is not None:

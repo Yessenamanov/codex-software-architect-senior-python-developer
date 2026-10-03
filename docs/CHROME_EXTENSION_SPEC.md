@@ -1,16 +1,16 @@
-# AI Laptop Hunter Chrome Collector — technical specification
+# Cookie Fresh Collector — technical specification
 
-Status: Stage 4 complete; Stage 5 source implementation complete after corrective;
-visible Windows+Chrome Protocol 2.0 acceptance pending. Stage 6 starts only after Stage 5 acceptance.
+Status: Stages 5–9 accepted/closed. Current source candidate: Cookie Fresh Collector 0.2.3;
+Cookie Fresh installed/live acceptance is pending the separately authorized release gate.
 The prior protocol 1.0 collector was live-tested; its stale-worker incident is documented below.
 Decision date: 2026-09-05  
-Owner: AI Laptop Hunter  
+Owner: Cookie Fresh
 Target: Google Chrome on Windows 10/11, Manifest V3
 
 ## 1. Product objective
 
 Build a private Chrome extension that discovers new OLX.kz laptop listings without daily
-user input and sends verified observations to the local AI Laptop Hunter desktop
+user input and sends verified observations to the local Cookie Fresh desktop
 application. The desktop application remains the system of record and owns persistence,
 seller filtering, OCR, analysis, scoring, history, and notifications.
 
@@ -20,8 +20,8 @@ proxies, or send browsing data to any remote service operated by this project.
 
 ## 2. Definition of done
 
-The collector is complete when a user can configure searches in AI Laptop Hunter, leave
-Chrome and Hunter running, and receive one durable observation for every newly discovered
+The collector is complete when a user can configure searches in Cookie Fresh, leave
+Chrome and Cookie Fresh running, and receive one durable observation for every newly discovered
 eligible OLX listing without opening or pasting URLs manually. Duplicate page visits must
 not create duplicate advertisements or notifications. A changed price must create price
 history. Collection failures must be visible and recoverable without database corruption.
@@ -29,7 +29,7 @@ history. Collection failures must be visible and recoverable without database co
 ## 3. System boundary
 
 ```text
-AI Laptop Hunter scheduler
+Cookie Fresh scheduler
         |
         | authenticated loopback protocol
         v
@@ -50,7 +50,7 @@ desktop ingestion -> seller gate -> images/OCR -> analysis -> score -> notificat
 
 - Receive enabled search definitions from the desktop application.
 - Schedule or accept collection runs while Chrome is running.
-- Reuse only a dedicated Chrome profile created for AI Laptop Hunter.
+- Reuse only a dedicated Chrome profile created for Cookie Fresh.
 - Open one controlled search/detail tab at a time by default.
 - Extract only fields proven against retained, anonymized fixtures.
 - Detect login walls, consent pages, CAPTCHA, HTTP denial, incomplete DOM, and selector
@@ -87,11 +87,12 @@ must not be committed unless the release process explicitly changes that policy.
 
 ### 5.1 Chosen design
 
-Use a loopback WebSocket endpoint owned by AI Laptop Hunter, bound only to
+Use a loopback WebSocket endpoint owned by Cookie Fresh, bound only to
 `127.0.0.1` on a configured fixed port. A dynamic port isn't used because a Chrome
 extension cannot read the desktop application's private filesystem to discover it. The
 desktop creates a random long-lived pairing token in its private
-`%LOCALAPPDATA%\AI Laptop Hunter` runtime directory. During one-time setup, the user pairs
+selected runtime directory (`%LOCALAPPDATA%\Cookie Fresh` on fresh installs, or the
+existing `%LOCALAPPDATA%\AI Laptop Hunter` root on upgrades). During one-time setup, the user pairs
 the extension through the desktop UI; the extension stores the token in
 `chrome.storage.local`. The token is never committed, logged, placed in URLs, or stored in
 SQLite.
@@ -132,16 +133,16 @@ are mandatory.
 
 A breaking schema **or semantic** change requires a protocol-version bump. The 2026-09-19 live
 mixed-version incident showed why: a stale cached service worker could still authenticate while
-using older progress semantics. Protocol 2.0 requires client version `0.2.1`, contract
-`summary-detail-plan-v1`, build `hunter-collector-0.2.1-plan-v1`, and capabilities
+using older progress semantics. Protocol 2.0 requires client version `0.2.3`, contract
+`summary-detail-plan-v1`, build `cookie-fresh-collector-0.2.3-plan-v1`, and capabilities
 `summary_phase`, `ordered_detail_plan`, `strict_detail_plan`. Incompatibility rejects the hello
 before connection and run start; the loaded extension stops reconnecting and asks for reload/update.
 
 ## 6. Collection workflow
 
-1. Hunter starts the loopback endpoint and scheduler.
+1. Cookie Fresh starts the loopback endpoint and scheduler.
 2. The extension connects and authenticates with the exact current client/build identity.
-3. At the requested interval, Hunter creates a durable run ID.
+3. At the requested interval, Cookie Fresh creates a durable run ID.
 4. The extension visits one configured search URL in a controlled tab.
 5. The search script waits for a proven completion condition, then extracts visible cards.
 6. The extension submits every valid unique summary and receives `summary_ack`; desktop persists
@@ -176,8 +177,9 @@ Initial defaults must be conservative and configurable in the desktop applicatio
   requires the user to resolve a browser challenge normally before collection resumes.
 
 These defaults are operational safeguards, not a claim of permission from OLX. The
-collector must remain disabled by default until current OLX pages have been captured as
-anonymized fixtures and the user-facing experimental-source notice is implemented.
+current fixture-backed collector enables fresh defaults after authenticated pairing and
+extension loading. The owner removed the approval/reference gate on 2026-10-02; this does
+not change the operational limits or authorize new traffic in this source task.
 
 ## 8. Data and privacy
 
@@ -329,7 +331,7 @@ Within the same configured/authorized navigation envelope:
    processed, and the fixed configured detail budget. UI completed/total always means processed
    details/detail budget. Completion reports all counts and exhaustion reason.
 
-Stage 6 will add deterministic Hunter pre-ranking and, for a detail target of 10, 8 exploitation
+Stage 6 will add deterministic Cookie Fresh pre-ranking and, for a detail target of 10, 8 exploitation
 + 2 exploration slots.
 If fewer eligible candidates exist, unused slots remain unused; the extension must not create
 extra navigation merely to fill a quota.

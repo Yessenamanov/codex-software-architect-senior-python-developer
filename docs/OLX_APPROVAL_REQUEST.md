@@ -1,5 +1,8 @@
 # Request to OLX
 
+> Historical record. Current product identity is Cookie Fresh. PROJECT_CONTEXT.md
+> supersedes this document; the OLX approval/reference gate was removed on 2026-10-02.
+
 Status: **accepted by the official OLX Kazakhstan Help Center form on 2026-09-08; awaiting written response**.
 
 > Post-submission note (2026-09-28; not part of the message that was sent): the request below

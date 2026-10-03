@@ -107,9 +107,9 @@ def test_dashboard_constructs_all_tabs_offscreen(tmp_path: Path) -> None:
         assert tabs.count() == 16
         assert tabs.tabText(0) == "Обзор"
         assert tabs.tabText(1) == "Начало работы"
-        assert tabs.tabText(2) == "Горячие"
-        assert tabs.tabText(3) == "Потенциальные"
-        assert tabs.tabText(5) == "Обучение рейтинга"
+        assert tabs.tabText(2) == "Выгодные"
+        assert tabs.tabText(3) == "Перспективные"
+        assert tabs.tabText(5) == "Мои оценки"
         assert tabs.tabText(6) == "Персонализация"
         assert tabs.tabText(7) == "История цен"
         assert tabs.tabText(11) == "Настройки"
@@ -120,7 +120,10 @@ def test_dashboard_constructs_all_tabs_offscreen(tmp_path: Path) -> None:
         assert collector_page.findChild(QWidget, "collectorContent") is not None
         assert "QWidget#collectorContent" in application.styleSheet()
         assert tabs.tabText(14) == "Конфиденциальность"
-        assert window.windowTitle() == "AI Laptop Hunter 0.2.1"
+        assert window.windowTitle() == "Cookie Fresh 0.2.2"
+        visible_labels = "\n".join(label.text() for label in window.findChildren(QLabel))
+        for forbidden in ("AI Laptop Hunter", "HUMAN", "Безопасный режим сбора OLX"):
+            assert forbidden not in visible_labels
         navigation = window.findChild(QListWidget, "navigation")
         assert navigation is not None
         assert navigation.count() == tabs.count()
@@ -136,7 +139,9 @@ def test_dashboard_constructs_all_tabs_offscreen(tmp_path: Path) -> None:
         backup_page = tabs.widget(13)
         assert backup_page is not None
         backup_buttons = {button.text() for button in backup_page.findChildren(QPushButton)}
-        assert backup_buttons == {"Создать копию сейчас", "Восстановить из файла"}
+        assert backup_buttons == {
+            "Создать копию сейчас", "Восстановить из файла", "Открыть папку копий",
+        }
         window.resize(800, 600)
         window.show()
         application.processEvents()
@@ -158,7 +163,7 @@ def test_dashboard_constructs_all_tabs_offscreen(tmp_path: Path) -> None:
             assert tabs.currentIndex() == index
         navigation.setCurrentRow(6)
         selection = window.findChild(QLabel, "personalizationSelection")
-        assert selection is not None and "повреждён" in selection.text()
+        assert selection is not None and "повреждены" in selection.text()
         assert window.grab().save(str(tmp_path / "stage10-dashboard.png"))
         hidden_events: list[bool] = []
         window.hidden_to_tray.connect(lambda: hidden_events.append(True))

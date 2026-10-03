@@ -37,6 +37,7 @@ from ai_laptop_hunter.infrastructure.repositories.personalization import (
     SQLitePersonalizationRepository,
 )
 from ai_laptop_hunter.infrastructure.sqlite import initialize_database
+from ai_laptop_hunter.presentation.display import format_datetime
 from ai_laptop_hunter.presentation.personalization_panel import PersonalizationPanel
 
 
@@ -115,14 +116,22 @@ def test_explicit_select_refresh_and_rollback_reuse_store_without_enabling_ranki
         select.assert_called_once_with(first)
         assert first[:12] in _text(panel, "personalizationSelection")
         assert "выбрана явно" in _text(panel, "personalizationStatus")
-        assert "TRAIN: 2" in _text(panel, "personalizationTraining")
-        assert "HOLDOUT: 0" in _text(panel, "personalizationTraining")
-        assert "technical_only" in _text(panel, "personalizationTraining")
-        assert "2026-09-01T00:00:00+00:00" in _text(panel, "personalizationTraining")
-        assert "Hot 1, Potential 0, Ordinary 0, Bad 1" in _text(panel, "personalizationTraining")
+        assert "Оценок для обучения: 2" in _text(panel, "personalizationTraining")
+        assert "Для проверки: 0" in _text(panel, "personalizationTraining")
+        assert "Данных для персонализации: пока мало" in _text(panel, "personalizationTraining")
+        assert format_datetime("2026-09-01T00:00:00+00:00") in _text(
+            panel, "personalizationTraining"
+        )
+        assert "Выгодное 1, Перспективное 0, Обычное 0, Невыгодное 1" in _text(
+            panel, "personalizationTraining"
+        )
         assert "Недостаточно данных" in _text(panel, "personalizationHoldout")
-        assert "HUMAN-меток shadow: 0" in _text(panel, "personalizationHealth")
+        assert "Пригодных оценок: 0" in _text(panel, "personalizationHealth")
         assert "Недостаточно данных" in _text(panel, "personalizationHealth")
+        visible = " ".join(label.text() for label in panel.findChildren(QLabel))
+        for internal in ("HUMAN", "shadow", "TRAIN", "HOLDOUT", "technical_only", "Hot", "Bad"):
+            assert internal not in visible
+        assert "2026-09-01T" not in visible
         _choose(panel, first)
         assert not _button(panel, "personalizationSelect").isEnabled()
         _choose(panel, second)
@@ -172,7 +181,7 @@ def test_broken_optional_state_is_read_only_and_controls_fail_closed(
     before = state.read_bytes()
     try:
         panel = _panel(tmp_path, connection)
-        assert "повреждён" in _text(panel, "personalizationSelection")
+        assert "повреждены" in _text(panel, "personalizationSelection")
         assert not _button(panel, "personalizationRollback").isEnabled()
         assert not _button(panel, "personalizationSelect").isEnabled()
         panel.refresh()
@@ -196,7 +205,7 @@ def test_corrupt_candidate_cannot_be_selected_and_action_revalidates_missing_fil
         panel = _panel(tmp_path, connection)
         _choose(panel, artifact_id)
         assert not _button(panel, "personalizationSelect").isEnabled()
-        assert "повреждён" in _text(panel, "personalizationCandidate")
+        assert "повреждены" in _text(panel, "personalizationCandidate")
         path.write_bytes(raw)
         panel.refresh()
         _choose(panel, artifact_id)
@@ -235,11 +244,11 @@ def test_holdout_and_health_show_real_human_metrics_with_no_writes_or_prediction
     panel = _panel(tmp_path, database)
     try:
         panel.refresh()
-        assert "Hot↔Bad: 1 (rate 1.000)" in _text(panel, "personalizationHoldout")
-        assert "HUMAN-меток shadow: 1" in _text(panel, "personalizationHealth")
-        assert "Accuracy: 1.000" in _text(panel, "personalizationHealth")
-        assert "Macro F1: 0.250" in _text(panel, "personalizationHealth")
-        assert "Hot↔Bad: 0 (rate 0.000)" in _text(panel, "personalizationHealth")
+        assert "Противоположных оценок: 1 (доля 1.000)" in _text(panel, "personalizationHoldout")
+        assert "Пригодных оценок: 1" in _text(panel, "personalizationHealth")
+        assert "Доля совпадений: 1.000" in _text(panel, "personalizationHealth")
+        assert "Средний F1 по категориям: 0.250" in _text(panel, "personalizationHealth")
+        assert "Противоположных оценок: 0 (доля 0.000)" in _text(panel, "personalizationHealth")
         predict.assert_not_called()
         assert database.total_changes == writes
         assert (tmp_path / "personalization/selection.json").read_bytes() == before
@@ -307,9 +316,9 @@ def test_health_empty_and_failure_states_do_not_invent_metrics(tmp_path: Path, s
         if state == "health_unavailable":
             assert "данные недоступны" in health
         else:
-            assert "HUMAN-меток shadow: 0" in health
+            assert "Пригодных оценок: 0" in health
             assert "Недостаточно данных" in health
-        assert "Accuracy:" not in health
+        assert "Доля совпадений:" not in health
         assert artifact_id[:12] in _text(panel, "personalizationSelection")
         assert _button(panel, "personalizationRollback").isEnabled()
         panel.close()

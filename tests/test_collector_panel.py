@@ -94,7 +94,7 @@ def test_collector_panel_final_success_distinguishes_read_and_changed(
     ("state", "reason", "outcome"),
     [
         ("succeeded", "results_exhausted", "доступные результаты исчерпаны"),
-        ("succeeded", "request_budget_exhausted", "бюджет запросов исчерпан"),
+        ("succeeded", "request_budget_exhausted", "достигнут лимит запросов"),
         ("failed", None, "Сбор завершился ошибкой"),
         ("cancelled", None, "Сбор отменён"),
     ],
@@ -263,6 +263,8 @@ def test_collector_panel_can_toggle_automation_without_approval(
         labels = " ".join(label.text() for label in panel.findChildren(QLabel))
         assert "ответ OLX" not in labels
         assert "письмен" not in labels
+        assert "AI Laptop Hunter" not in labels
+        assert "Папка расширения:" not in labels
         assert panel.findChild(QPushButton, "copyPairingCodeButton") is not None
         assert toggle is not None
         assert service.current_automation().enabled
@@ -281,6 +283,21 @@ def test_collector_panel_can_toggle_automation_without_approval(
         state = service.current_automation()
         assert state.enabled is False
         assert toggle.text() == "Включить автоматизацию"
+    finally:
+        panel.shutdown()
+        panel.close()
+
+
+def test_collector_panel_hides_technical_error_and_unknown_state(tmp_path: Path) -> None:
+    application = QApplication.instance() or QApplication([])
+    runtime = ChromeCollectorRuntime(load_settings(Path("config/default.toml")), tmp_path)
+    runtime._replace_snapshot(state="unknown_state", error="Collector run city is missing")
+    panel = CollectorPanel(runtime)
+    try:
+        assert "unknown_state" not in panel._status.text()
+        assert "Collector run city is missing" not in panel._error.text()
+        assert "Причина:" in panel._error.text()
+        application.processEvents()
     finally:
         panel.shutdown()
         panel.close()

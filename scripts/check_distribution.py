@@ -27,7 +27,12 @@ REQUIRED_EXTENSION_FILES = frozenset(
         "popup.css",
         "popup.html",
         "popup.js",
+        "popup_copy.js",
         "service_worker.js",
+        "icons/icon16.png",
+        "icons/icon32.png",
+        "icons/icon48.png",
+        "icons/icon128.png",
     }
 )
 REQUIRED_OCR_MODELS = frozenset(
@@ -42,9 +47,9 @@ _SHORT_SHA_PATTERN = re.compile(r"^[0-9a-f]{12}$")
 
 def distribution_errors(distribution: Path) -> tuple[str, ...]:
     errors: list[str] = []
-    executable = distribution / "AI Laptop Hunter.exe"
+    executable = distribution / "Cookie Fresh.exe"
     if not executable.is_file() or executable.stat().st_size == 0:
-        errors.append("missing non-empty AI Laptop Hunter.exe")
+        errors.append("missing non-empty Cookie Fresh.exe")
     bundled = distribution / "_internal" / "ai_laptop_hunter" / "_bundled"
     found_assets = (
         {path.name for path in bundled.iterdir() if path.is_file()} if bundled.is_dir() else set()
@@ -52,6 +57,8 @@ def distribution_errors(distribution: Path) -> tuple[str, ...]:
     missing_assets = REQUIRED_FILES - found_assets
     if missing_assets:
         errors.append(f"missing runtime assets: {sorted(missing_assets)}")
+    if not any(distribution.rglob("qtbase_ru.qm")):
+        errors.append("missing Russian Qt dialog translation (qtbase_ru.qm)")
     manifests = tuple(distribution.rglob("build_manifest.json"))
     if len(manifests) == 1:
         errors.extend(_build_manifest_errors(manifests[0]))
@@ -82,7 +89,7 @@ def distribution_errors(distribution: Path) -> tuple[str, ...]:
         errors.append(f"missing bundled OCR models: {sorted(missing_models)}")
     extension = distribution / "chrome-extension"
     extension_files = (
-        {path.name for path in extension.iterdir() if path.is_file()}
+        {path.relative_to(extension).as_posix() for path in extension.rglob("*") if path.is_file()}
         if extension.is_dir()
         else set()
     )

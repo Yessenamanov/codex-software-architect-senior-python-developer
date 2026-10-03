@@ -21,7 +21,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from ai_laptop_hunter.__about__ import __version__
+from ai_laptop_hunter.__about__ import PRODUCT_NAME, __version__
 from ai_laptop_hunter.application.backup_service import BackupService
 from ai_laptop_hunter.application.chrome_extension_setup import ChromeExtensionSetup
 from ai_laptop_hunter.application.collector_runtime import ChromeCollectorRuntime
@@ -93,7 +93,7 @@ class DashboardWindow(QMainWindow):
         self._first_run_service = first_run_service
         self._close_to_tray = False
         self._exit_requested = False
-        self.setWindowTitle(f"AI Laptop Hunter {__version__}")
+        self.setWindowTitle(f"{PRODUCT_NAME} {__version__}")
         self.resize(1280, 760)
         tabs = QTabWidget(self)
         tabs.setObjectName("contentTabs")
@@ -115,12 +115,12 @@ class DashboardWindow(QMainWindow):
         self._hot = OpportunitiesPanel(
             deal_evaluation_repository,
             band="hot",
-            empty_message="Горячих объявлений пока нет.",
+            empty_message="Выгодных объявлений пока нет.",
         )
         self._potential = OpportunitiesPanel(
             deal_evaluation_repository,
             band="potential",
-            empty_message="Потенциально выгодных объявлений пока нет.",
+            empty_message="Перспективных объявлений пока нет.",
         )
         self._price_history = PriceHistoryPanel(listing_repository)
         self._backups = BackupPanel(backup_service)
@@ -134,10 +134,10 @@ class DashboardWindow(QMainWindow):
         )
         tabs.addTab(self._overview, "Обзор")
         tabs.addTab(self._first_run, "Начало работы")
-        tabs.addTab(self._hot, "Горячие")
-        tabs.addTab(self._potential, "Потенциальные")
+        tabs.addTab(self._hot, "Выгодные")
+        tabs.addTab(self._potential, "Перспективные")
         tabs.addTab(self._listings, "Объявления")
-        tabs.addTab(self._rating_feedback, "Обучение рейтинга")
+        tabs.addTab(self._rating_feedback, "Мои оценки")
         tabs.addTab(self._personalization, "Персонализация")
         tabs.addTab(self._price_history, "История цен")
         tabs.addTab(self._calculator, "Оценка сделки")
@@ -208,19 +208,6 @@ class DashboardWindow(QMainWindow):
         for column in range(3):
             cards.setColumnStretch(column, 1)
         layout.addLayout(cards)
-        banner = QFrame()
-        banner.setObjectName("infoBanner")
-        banner_layout = QVBoxLayout(banner)
-        banner_layout.setContentsMargins(18, 14, 18, 14)
-        banner_title = QLabel("Безопасный режим сбора OLX")
-        banner_title.setObjectName("infoTitle")
-        banner_layout.addWidget(banner_title)
-        note = QLabel()
-        self._collection_note = note
-        note.setObjectName("mutedText")
-        note.setWordWrap(True)
-        banner_layout.addWidget(note)
-        layout.addWidget(banner)
         refresh = QPushButton("Обновить показатели")
         refresh.setProperty("primary", True)
         refresh.clicked.connect(self.refresh_overview)
@@ -240,7 +227,7 @@ class DashboardWindow(QMainWindow):
 
         sidebar = QFrame(shell)
         sidebar.setObjectName("sidebar")
-        sidebar.setFixedWidth(218)
+        sidebar.setFixedWidth(242)
         sidebar_layout = QVBoxLayout(sidebar)
         sidebar_layout.setContentsMargins(18, 22, 18, 18)
         sidebar_layout.setSpacing(14)
@@ -252,7 +239,7 @@ class DashboardWindow(QMainWindow):
         icon_label.setFixedSize(46, 46)
         brand.addWidget(icon_label)
         brand_text = QVBoxLayout()
-        name = QLabel("AI Laptop Hunter")
+        name = QLabel(PRODUCT_NAME)
         name.setObjectName("brandName")
         caption = QLabel("Выгодные ноутбуки")
         caption.setObjectName("brandCaption")
@@ -307,19 +294,6 @@ class DashboardWindow(QMainWindow):
         return value, hint
 
     def refresh_overview(self) -> None:
-        enabled = (
-            self._first_run_service.status().olx_mode_enabled
-            if self._collector_runtime is None
-            else self._collector_runtime.snapshot().enabled
-        )
-        self._collection_note.setText(
-            (
-                "Сбор OLX включён в текущем локальном режиме. "
-                if enabled
-                else "Сбор OLX отключён в текущем локальном режиме. "
-            )
-            + "Интерфейс не покупает товары и не связывается с продавцами."
-        )
         stats = self._dashboard_repository.statistics()
         self._listing_value.setText(str(stats.listings_total))
         self._listing_hint.setText(f"{stats.listings_eligible} допущено к анализу")
@@ -331,7 +305,7 @@ class DashboardWindow(QMainWindow):
         self._notification_hint.setText("Будут доставлены без повторов")
         self._seller_value.setText(str(stats.sellers_total))
         self._seller_hint.setText(
-            f"Blacklist {stats.sellers_blacklisted} · Whitelist {stats.sellers_whitelisted}"
+            f"Заблокировано: {stats.sellers_blacklisted} · Разрешено: {stats.sellers_whitelisted}"
         )
         self._filter_value.setText(str(stats.listings_filtered))
         self._filter_hint.setText(f"Вероятно коммерческих: {stats.sellers_likely_commercial}")
@@ -397,11 +371,11 @@ def _money(value: int) -> str:
 _PAGE_SUBTITLES = {
     "Обзор": "Главные показатели и состояние локальной базы",
     "Начало работы": "Проверка локальной настройки и текущего режима OLX",
-    "Горячие": "Объявления с сильной экономикой по проверяемой политике оценки сделок",
-    "Потенциальные": "Выгодные варианты с неизвестными данными, требующие проверки",
+    "Выгодные": "Объявления с привлекательной ценой и ожидаемой прибылью",
+    "Перспективные": "Варианты, требующие дополнительной проверки",
     "Объявления": "Все собранные записи и причины фильтрации",
-    "Обучение рейтинга": "HUMAN-метки для явного ручного обучения персонализации",
-    "Персонализация": "Явный выбор локальной модели и описательные метрики по HUMAN-меткам",
+    "Мои оценки": "Ваши решения для персонализации объявлений",
+    "Персонализация": "Выбор персональной модели и проверка её качества",
     "История цен": "Проверенные изменения цены без перезаписи истории",
     "Оценка сделки": "Расчёт безопасной цены покупки, расходов и прибыли",
     "Продавцы": "Ручные решения и объяснимая фильтрация продавцов",

@@ -5,15 +5,15 @@ param(
 
 $ErrorActionPreference = "Stop"
 $projectRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
-$specPath = Join-Path $projectRoot "packaging\ai_laptop_hunter.spec"
+$specPath = Join-Path $projectRoot "packaging\cookie_fresh.spec"
 $buildRoot = Join-Path $projectRoot "build"
 $distributionRoot = Join-Path $projectRoot "dist"
-$distribution = Join-Path $distributionRoot "AI Laptop Hunter"
+$distribution = Join-Path $distributionRoot "Cookie Fresh"
 $extensionRoot = Join-Path $projectRoot "extension\chrome"
 $extensionDistribution = Join-Path $extensionRoot "dist"
 $packagedExtension = Join-Path $distribution "chrome-extension"
 $artifacts = Join-Path $projectRoot "artifacts"
-$archive = Join-Path $artifacts "ai-laptop-hunter-windows-x64.zip"
+$archive = Join-Path $artifacts "cookie-fresh-windows-x64.zip"
 $hashFile = "$archive.sha256"
 $manifestPath = Join-Path $buildRoot "build_manifest.json"
 $identityOutput = Join-Path $buildRoot "packaged-build-info.json"
@@ -71,7 +71,7 @@ try {
     & $PythonExecutable -m PyInstaller --noconfirm --clean $specPath
     if ($LASTEXITCODE -ne 0) { throw "PyInstaller build failed" }
 
-    $packagedExecutable = Join-Path $distribution "AI Laptop Hunter.exe"
+    $packagedExecutable = Join-Path $distribution "Cookie Fresh.exe"
     if (-not (Test-Path -LiteralPath $packagedExecutable)) {
         throw "PyInstaller did not produce the expected executable"
     }
@@ -81,7 +81,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "Windows distribution validation failed" }
 
     if (Test-Path -LiteralPath $identityOutput) { Remove-Item -LiteralPath $identityOutput -Force }
-    # AI Laptop Hunter.exe is a windowed PyInstaller executable. PowerShell's native
+    # Cookie Fresh.exe is a windowed PyInstaller executable. PowerShell's native
     # invocation semantics do not provide a reliable process-completion boundary for GUI
     # executables, so waiting explicitly is part of the build-identity file contract.
     $identityProcess = Start-Process -FilePath $packagedExecutable `

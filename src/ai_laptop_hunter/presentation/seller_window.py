@@ -28,6 +28,7 @@ from ai_laptop_hunter.infrastructure.repositories.sellers import (
     SellerListItem,
     SQLiteSellerRepository,
 )
+from ai_laptop_hunter.presentation.display import format_datetime, seller_reason
 
 
 class SellerPanel(QWidget):
@@ -53,8 +54,8 @@ class SellerPanel(QWidget):
         self._filter.addItem("Все", "all")
         self._filter.addItem("Частники", "private")
         self._filter.addItem("Вероятно коммерческие", "likely_commercial")
-        self._filter.addItem("Blacklist", "blacklist")
-        self._filter.addItem("Whitelist", "whitelist")
+        self._filter.addItem("Заблокированные", "blacklist")
+        self._filter.addItem("Разрешённые", "whitelist")
         self._filter.currentIndexChanged.connect(self.refresh)
         controls.addWidget(self._filter)
         controls.addStretch()
@@ -69,7 +70,7 @@ class SellerPanel(QWidget):
                 "Продавец",
                 "Объявлений",
                 "Ноутбуков",
-                "Commercial",
+                "Коммерческий риск",
                 "Статус",
                 "Отфильтровано",
                 "Первое наблюдение",
@@ -91,8 +92,8 @@ class SellerPanel(QWidget):
         actions = QGridLayout()
         self._ignore = QPushButton("Игнорировать продавца")
         self._unblock = QPushButton("Разблокировать")
-        self._whitelist = QPushButton("Добавить в whitelist")
-        self._remove_whitelist = QPushButton("Удалить из whitelist")
+        self._whitelist = QPushButton("Разрешить продавца")
+        self._remove_whitelist = QPushButton("Убрать разрешение")
         self._open_profile = QPushButton("Открыть профиль")
         for button, action in (
             (self._ignore, self._blacklist_selected),
@@ -127,8 +128,8 @@ class SellerPanel(QWidget):
                 score,
                 _status(item),
                 str(item.filtered_listing_count),
-                item.first_seen_at,
-                item.last_seen_at,
+                format_datetime(item.first_seen_at),
+                format_datetime(item.last_seen_at),
             )
             for column, value in enumerate(values):
                 cell = QTableWidgetItem(value)
@@ -147,10 +148,11 @@ class SellerPanel(QWidget):
             self._details.setText("Выберите продавца, чтобы увидеть причины классификации.")
         else:
             reasons = (
-                "\n".join(f"• {reason}" for reason in item.latest_reasons) or "Причин пока нет."
+                "\n".join(f"• {seller_reason(reason)}" for reason in item.latest_reasons)
+                or "Причин пока нет."
             )
             reason = (
-                f"\nПричина blacklist: {item.blacklist_reason}" if item.blacklist_reason else ""
+                f"\nПричина блокировки: {item.blacklist_reason}" if item.blacklist_reason else ""
             )
             self._details.setText(f"{_status(item)}\n{reasons}{reason}")
         self._update_action_state()
@@ -230,6 +232,8 @@ def _reason_dialog(parent: QWidget) -> str | None:
     buttons = QDialogButtonBox(
         QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
     )
+    buttons.button(QDialogButtonBox.StandardButton.Ok).setText("Подтвердить")
+    buttons.button(QDialogButtonBox.StandardButton.Cancel).setText("Отмена")
     buttons.accepted.connect(dialog.accept)
     buttons.rejected.connect(dialog.reject)
     layout.addRow(buttons)
@@ -240,9 +244,9 @@ def _reason_dialog(parent: QWidget) -> str | None:
 
 def _status(item: SellerListItem) -> str:
     if item.whitelisted:
-        return "Whitelist"
+        return "Разрешённые"
     if item.blacklisted:
-        return "Blacklist"
+        return "Заблокированные"
     return {
         "private": "Частник",
         "likely_commercial": "Вероятно коммерческий",

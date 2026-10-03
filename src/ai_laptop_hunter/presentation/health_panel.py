@@ -21,6 +21,7 @@ from ai_laptop_hunter.presentation.background_tasks import (
     TaskContext,
     TaskHandle,
 )
+from ai_laptop_hunter.presentation.display import diagnostic_message
 
 
 class HealthPanel(QWidget):
@@ -32,7 +33,8 @@ class HealthPanel(QWidget):
         layout = QVBoxLayout(self)
         build = current_build_info()
         self._build_identity = QLabel(
-            f"Версия {build.app_version} · Git {build.short_git_sha}\nFull SHA: {build.git_sha}"
+            f"Версия {build.app_version} · Git {build.short_git_sha}\n"
+            f"Полный идентификатор сборки: {build.git_sha}"
         )
         self._build_identity.setObjectName("buildIdentity")
         layout.addWidget(self._build_identity)
@@ -95,7 +97,7 @@ class HealthPanel(QWidget):
 
     def _on_progress(self, percent: int, message: str) -> None:
         self._progress.setValue(percent)
-        self._summary.setText(message)
+        self._summary.setText(diagnostic_message(message))
 
     def _show_report(self, result: object) -> None:
         if not isinstance(result, HealthReport):
@@ -113,7 +115,14 @@ class HealthPanel(QWidget):
         )
         self._table.setRowCount(len(report.checks))
         for row, check in enumerate(report.checks):
-            values = (_status(check.status), check.label, check.details)
+            details = (
+                "Последняя резервная копия прошла проверку"
+                if check.code == "backup" and check.status is HealthStatus.PASS
+                else diagnostic_message(check.details)
+            )
+            values = (
+                _status(check.status), diagnostic_message(check.label), details,
+            )
             for column, value in enumerate(values):
                 self._table.setItem(row, column, QTableWidgetItem(value))
                 item = self._table.item(row, column)
@@ -122,7 +131,7 @@ class HealthPanel(QWidget):
         self._table.resizeRowsToContents()
 
     def _show_error(self, details: str) -> None:
-        self._summary.setText(f"Ошибка самодиагностики: {details}")
+        self._summary.setText(f"Ошибка самодиагностики: {diagnostic_message(details)}")
 
     def _show_cancelled(self) -> None:
         self._summary.setText("Самодиагностика отменена")
@@ -135,7 +144,7 @@ class HealthPanel(QWidget):
 
 def _status(status: HealthStatus) -> str:
     return {
-        HealthStatus.PASS: "OK",
+        HealthStatus.PASS: "В порядке",
         HealthStatus.WARNING: "Внимание",
         HealthStatus.FAIL: "Ошибка",
         HealthStatus.INFO: "Информация",

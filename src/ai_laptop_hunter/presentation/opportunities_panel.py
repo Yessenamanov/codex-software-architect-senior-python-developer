@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
-
 from PySide6.QtCore import QUrl
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
@@ -23,6 +21,7 @@ from ai_laptop_hunter.infrastructure.repositories.deal_evaluations import (
     OpportunityItem,
     SQLiteDealEvaluationRepository,
 )
+from ai_laptop_hunter.presentation.display import format_datetime
 from ai_laptop_hunter.presentation.table_models import PagedTableModel
 
 _PAGE_SIZE = 100
@@ -148,7 +147,7 @@ def _render_opportunity(item: OpportunityItem) -> tuple[str, ...]:
         _liquidity(item.liquidity),
         _confidence(item.final_confidence),
         item.location_text or "—",
-        _evaluated_at(item.evaluated_at),
+        format_datetime(item.evaluated_at),
     )
 
 
@@ -212,8 +211,8 @@ def _condition_source(value: str) -> str:
         "structured_conflict": "противоречивые утверждения",
         "ocr_only": "только текст на фото",
         "pending/unparsed": "анализ текущего снимка ожидается",
-        "unparsed": "не разобрано",
-    }.get(value, value)
+        "unparsed": "проверка не завершена",
+    }.get(value, "сведения отсутствуют")
 
 
 def _seller_risk(value: str) -> str:
@@ -232,11 +231,9 @@ def _seller_source(value: str) -> str:
 
 
 def _liquidity_source(value: str) -> str:
-    return {"family_prior": "по семейству", "unknown": "источник неизвестен"}.get(value, value)
-
-
-def _evaluated_at(value: str) -> str:
-    return datetime.fromisoformat(value).astimezone(UTC).strftime("%d.%m.%Y %H:%M UTC")
+    return {"family_prior": "по семейству", "unknown": "источник неизвестен"}.get(
+        value, "сведения отсутствуют"
+    )
 
 
 _REASON_LABELS = {
@@ -261,8 +258,21 @@ _REASON_LABELS = {
     "weak_battery": "слабый аккумулятор",
     "missing_charger": "нет зарядного устройства",
     "cosmetic_wear": "следы износа корпуса",
+    "weak_battery_non_gaming": "резерв на аккумулятор",
+    "missing_charger_non_gaming": "резерв на зарядное устройство",
+    "missing_charger_gaming": "резерв на игровое зарядное устройство",
+    "missing_charger_known_cost_class_unknown": (
+        "стоимость зарядного устройства известна, тип ноутбука неизвестен"
+    ),
+    "gaming_status_unknown_for_weak_battery": "тип ноутбука неизвестен для оценки аккумулятора",
+    "gaming_status_unknown_for_missing_charger": (
+        "тип ноутбука неизвестен для оценки зарядного устройства"
+    ),
+    "seller_ineligible": "продавец исключён из анализа",
 }
 
 
 def _reasons(codes: tuple[str, ...]) -> str:
-    return ", ".join(_REASON_LABELS.get(code, code) for code in codes) or "нет"
+    return ", ".join(
+        _REASON_LABELS.get(code, "причина требует проверки") for code in codes
+    ) or "нет"

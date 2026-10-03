@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://ai-laptop-hunter.local/protocol/chrome-collector-v2.schema.json",
-  "title": "AI Laptop Hunter Chrome collector protocol",
+  "$id": "https://cookie-fresh.local/protocol/chrome-collector-v2.schema.json",
+  "title": "Cookie Fresh Chrome collector protocol",
   "oneOf": [
     { "$ref": "#/$defs/hello" },
     { "$ref": "#/$defs/helloAck" },
@@ -137,9 +137,9 @@
           "properties": {
             "type": { "const": "hello" },
             "extension_id": { "type": "string", "pattern": "^[a-p]{32}$" },
-            "client_version": { "const": "0.2.2" },
+            "client_version": { "const": "0.2.3" },
             "collector_contract_version": { "const": "summary-detail-plan-v1" },
-            "client_build_id": { "const": "hunter-collector-0.2.2-plan-v1" },
+            "client_build_id": { "const": "cookie-fresh-collector-0.2.3-plan-v1" },
             "capabilities": {
               "type": "array", "minItems": 3, "maxItems": 3, "uniqueItems": true,
               "items": { "enum": ["summary_phase", "ordered_detail_plan", "strict_detail_plan"] }

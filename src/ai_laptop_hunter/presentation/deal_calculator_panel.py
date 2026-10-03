@@ -35,7 +35,7 @@ class DealCalculatorPanel(QWidget):
             ("Цена объявления, ₸", self._asking),
             ("Предполагаемая цена после торга, ₸", self._negotiated),
             ("Ремонт, ₸", self._repair),
-            ("Апгрейд, ₸", self._upgrade),
+            ("Улучшение, ₸", self._upgrade),
             ("Прочие расходы, ₸", self._other),
             ("Резерв риска, ₸", self._risk),
             ("Минимальная желаемая прибыль, ₸", self._minimum_profit),
@@ -76,13 +76,13 @@ class DealCalculatorPanel(QWidget):
                     "Максимальная безопасная цена покупки: "
                     f"{_money(result.maximum_safe_purchase_price_minor)}",
                     f"Прибыль по цене объявления: {_money(result.profit_at_asking_price_minor)}",
-                    f"ROI по цене объявления: {_percent(result.roi_at_asking_percent)}",
+                    f"Доходность по цене объявления: {_percent(result.roi_at_asking_percent)}",
                     "Прибыль после предполагаемого торга: "
                     f"{_money(result.profit_after_negotiation_minor)}",
-                    "ROI после предполагаемого торга: "
+                    "Доходность после предполагаемого торга: "
                     f"{_percent(result.roi_after_negotiation_percent)}",
                     f"Допустимость цели: {feasibility}.",
-                    "Negotiation Potential: не рассчитывается без откалиброванной "
+                    "Возможность торга: не рассчитывается без откалиброванной "
                     "модели и достаточной истории.",
                 )
             )

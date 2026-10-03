@@ -1,14 +1,19 @@
-# AI Laptop Hunter Chrome Collector
+# Cookie Fresh Collector
 
-This private Manifest V3 extension is the browser side of AI Laptop Hunter. Stage A
+Current extension/client version: **0.2.3**; build identity
+`cookie-fresh-collector-0.2.3-plan-v1`; protocol **2.0**, contract
+`summary-detail-plan-v1`. Manifest key, permissions, pairing model and stable extension
+ID are preserved. Reload after upgrade; the desktop rejects the previous packaged worker.
+
+This private Manifest V3 extension is the browser side of Cookie Fresh. Stage A
 implements the authenticated local connection. Stage B adds passive, command-driven OLX
 search/detail extraction backed by sanitized fixtures captured from current OLX.kz pages.
 Stage C adds bounded, sequential controlled tabs, a summary deduplication handshake,
 transactional detail ingestion, progress, cancellation, navigation timeouts, retry backoff,
 and immediate circuit breaking for access denial, CAPTCHA, login walls, identity mismatch,
-and broad selector drift. Stage D restores the local connection after Chrome or Hunter
+and broad selector drift. Stage D restores the local connection after Chrome or Cookie Fresh
 restarts. Stage B/C windowed-Chrome acceptance and a two-cycle restart check passed on
-2026-09-07; the longer Stage D soak remains gated on an approved OLX request limit.
+2026-09-07; later installed/live acceptance is separate from offline source checks.
 
 ## Development build
 
@@ -32,21 +37,21 @@ advertising, cookies, and unrelated page content are removed before commit.
 
 The 2026-09-07 fixtures were observed in a user-visible Chromium session. The built content
 script was then accepted against current OLX search and detail pages in a dedicated windowed
-Chrome for Testing profile. Collection still must not be enabled until the external access
-and rate-limit gates are recorded.
+Chrome for Testing profile. The accepted owner decision removed the OLX approval/reference gate. Collection remains
+bounded to one search page, ten detail cards, one inactive controlled tab and the configured delay.
 
 ## Load in Chrome
 
 1. Open `chrome://extensions`.
 2. Enable **Developer mode**.
-3. In AI Laptop Hunter, open **«Сбор OLX»** and press **«Открыть папку расширения»**.
+3. In Cookie Fresh, open **«Сбор OLX»** and press **«Открыть папку расширения»**.
 4. Choose **Load unpacked** and select that folder. The manifest public key keeps the same
    extension ID (`khfkkndegceoimingfldmaiheakgdhcc`) on each computer, so no allow-list
    editing is required.
 5. Press **«Скопировать код сопряжения»** and paste it into the extension popup once.
 
-The desktop collector is disabled by default until its OLX operating gate is approved. Pairing
-tokens and built output must not be committed.
+Fresh desktop defaults enable collection after loading/reloading and authenticated pairing.
+Existing explicit disable settings remain respected. Pairing tokens and built output must not be committed.
 
 ## Manual Stage C diagnostic
 
@@ -61,7 +66,6 @@ the dedicated Chrome profile. Then run one bounded diagnostic from the repositor
 ```
 
 The command prints the local one-time pairing code and waits up to two minutes. Enter that
-code in the extension popup. Chrome then shows each controlled tab. The run stops on typed
+code in the extension popup. Chrome opens the controlled tab in the background. The run stops on typed
 blocking-page errors, closes its current tab on failure or cancellation, and prints its final
-state. The normal application configuration remains unchanged and the collector remains
-disabled after the diagnostic exits.
+state. The normal application configuration remains unchanged after the diagnostic exits.

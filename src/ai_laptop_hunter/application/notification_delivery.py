@@ -49,7 +49,9 @@ class WindowsNotificationDispatcher:
         deferred = 0
         for notification in self._repository.list_pending_windows(self._batch_limit):
             try:
-                accepted = self._sender("Горячий ноутбук", _message(notification))
+                accepted = self._sender(
+                    "Cookie Fresh — выгодное объявление", _message(notification)
+                )
             except Exception as error:  # Delivery boundary must preserve failure evidence.
                 reason = (str(error).strip() or type(error).__name__)[
                     :_MAX_FAILURE_REASON_CHARACTERS
@@ -84,7 +86,7 @@ def _message(notification: PendingWindowsNotification) -> str:
                 f"Цена: {_money(notification.current_price_minor)}",
                 f"Быстрая продажа: {quick_sale}",
                 f"Маржа: {margin}",
-                f"Уверенность: {notification.confidence or 'неизвестна'}",
+                f"Уверенность: {_confidence_label(notification.confidence)}",
                 notification.source_url,
             )
         )
@@ -104,3 +106,9 @@ def _money(value: int | None) -> str:
 
 def _range(low: int | None, base: int | None, high: int | None) -> str:
     return " / ".join(_money(value) for value in (low, base, high))
+
+
+def _confidence_label(value: str | None) -> str:
+    return {"high": "высокая", "medium": "средняя", "low": "низкая"}.get(
+        value or "", "неизвестна"
+    )

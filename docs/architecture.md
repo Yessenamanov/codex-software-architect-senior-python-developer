@@ -42,7 +42,7 @@ Desktop process ownership uses Qt's crash-aware lock file beside the configured 
 
 Configuration has one immutable, versioned default file and an optional ignored local override. The loader performs a recursive known-key merge before typed validation; unknown sections and keys fail startup instead of being silently accepted. Secrets are outside both files.
 
-Installed binaries and immutable defaults/seed resources are versioned together. Mutable state follows the Windows per-user convention under `%LOCALAPPDATA%\AI Laptop Hunter`; SQLite and caches are never placed in roaming or cloud-synchronized folders. A one-time legacy import uses SQLite's online backup API into a unique temporary file, verifies integrity and known migration history, then atomically publishes it. It never overwrites the destination or deletes the source. CI inspects the built wheel for all required runtime assets.
+Installed binaries and immutable defaults/seed resources are versioned together. Mutable state follows the Windows per-user convention under `%LOCALAPPDATA%\Cookie Fresh` on fresh installs; existing `%LOCALAPPDATA%\AI Laptop Hunter` roots are reused in place on upgrades. The retained Python namespace, DB filename and credential-service identifiers are compatibility details. SQLite and caches are never placed in roaming or cloud-synchronized folders. A one-time legacy import uses SQLite's online backup API into a unique temporary file, verifies integrity and known migration history, then atomically publishes it. It never overwrites the destination or deletes the source. CI inspects the built wheel for all required runtime assets.
 
 The desktop development artifact uses PyInstaller's default `onedir` model with a dedicated `_internal` contents directory. This avoids one-file temporary extraction and makes DLL/data inspection and incident diagnosis straightforward. Telegram HTTP, Windows credential-vault, PaddleOCR, PaddlePaddle, and the two pinned PP-OCRv6 model sets are included. CI validates required files, starts the packaged executable against isolated data, verifies non-destructive legacy import, SQLite integrity, and packaged OCR inference, then publishes a ZIP and SHA-256 digest. The personal-use build remains unsigned by product decision; trusted code signing becomes mandatory only for a future public release.
 
@@ -132,11 +132,11 @@ Manual rating feedback is append-only. Each decision stores the listing, one of 
 labels, a structured main reason, optional notes, and its creation time. The current label is
 derived from the latest event, preserving earlier judgements for later calibration review.
 
-Source-evidence retention runs as a single audited SQLite transaction. Once its approval gate
-is enabled, expired titles, descriptions, listing URLs, and photo URLs are redacted while
+Source-evidence retention runs as a single audited SQLite transaction. When local retention is enabled,
+expired titles, descriptions, listing URLs, and photo URLs are redacted while
 content hashes, normalized facts, price history, timestamps, and user-owned deal data remain.
 Re-observing an active redacted listing restores its current public source fields through the
-normal ingestion path. The job is disabled until OLX confirms the exact retention period.
+normal ingestion path. The configured local retention period and enable flag control this job.
 
 ## Notification delivery
 
@@ -184,7 +184,7 @@ bounded retries. Startup returns interrupted `running` jobs to `pending`, while 
 analysis persistence prevents a crash between analysis storage and queue settlement from
 duplicating an analysis run. Current seller eligibility is checked again at claim time, so a
 new blacklist or commercial classification prevents image download and OCR. The worker and
-collector remain disabled by default until their shared OLX operating-policy gate is closed.
+collector use their effective local enable settings. The accepted owner decision removed the OLX approval/reference gate.
 On worker startup, abandoned `listing-*` photo directories are removed only when they resolve
 directly inside the dedicated cache and are neither links nor junctions; unrelated files and
 directories are left intact.
@@ -195,21 +195,12 @@ The official OLX API is not a viable primary source for this product: OLX's FAQ 
 
 Sources: [OLX API FAQ](https://developer.olx.kz/kz/articles/faq), [API access process](https://developer.olx.kz/kz/articles/getting-access-to-api), [API terms](https://developer.olx.kz/doc/regulations.kk.pdf?v49=).
 
-The correct next decision is external, not technical:
-
-1. **Recommended:** request written approval from OLX for a rate-limited public-listing monitoring integration or a suitable partner API.
-2. Configure the existing Chrome collector with the approved request rate, retention rules,
-   and scope only after OLX provides them.
-3. If approval is unavailable, automatic market monitoring cannot be released under the
-   current product scope.
-
-`robots.txt` is a crawler directive, not permission to automate collection. It is not treated as authorization.
-
-The proposed scope, provisional limits, retention policy, rating acceptance targets, and exact
-questions for OLX are maintained in [OLX_OPERATING_POLICY.md](OLX_OPERATING_POLICY.md). The
-runtime reads its per-run ceilings from validated configuration; scheduled collection remains
-disabled, and an aggregate limiter that counts retry navigations will be added only against the
-rate OLX approves.
+The earlier approval-request product gate is historical. The owner's 2026-10-02 decision
+removed the OLX response/reference/date prerequisite; legacy `[olx_approval]` is ignored.
+Fresh defaults enable collection after packaged-extension loading and authenticated pairing.
+Preserve the existing one-search-page, ten-detail-card and minimum-delay limits and explicit
+local disable settings. `OLX_OPERATING_POLICY.md` and `OLX_APPROVAL_REQUEST.md` retain the
+historical submission; they do not define a current enablement gate.
 
 ## Current OLX adapter boundary
 
@@ -217,8 +208,7 @@ A configuration-driven Playwright adapter exists for explicit manual runs. It ex
 
 This legacy adapter remains available only for explicit developer diagnostics. The Chrome
 collector below owns the implemented retry, cancellation, browser lifecycle, and end-to-end
-path. Scheduled collection remains disabled because no approved request rate or retention
-policy is recorded. Neither adapter extracts seller identity, profile inventory, phone data,
+path. Scheduled collection respects effective local configuration and authenticated pairing. Neither adapter extracts seller identity, profile inventory, phone data,
 removal state, or photographic-background signals. Those contracts require permitted real
 fixtures and an approved operating policy.
 
@@ -239,19 +229,19 @@ This avoids runtime module-loading races and keeps the page-facing extension sur
 The detailed contract, security boundary, stages, failure model, and acceptance criteria are
 defined in [CHROME_EXTENSION_SPEC.md](CHROME_EXTENSION_SPEC.md). Fixture-backed parsing,
 circuit breakers, payload validation, bounded windowed end-to-end runs, and restart recovery
-passed on 2026-09-07. Automated collection stays disabled until OLX access, request-rate,
-retention, and longer-soak gates are recorded. The extension never solves CAPTCHA, conceals
+passed on 2026-09-07. The current collector respects authenticated pairing and effective local configuration;
+the historical OLX response-record prerequisite is removed. The extension never solves CAPTCHA, conceals
 automation, rotates proxies, contacts sellers, or reads unrelated browser tabs.
 
 ## Collector protocol 2.0 and summary-first detail planning
 
-The installed build last verified in visible Chrome uses protocol 1.0. Source now implements
-strict protocol 2.0; visible Windows+Chrome v2 acceptance is pending. A 2026-09-19 live incident
+Stage 5 visible Windows+Chrome protocol 2.0 acceptance is recorded in PROJECT_CONTEXT.md.
+Cookie Fresh candidate installed/live acceptance remains separate and pending. A 2026-09-19 live incident
 proved that JSON shape alone is insufficient: an older cached extension used different progress
 semantics while reporting the same protocol/client version.
 
-Protocol 2.0 requires client version `0.2.1`, contract `summary-detail-plan-v1`, build identity
-`hunter-collector-0.2.1-plan-v1`, and all three capabilities: `summary_phase`,
+Protocol 2.0 requires client version `0.2.3`, contract `summary-detail-plan-v1`, build identity
+`cookie-fresh-collector-0.2.3-plan-v1`, and all three capabilities: `summary_phase`,
 `ordered_detail_plan`, `strict_detail_plan`. Invalid or unknown hello fields are rejected before
 `connected=True` and before `run_requested`; the pairing token and extension ID remain reusable.
 
@@ -270,11 +260,11 @@ Progress exposes `phase`, `discovered_count`, `planned_count`, `detail_count`,
 `processed_count`, and `detail_budget`; UI `completed/total` means processed details/configured
 detail budget in every phase. Completion reports the same counts and exhaustion reason. The
 provisional envelope is one search page per run; Stage 5 selects the first configured city when
-several are enabled. Only after visible Stage 5 acceptance, Stage 6 will add deterministic Hunter
+several are enabled. Only after visible Stage 5 acceptance, Stage 6 will add deterministic Cookie Fresh
 pre-ranking, 8+2 exploit/explore, and city rotation while keeping the one-page envelope.
 
 Any future summary-market table is source evidence for retention purposes. Source title/URL and
-other retained source fields follow the same approval-gated redaction policy; permitted
+other retained source fields follow the same configured retention/redaction policy; permitted
 non-identifying derived aggregates may outlive raw evidence only when the retention policy allows
 that distinction.
 

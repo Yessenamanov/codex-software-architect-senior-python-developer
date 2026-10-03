@@ -22,7 +22,7 @@ if (result.status !== 0) {
 }
 await cp(path.join(root, "static"), output, { recursive: true });
 const bundledContentScript = await build({
-  entryPoints: ["hunter-content-script"],
+  entryPoints: ["cookie-fresh-content-script"],
   outfile: "content_script.js",
   bundle: true,
   format: "iife",
@@ -33,15 +33,15 @@ const bundledContentScript = await build({
     {
       name: "local-content-script-sources",
       setup(buildContext) {
-        buildContext.onResolve({ filter: /^hunter-content-script$/ }, () => ({
+        buildContext.onResolve({ filter: /^cookie-fresh-content-script$/ }, () => ({
           path: "content_script.ts",
-          namespace: "hunter",
+          namespace: "cookie-fresh",
         }));
         buildContext.onResolve(
-          { filter: /^\.\/olx_extractor\.js$/, namespace: "hunter" },
-          () => ({ path: "olx_extractor.ts", namespace: "hunter" }),
+          { filter: /^\.\/olx_extractor\.js$/, namespace: "cookie-fresh" },
+          () => ({ path: "olx_extractor.ts", namespace: "cookie-fresh" }),
         );
-        buildContext.onLoad({ filter: /\.ts$/, namespace: "hunter" }, async (args) => ({
+        buildContext.onLoad({ filter: /\.ts$/, namespace: "cookie-fresh" }, async (args) => ({
           contents: await readFile(path.join(root, "src", args.path), "utf8"),
           loader: "ts",
         }));

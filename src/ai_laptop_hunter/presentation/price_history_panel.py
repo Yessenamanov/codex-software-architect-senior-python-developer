@@ -18,6 +18,7 @@ from ai_laptop_hunter.infrastructure.repositories.listings import (
     PriceHistoryItem,
     SQLiteListingRepository,
 )
+from ai_laptop_hunter.presentation.display import format_datetime
 from ai_laptop_hunter.presentation.table_models import PagedTableModel
 
 _PAGE_SIZE = 100
@@ -109,7 +110,7 @@ def _render_history(item: PriceHistoryItem) -> tuple[str, ...]:
         _money(item.new_price_minor, item.currency_code),
         f"{item.change_percent:+.1f}%",
         "Снижение" if item.change_percent < 0 else "Повышение",
-        item.observed_at,
+        format_datetime(item.observed_at),
     )
 
 

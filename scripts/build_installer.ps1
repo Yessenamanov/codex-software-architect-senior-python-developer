@@ -6,8 +6,8 @@ param(
 
 $ErrorActionPreference = "Stop"
 $projectRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
-$distribution = Join-Path $projectRoot "dist\AI Laptop Hunter"
-$installerScript = Join-Path $projectRoot "packaging\ai_laptop_hunter.iss"
+$distribution = Join-Path $projectRoot "dist\Cookie Fresh"
+$installerScript = Join-Path $projectRoot "packaging\cookie_fresh.iss"
 $artifacts = Join-Path $projectRoot "artifacts"
 $manifestPath = Join-Path $projectRoot "build\build_manifest.json"
 
@@ -62,7 +62,7 @@ try {
         $installerScript
     if ($LASTEXITCODE -ne 0) { throw "Inno Setup compilation failed" }
 
-    $installer = Join-Path $artifacts "ai-laptop-hunter-setup-$version-windows-x64.exe"
+    $installer = Join-Path $artifacts "cookie-fresh-setup-$version-windows-x64.exe"
     & $PythonExecutable scripts\check_installer.py $installer $version
     if ($LASTEXITCODE -ne 0) { throw "Installer validation failed" }
 
@@ -80,7 +80,7 @@ try {
         "/O$smokeCompilerOutput" `
         $installerScript
     if ($LASTEXITCODE -ne 0) { throw "Inno Setup smoke compilation failed" }
-    $smokeInstaller = Join-Path $smokeCompilerOutput "ai-laptop-hunter-setup-$version-windows-x64.exe"
+    $smokeInstaller = Join-Path $smokeCompilerOutput "cookie-fresh-setup-$version-windows-x64.exe"
     $smokeWorkRoot = Join-Path ([System.IO.Path]::GetTempPath()) "aih-installer-smoke"
     New-Item -ItemType Directory -Path $smokeWorkRoot -Force | Out-Null
     & $PythonExecutable scripts\smoke_windows_installer.py `

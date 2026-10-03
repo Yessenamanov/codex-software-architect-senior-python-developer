@@ -180,7 +180,7 @@ class PaddleOcrProcessClient:
         process = self._context.Process(
             target=self._worker_target,
             args=(request_queue, response_queue, self._config),
-            name="ai-laptop-hunter-ocr",
+            name="cookie-fresh-ocr",
             daemon=True,
         )
         process.start()

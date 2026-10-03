@@ -24,6 +24,13 @@ from ai_laptop_hunter.infrastructure.repositories.listings import (
     ListingListItem,
     SQLiteListingRepository,
 )
+from ai_laptop_hunter.presentation.display import (
+    DEAL_BAND_LABELS,
+    deal_band_label,
+    eligibility_label,
+    eligibility_reason,
+    format_datetime,
+)
 from ai_laptop_hunter.presentation.table_models import PagedTableModel
 
 _PAGE_SIZE = 100
@@ -40,7 +47,7 @@ class ListingsPanel(QWidget):
         self._filter = QComboBox()
         self._filter.addItem("Допущенные к анализу", "eligible")
         self._filter.addItem("Отфильтрованные", "filtered")
-        self._filter.addItem("Все технические записи", "all")
+        self._filter.addItem("Все объявления", "all")
         self._filter.currentIndexChanged.connect(self._reset_and_refresh)
         controls.addWidget(self._filter)
         controls.addStretch()
@@ -77,11 +84,10 @@ class ListingsPanel(QWidget):
             field.setMaxLength(15)
             filters_row.addWidget(field)
         self._system = QComboBox()
-        for label, value in (
-            ("Система: все", "all"), ("Hot", "hot"), ("Potential", "potential"),
-            ("Ordinary", "ordinary"), ("Bad", "bad"), ("Без текущей оценки", "none"),
-        ):
+        self._system.addItem("Оценка системы: все", "all")
+        for value, label in DEAL_BAND_LABELS.items():
             self._system.addItem(label, value)
+        self._system.addItem("Без текущей оценки", "none")
         filters_row.addWidget(self._system)
         clear = QPushButton("Сбросить фильтры")
         clear.clicked.connect(self._clear_filters)
@@ -95,10 +101,10 @@ class ListingsPanel(QWidget):
                 "Заголовок",
                 "Цена",
                 "Город",
-                "Система",
-                "Eligibility",
+                "Оценка системы",
+                "Статус",
                 "Причина",
-                "Наблюдение",
+                "Последняя проверка",
             ),
             _render_listing,
         )
@@ -228,10 +234,10 @@ def _render_listing(item: ListingListItem) -> tuple[str, ...]:
         item.title,
         _money(item.current_price_minor, item.currency_code),
         item.location_text.capitalize() if item.location_text else "—",
-        "—" if item.system_band is None else item.system_band.title(),
-        item.eligibility_status,
-        item.eligibility_reason or "—",
-        _observed_time(item.last_seen_at),
+        deal_band_label(item.system_band),
+        eligibility_label(item.eligibility_status),
+        eligibility_reason(item.eligibility_reason),
+        format_datetime(item.last_seen_at),
     )
 
 
@@ -246,10 +252,3 @@ def _price_filter(text: str) -> int | None:
     if not value.isascii() or not value.isdecimal():
         raise ValueError("Price must be a non-negative integer")
     return int(value)
-
-
-def _observed_time(value: str) -> str:
-    try:
-        return datetime.fromisoformat(value).astimezone().strftime("%d.%m.%y %H:%M")
-    except ValueError:
-        return value

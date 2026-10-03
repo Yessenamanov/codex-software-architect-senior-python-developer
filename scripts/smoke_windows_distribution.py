@@ -28,7 +28,7 @@ def main(arguments: list[str] | None = None) -> int:
     expected_git_sha = values[2]
     expected_version = values[3]
     work_root = Path(values[1]).resolve() / f"packaged-smoke-{uuid4().hex}"
-    executable = distribution / "AI Laptop Hunter.exe"
+    executable = distribution / "Cookie Fresh.exe"
     if not executable.is_file():
         print(f"Missing executable: {executable}")
         return 2
@@ -55,8 +55,8 @@ def main(arguments: list[str] | None = None) -> int:
         creationflags=subprocess.CREATE_NO_WINDOW,
     )
     try:
-        target = isolated_local / "AI Laptop Hunter" / "data" / "ai_laptop_hunter.sqlite3"
-        log_path = isolated_local / "AI Laptop Hunter" / "logs" / "application.log"
+        target = isolated_local / "Cookie Fresh" / "data" / "ai_laptop_hunter.sqlite3"
+        log_path = isolated_local / "Cookie Fresh" / "logs" / "application.log"
         _wait_for_startup(process, target, log_path, timeout_seconds=60)
         _verify_imported_database(target)
     finally:

@@ -105,7 +105,7 @@ def _method_url(token: SecretStr, method: str) -> str:
 
 
 def _message(notification: PendingNotification) -> str:
-    facts = ["🔥 ГОРЯЧИЙ НОУТБУК", "", " ".join(notification.title.split())[:300]]
+    facts = ["Cookie Fresh — выгодное объявление", "", " ".join(notification.title.split())[:300]]
     if notification.notification_type == "deal_hot":
         quick_sale = _range(
             notification.quick_sale_low_minor,
@@ -123,7 +123,7 @@ def _message(notification: PendingNotification) -> str:
                 f"Цена: {_money(notification.current_price_minor)}",
                 f"Быстрая продажа: {quick_sale}",
                 f"Маржа: {margin}",
-                f"Уверенность: {notification.confidence or 'неизвестна'}",
+                f"Уверенность: {_confidence_label(notification.confidence)}",
                 "",
                 notification.source_url,
             )
@@ -155,7 +155,7 @@ def _require_success(response: TelegramApiResponse) -> None:
     code = remote_code if isinstance(remote_code, int) else response.status_code
     if code in {401, 403}:
         raise TelegramDeliveryError(
-            "Telegram отклонил token бота или доступ к чату",
+            "Telegram отклонил ключ бота или доступ к чату",
             retryable=False,
         )
     if code == 400:
@@ -206,4 +206,10 @@ def _httpx_request(
     return TelegramApiResponse(
         status_code=response.status_code,
         payload=parsed if isinstance(parsed, dict) else None,
+    )
+
+
+def _confidence_label(value: str | None) -> str:
+    return {"high": "высокая", "medium": "средняя", "low": "низкая"}.get(
+        value or "", "неизвестна"
     )

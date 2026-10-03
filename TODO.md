@@ -1,55 +1,33 @@
 # Delivery plan
 
-## Current execution order
+## Current execution order — 2026-10-03
 
-Work through the remaining product in this order, keeping the application usable and the
-collector disabled until its acceptance gates pass:
+WIP = 1: Cookie Fresh rebrand + complete Russian presentation/localization corrective.
+Start from the accepted collector corrective `34d46ba4c20916d1d12c25641c6f4b1f2d8a8112`.
+Desktop candidate 0.2.2; extension 0.2.3. Preserve upgrade state, AppId, pairing/key/ID,
+collector traffic/hydration and all deterministic/personalization semantics.
+Run local focused checks and rendered UI review; export the patch for CTO review.
+No commit/push, Actions, release workflow, installer publication or live OLX in this task.
 
-1. **Chrome Stage B (accepted 2026-09-07):** the bundled content script extracted the current
-   OLX search and detail contracts in a normal windowed Chrome for Testing profile.
-2. **Chrome Stage C (accepted 2026-09-07):** two bounded windowed runs completed with one
-   detail page each. The isolated SQLite result contained one advertisement, one snapshot,
-   no false price change, valid foreign keys, and a successful integrity check.
-3. **Chrome Stage D (implementation complete; final soak pending):** Chrome and the desktop
-   loopback were both restarted between accepted runs and reconnected with the persisted
-   pairing. Complete a longer bounded soak only after OLX supplies the authorized request
-   limit; scheduled collection remains disabled until then.
-4. **Deal-intelligence v1 (in progress):** Stages 1–4B are implemented: runtime hardware/policy
-   knowledge, same-city quick-sale ranges, pure deal economics, and versioned evaluation history
-   with real Hot/Potential UI, current-snapshot condition evidence, persisted seller risk, and
-   recoverable Hot-transition notifications. Stage 4 is complete. Stage 5 protocol 2.0 is
-   source complete after corrective; visible Windows+Chrome v2 acceptance remains. Stage 6 ranking
-   starts only after Stage 5 acceptance.
-5. **Personal calibration (after bootstrap acceptance):** export human labels and evaluate any
-   learned policy on an untouched identity/time holdout. Labels improve personalization; they do
-   not block the bootstrap policy.
-6. **Release hardening (partially complete):** large-data/interruption acceptance, a
-   coherent desktop-plus-extension package, Telegram delivery acceptance, the personal-use
-   signing decision, and current-protocol regression coverage are complete. Finish approved live OLX
-   acceptance.
+Stages 1–9 are accepted/closed; Stage 10 final installed acceptance is separate.
+`PROJECT_CONTEXT.md` owns current decisions. The checklist below retains earlier delivery
+history and proposed/deferred work; it must not reopen accepted stages or supersede that context.
+The former OLX approval/reference gate is removed and is not an outstanding prerequisite.
 
-External permission, retention, and rate-limit decisions remain explicit collection gates.
-A labelled dataset is a gate only for activating a learned/personalized policy, not for the
-deterministic bootstrap policy. Engineering may proceed behind disabled feature flags, but
-autonomous OLX collection
-must not be enabled until those gates and the relevant stage acceptance tests pass.
-
-## Gate 0 — mandatory product and external-contract decisions
+## Historical foundation decisions
 
 - [x] Confirm target marketplace: OLX Kazakhstan (`olx.kz`).
 - [x] Verify official API scope: it cannot read other sellers' listings; unsuitable for market monitoring.
 - [x] Select a dedicated Google Chrome Manifest V3 extension as the autonomous browser-collection architecture.
 - [x] Request written OLX approval for a rate-limited public-listing monitoring integration or access to a partner API. The published email bounced; the official OLX Kazakhstan Help Center accepted the request on 2026-09-08.
-- [ ] Record OLX-approved access method, rate limit, scope, and retention rules in the
-  in-application approval screen before enabling live collection.
-- [x] Add an in-application approval record and one-button enable/disable workflow so live
-  automation can be activated without editing files after OLX responds.
+- [x] Historical approval-record workflow implemented, then removed by the owner on 2026-10-02.
+  No reference/date/response prerequisite remains in current collection UI.
 - [x] Collect anonymized current search/detail listing fixtures and version their contract tests.
 - [ ] Extend the fixture set with approved removal/change cases when those states are observed.
 - [ ] Obtain OLX confirmation for the proposed source-evidence retention/deletion policy.
 - [x] Define the data-minimizing proposed retention/deletion policy for OLX review.
 - [x] Implement and test the configurable, audited source-evidence redaction job behind a
-  disabled approval gate.
+  local retention enable setting.
 - [x] Confirm KZT-only pricing, user-filterable Kazakhstan geography, and UTC/local-display time policy.
 - [x] Define the acceptance dataset and target precision/recall for hot/potential notifications.
 - [x] Confirm Windows Credential Manager Telegram recovery UX and PySide6 tray notifications.
@@ -87,8 +65,7 @@ must not be enabled until those gates and the relevant stage acceptance tests pa
 - [x] Add circuit breakers for CAPTCHA, access denial, login walls, and broad selector drift.
 - [x] Add an aggregate navigation-attempt limiter that counts timeout retries against the
   provisional per-run page budget.
-- [ ] Replace the provisional navigation budget with the authorized request limit before
-  enabling scheduled collection.
+- [x] Preserve the bounded navigation budget; removal of the approval gate does not expand traffic.
 - [x] Move per-run navigation limits into validated configuration with conservative disabled defaults.
 - [ ] Add approved, anonymized contract fixtures for page-change regression tests.
 
@@ -128,12 +105,11 @@ must not be enabled until those gates and the relevant stage acceptance tests pa
   direct-revalidation contract can prove absence.
 - [x] Implement collector protocol 2.0: summary phase, ordered desktop detail plan, detail phase,
   explicit capability/build handshake, and stale-extension rejection.
-- [ ] For target 10, validate 8 exploitation + 2 exploration slots without increasing the
+- [x] Stage 6 accepted: for target 10, validate 8 exploitation + 2 exploration slots without increasing the
   approved/configured navigation budget or simply opening the first ten cards.
-- [ ] In Stage 6, under the provisional one-search-page envelope, rotate one enabled city/search per run;
-  multiple configured cities must not multiply search-page navigations unless written approval
-  explicitly allows it.
-- [ ] After bootstrap acceptance, calibrate/personalize from human labels using an untouched
+- [x] Stage 6 accepted: under the provisional one-search-page envelope, rotate one enabled city/search per run;
+  multiple configured cities must not multiply search-page navigations.
+- [x] Stages 7–9 accepted: calibrate/personalize from human labels using an untouched
   identity/time holdout; never train on system-generated labels.
 - [x] Implement local PaddleOCR adapter with validated source-line provenance.
 - [x] Install and validate local PaddleOCR models on the target Windows hardware.
@@ -175,7 +151,7 @@ must not be enabled until those gates and the relevant stage acceptance tests pa
 
 - [x] Implement a serialized, low-overhead scheduler with manual-run requests and error isolation.
 - [x] Connect the scheduler to the disabled-by-default collector runtime and UI state.
-- [ ] Accept scheduled collection after the approved request limit and live Stage D soak are recorded.
+- [ ] Complete the separately authorized final installed/live acceptance; no OLX response-record gate.
 
 ## Seller Intelligence
 

@@ -68,7 +68,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $tag = "windows-test-${{ github.sha }}"
-          $title = "AI Laptop Hunter Windows test build ${{ github.sha }}"
+          $title = "Cookie Fresh Windows test build ${{ github.sha }}"
           $files = @(
             (Get-ChildItem artifacts -Filter "*setup*.exe" | Select-Object -First 1).FullName,
             (Get-ChildItem artifacts -Filter "*.sha256" | Select-Object -First 1).FullName,

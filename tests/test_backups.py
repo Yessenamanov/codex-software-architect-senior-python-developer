@@ -3,8 +3,35 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from ai_laptop_hunter.application.backup_service import BackupService
-from ai_laptop_hunter.infrastructure.backups import create_backup, restore_backup, verify_backup
+from ai_laptop_hunter.infrastructure.backups import (
+    create_backup,
+    list_backups,
+    restore_backup,
+    verify_backup,
+)
 from ai_laptop_hunter.infrastructure.sqlite import initialize_database
+
+
+def test_legacy_backups_remain_visible_and_retention_orders_both_names(tmp_path: Path) -> None:
+    database = tmp_path / "app.sqlite3"
+    connection = initialize_database(database)
+    connection.close()
+    backups = tmp_path / "backups"
+    old = create_backup(
+        database, backups, 3, created_at=datetime(2026, 10, 1, tzinfo=UTC)
+    )
+    legacy = backups / old.name.replace("cookie-fresh", "ai_laptop_hunter")
+    old.rename(legacy)
+    current = create_backup(
+        database, backups, 3, created_at=datetime(2026, 10, 2, tzinfo=UTC)
+    )
+    assert list_backups(backups) == [current, legacy]
+    verify_backup(legacy)
+    newest = create_backup(
+        database, backups, 2, created_at=datetime(2026, 10, 3, tzinfo=UTC)
+    )
+    assert list_backups(backups) == [newest, current]
+    assert not legacy.exists()
 
 
 def test_backup_is_valid_and_retention_is_bounded(tmp_path: Path) -> None:
@@ -150,6 +177,8 @@ def test_manual_backup_writes_new_computer_restore_instructions(tmp_path: Path) 
         service.verify(backup)
         instructions = (backup_directory / "README.txt").read_text(encoding="utf-8")
         assert "Восстановить из файла" in instructions
-        assert r"%LOCALAPPDATA%\AI Laptop Hunter\backups" in instructions
+        assert "Cookie Fresh" in instructions
+        assert "Открыть папку копий" in instructions
+        assert "AI Laptop Hunter" not in instructions
     finally:
         connection.close()

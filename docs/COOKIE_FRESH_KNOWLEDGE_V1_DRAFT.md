@@ -1,10 +1,10 @@
-# AI Laptop Hunter — Knowledge & Deal Policy v1 (DRAFT)
+# Cookie Fresh — Knowledge & Deal Policy v1 (DRAFT)
 
 Status: draft for owner review. Do not commit/activate yet.
 
 ## 1. Goal
 
-Hunter must be useful from zero human labels. It should scan many OLX summary cards, rank them cheaply, open details only for the most promising candidates plus a small exploration sample, perform full analysis, and surface mainly Hot/Potential deals. Human labels later personalize the policy; the system must never train on its own predictions.
+Cookie Fresh must be useful from zero human labels. It should scan many OLX summary cards, rank them cheaply, open details only for the most promising candidates plus a small exploration sample, perform full analysis, and surface mainly Hot/Potential deals. Human labels later personalize the policy; the system must never train on its own predictions.
 
 Priority order:
 1. Fast resale probability.
@@ -122,7 +122,7 @@ Never simply open the first 10 accepted cards.
 
 ## 7. Market learning (automatic, no human labels required)
 
-Hunter learns asking-price distributions and disappearance timing from its own observations.
+Cookie Fresh learns asking-price distributions and disappearance timing from its own observations.
 
 Comparable hierarchy:
 1. exact model + close configuration in enabled city;
@@ -348,7 +348,7 @@ These corrections override ambiguous earlier wording in this draft:
 - free-text defect signals require positive/context-aware evidence. Negated text such as
   “не залит” must not cause a hard reject.
 - under the submitted provisional OLX envelope, one search/category page remains the per-run
-  search budget. Multiple optional cities must be rotated one city/search per run unless written
-  approval explicitly allows more.
+  search budget. Multiple optional cities rotate one city/search per run; the removed
+  approval/reference gate does not expand this budget.
 - Q20/Q30/Q40, 45-day recency half-life and the “fewer than three stronger alternatives” rule are
   deterministic bootstrap heuristics, not validated market facts.

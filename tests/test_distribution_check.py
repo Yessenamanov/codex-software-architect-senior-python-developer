@@ -5,7 +5,7 @@ from scripts.check_distribution import distribution_errors
 
 
 def test_distribution_check_requires_executable_assets_and_migrations(tmp_path: Path) -> None:
-    distribution = tmp_path / "AI Laptop Hunter"
+    distribution = tmp_path / "Cookie Fresh"
     internal = distribution / "_internal" / "ai_laptop_hunter"
     migrations = internal / "infrastructure" / "migrations"
     bundled = internal / "_bundled"
@@ -13,11 +13,14 @@ def test_distribution_check_requires_executable_assets_and_migrations(tmp_path: 
     migrations.mkdir(parents=True)
     bundled.mkdir(parents=True)
     extension.mkdir(parents=True)
+    translations = distribution / "_internal" / "PySide6" / "translations"
+    translations.mkdir(parents=True)
+    (translations / "qtbase_ru.qm").write_bytes(b"translation")
     for model in ("PP-OCRv6_medium_det", "PP-OCRv6_medium_rec"):
         model_directory = internal / "_bundled" / "ocr-models" / model
         model_directory.mkdir(parents=True)
         (model_directory / "inference.pdiparams").write_bytes(b"model")
-    (distribution / "AI Laptop Hunter.exe").write_bytes(b"executable")
+    (distribution / "Cookie Fresh.exe").write_bytes(b"executable")
     (migrations / "0001_initial.sql").write_text("SELECT 1;", encoding="utf-8")
     (migrations / "0011_deal_evaluations.sql").write_text("SELECT 1;", encoding="utf-8")
     (migrations / "0012_deal_hot_notifications.sql").write_text("SELECT 1;", encoding="utf-8")
@@ -49,15 +52,31 @@ def test_distribution_check_requires_executable_assets_and_migrations(tmp_path: 
         "popup.css",
         "popup.html",
         "popup.js",
+        "popup_copy.js",
         "service_worker.js",
     ):
         (extension / name).write_text("asset", encoding="utf-8")
+    (extension / "icons").mkdir()
+    for size in (16, 32, 48, 128):
+        (extension / "icons" / f"icon{size}.png").write_bytes(b"icon")
     (extension / "manifest.json").write_text(
         '{"manifest_version": 3, "content_scripts": [{"js": ["content_script.js"]}]}',
         encoding="utf-8",
     )
 
     assert distribution_errors(distribution) == ()
+
+    (translations / "qtbase_ru.qm").unlink()
+    assert distribution_errors(distribution) == (
+        "missing Russian Qt dialog translation (qtbase_ru.qm)",
+    )
+    (translations / "qtbase_ru.qm").write_bytes(b"translation")
+
+    (extension / "icons" / "icon128.png").unlink()
+    assert distribution_errors(distribution) == (
+        "missing Chrome extension files: ['icons/icon128.png']",
+    )
+    (extension / "icons" / "icon128.png").write_bytes(b"icon")
 
     (migrations / "0013_human_deal_label_binding.sql").unlink()
     assert distribution_errors(distribution) == ("missing packaged Stage 7A migration",)
@@ -92,7 +111,7 @@ def test_distribution_check_requires_executable_assets_and_migrations(tmp_path: 
 
 
 def test_distribution_check_rejects_invalid_build_identity(tmp_path: Path) -> None:
-    distribution = tmp_path / "AI Laptop Hunter"
+    distribution = tmp_path / "Cookie Fresh"
     manifest = distribution / "_internal" / "ai_laptop_hunter" / "_bundled" / "build_manifest.json"
     manifest.parent.mkdir(parents=True)
     manifest.write_text(
@@ -107,9 +126,9 @@ def test_distribution_check_rejects_invalid_build_identity(tmp_path: Path) -> No
 
 
 def test_distribution_check_requires_both_ocr_models(tmp_path: Path) -> None:
-    distribution = tmp_path / "AI Laptop Hunter"
-    (distribution / "AI Laptop Hunter.exe").parent.mkdir(parents=True)
-    (distribution / "AI Laptop Hunter.exe").write_bytes(b"executable")
+    distribution = tmp_path / "Cookie Fresh"
+    (distribution / "Cookie Fresh.exe").parent.mkdir(parents=True)
+    (distribution / "Cookie Fresh.exe").write_bytes(b"executable")
 
     errors = distribution_errors(distribution)
 
@@ -117,7 +136,7 @@ def test_distribution_check_requires_both_ocr_models(tmp_path: Path) -> None:
 
 
 def test_distribution_check_rejects_incomplete_or_non_mv3_extension(tmp_path: Path) -> None:
-    distribution = tmp_path / "AI Laptop Hunter"
+    distribution = tmp_path / "Cookie Fresh"
     extension = distribution / "chrome-extension"
     extension.mkdir(parents=True)
     (extension / "manifest.json").write_text('{"manifest_version": 2}', encoding="utf-8")

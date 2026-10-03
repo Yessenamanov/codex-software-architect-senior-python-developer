@@ -56,7 +56,7 @@ class OfflineAutomationAcceptanceService:
     ) -> AutomationAcceptanceReport:
         if not 1 <= unchanged_runs <= 10_000:
             raise ValueError("Unchanged run count must be between 1 and 10000")
-        with TemporaryDirectory(prefix="ai-laptop-hunter-automation-") as temporary:
+        with TemporaryDirectory(prefix="cookie-fresh-automation-") as temporary:
             connection = initialize_database(Path(temporary) / "acceptance.sqlite3")
             try:
                 repository = SQLiteListingRepository(connection)

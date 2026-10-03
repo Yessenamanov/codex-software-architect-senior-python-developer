@@ -22,14 +22,14 @@ def main(arguments: list[str] | None = None) -> int:
     environment = dict(os.environ)
     environment["LOCALAPPDATA"] = str(work_root / "local-app-data")
     completed = subprocess.run(  # noqa: S603 - fixed verified executable, no shell
-        [str(distribution / "AI Laptop Hunter.exe"), "--smoke-ocr", str(image_path)],
+        [str(distribution / "Cookie Fresh.exe"), "--smoke-ocr", str(image_path)],
         cwd=work_root,
         env=environment,
         check=False,
         timeout=120,
     )
     if completed.returncode != 0:
-        log = work_root / "local-app-data" / "AI Laptop Hunter" / "logs" / "application.log"
+        log = work_root / "local-app-data" / "Cookie Fresh" / "logs" / "application.log"
         detail = log.read_text(encoding="utf-8") if log.is_file() else "no application log"
         raise RuntimeError(
             f"Packaged OCR smoke test failed with code {completed.returncode}:\n{detail}"
@@ -44,7 +44,7 @@ def _write_image(path: Path) -> None:
     image = Image.new("RGB", (1280, 240), "white")
     font_path = Path(os.environ.get("WINDIR", r"C:\Windows")) / "Fonts" / "arial.ttf"
     font = ImageFont.truetype(str(font_path), 64)
-    ImageDraw.Draw(image).text((45, 70), "AI LAPTOP HUNTER 16 GB RAM", fill="black", font=font)
+    ImageDraw.Draw(image).text((45, 70), "COOKIE FRESH 16 GB RAM", fill="black", font=font)
     image.save(path)
 
 

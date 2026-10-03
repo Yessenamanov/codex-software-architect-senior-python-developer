@@ -1,13 +1,14 @@
-# AI Laptop Hunter — continuation instructions
+# Cookie Fresh — continuation instructions
 
 These instructions are for any Codex session continuing the project, especially on a clean Windows computer.
 
 ## Read first
 
-1. Read `docs/CURRENT_STATE.md` first; it is the authoritative continuation snapshot.
+1. Read `PROJECT_CONTEXT.md` first; it is the canonical owner decisions and current outcome.
+   Then read `docs/CURRENT_STATE.md` for the continuation snapshot.
 2. Read `README.md`, `TODO.md`, `CHANGELOG.md`, `docs/architecture.md`,
    `docs/LOGIC_AUDIT_2026-09-28.md`, `docs/DEAL_RANKING_ALGORITHM_V1_DRAFT.md`,
-   `docs/HUNTER_KNOWLEDGE_V1_EXPANDED_DRAFT.md`, and
+   `docs/COOKIE_FRESH_KNOWLEDGE_V1_EXPANDED_DRAFT.md`, and
    `docs/RATING_TRAINING_HANDOFF.md` before changing deal/collector code.
 3. Read `docs/SRS.md` as the preserved historical baseline; its Playwright/parser/rating details
    are superseded where current documents explicitly say so.
@@ -22,7 +23,7 @@ These instructions are for any Codex session continuing the project, especially 
   regressions; do not hide failures by weakening validation or replacing a real integration
   with a stub.
 - Treat this as a long-lived local Windows product: reliability, explainability, data preservation, and low false-positive rates come before feature count.
-- Do not invent OLX APIs, response fields, HTML, selectors, seller identifiers, or permissions. Keep automated collection disabled until access and real fixtures are verified.
+- Do not invent OLX APIs, response fields, HTML, selectors, seller identifiers, or permissions. Preserve verified fixtures and bounded collection limits; the accepted OLX approval/reference gate is removed.
 - Do not use commercial/blacklisted seller listings in OCR, deep analysis, Price Intelligence, Negotiation Intelligence, Deal Scoring, or notifications. Manual whitelist overrides manual blacklist, which overrides automatic classification.
 - Never commit runtime databases, backups, logs, credentials, local configuration, build output, or personal seller/deal data. `.gitignore` is a guardrail, not permission to expose data.
 - Preserve historical data through migrations and eligibility flags; do not delete it to implement filtering.
@@ -71,7 +72,9 @@ Run the app with:
 .\.venv\Scripts\python.exe -m ai_laptop_hunter.presentation.main
 ```
 
-Mutable runtime data belongs under `%LOCALAPPDATA%\AI Laptop Hunter`, not inside the repository.
+Mutable runtime data belongs under `%LOCALAPPDATA%\Cookie Fresh`, not inside the repository.
+Existing `%LOCALAPPDATA%\AI Laptop Hunter` data is reused in place for upgrade compatibility.
+`ai_laptop_hunter` is the retained internal Python namespace, not the product name.
 
 ## Known business facts
 
@@ -84,17 +87,15 @@ These are calibration seeds and historical evidence, not permanent market-price 
 ## Current OLX collection direction
 
 The dedicated Google Chrome Manifest V3 extension, authenticated loopback, bounded collector,
-restart recovery, offline acceptance, OCR handoff, and self-service OLX approval switch are
-implemented. Read `docs/CHROME_EXTENSION_SPEC.md` and `docs/RATING_TRAINING_HANDOFF.md` before
-changing them. Repository defaults remain disabled until the user records OLX's written access, rate, scope,
-and retention terms and the final bounded live soak passes. Do not infer the user's private local
-enablement state from source defaults. Rating feedback is stored but does not retrain the policy
-automatically. Deal-intelligence Stages 1–4B are implemented: Stage 3 remains a pure evaluator,
-Stage 4A persists append-only batches and reads Hot/Potential from the latest deal band, and
-Stage 4B adds current-snapshot structured condition evidence, persisted seller risk, and
-recoverable Hot-transition notifications. Stage 4 is complete. Stage 5 collector protocol 2.0
-implements summary collection, a desktop ordered detail plan, and strict stale-extension rejection;
-visible Windows+Chrome v2 acceptance remains pending. Stage 5 source is complete after corrective;
-Stage 6 Hunter pre-ranking starts only after Stage 5 acceptance. Bootstrap deal intelligence works
-independently of labels. Do not fabricate page fields,
-seller identities, permissions, access behavior, model quality, or approved limits.
+restart recovery, offline acceptance and OCR handoff are implemented. Read
+`docs/CHROME_EXTENSION_SPEC.md` and `docs/RATING_TRAINING_HANDOFF.md` before changing them.
+The OLX approval/reference/date gate was removed in the accepted 2026-10-02 corrective;
+fresh defaults enable collection after loading and pairing the packaged extension.
+Respect existing explicit disable settings. Do not infer private installed state from defaults.
+Stage 5 visible acceptance and Stages 6–9 are accepted/closed. Current candidate: desktop
+0.2.2, Cookie Fresh Collector 0.2.3, protocol 2.0, contract summary-detail-plan-v1,
+build cookie-fresh-collector-0.2.3-plan-v1. Current work is the rebrand/Russian presentation
+corrective; no commit/push/Actions/release/live OLX is authorized by this source task.
+Bootstrap deal intelligence works independently of labels. Preserve one search page, 10-card
+limit, delay/concurrency, inactive-tab hydration, city rotation and deterministic/ML boundaries.
+Do not fabricate page fields, seller identities, permissions, model quality or approved limits.

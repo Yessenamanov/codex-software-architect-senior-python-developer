@@ -56,7 +56,7 @@ async def _run(arguments: argparse.Namespace) -> int:
         await service.start()
         print(f"Extension ID: {arguments.extension_id}")
         print(f"Pairing code: {pairing.load_or_create().get_secret_value()}")
-        print("Waiting for the AI Laptop Hunter Chrome extension...")
+        print("Waiting for the Cookie Fresh Chrome extension...")
         await service.wait_for_extension(arguments.connection_timeout)
         print("Connected. The controlled OLX tabs will be visible.")
         snapshot = await service.run_once(

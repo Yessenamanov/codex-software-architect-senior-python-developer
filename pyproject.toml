@@ -3,13 +3,13 @@ requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"
 
 [project]
-name = "ai-laptop-hunter"
+name = "cookie-fresh"
 dynamic = ["version"]
 description = "Local Windows application for identifying potentially undervalued laptop listings."
 readme = "README.md"
 requires-python = ">=3.12,<3.14"
 license = { text = "Proprietary" }
-authors = [{ name = "AI Laptop Hunter contributors" }]
+authors = [{ name = "Cookie Fresh contributors" }]
 dependencies = [
   "alembic>=1.14,<2",
   "pydantic>=2.10,<3",
@@ -19,7 +19,7 @@ dependencies = [
 ]
 
 [project.scripts]
-ai-laptop-hunter = "ai_laptop_hunter.presentation.main:main"
+cookie-fresh = "ai_laptop_hunter.presentation.main:main"
 
 [project.optional-dependencies]
 olx = ["playwright>=1.49,<2"]

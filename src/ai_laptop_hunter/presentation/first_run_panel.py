@@ -17,8 +17,10 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from ai_laptop_hunter.__about__ import PRODUCT_NAME
 from ai_laptop_hunter.application.first_run import FirstRunService, FirstRunStatus
 from ai_laptop_hunter.domain.errors import ApplicationError, ExternalServiceError
+from ai_laptop_hunter.presentation.display import user_message
 
 
 class FirstRunPanel(QWidget):
@@ -32,8 +34,7 @@ class FirstRunPanel(QWidget):
         layout.setSpacing(14)
 
         intro = QLabel(
-            "Пройдите четыре локальных шага один раз. "
-            "Текущее состояние режима OLX показано отдельно."
+            "Настройте Chrome, расширение и уведомления, затем создайте резервную копию."
         )
         intro.setWordWrap(True)
         layout.addWidget(intro)
@@ -46,7 +47,7 @@ class FirstRunPanel(QWidget):
         grid.setHorizontalSpacing(12)
         grid.setVerticalSpacing(12)
         self._chrome = self._step(grid, 0, 0, "1. Google Chrome")
-        self._extension = self._step(grid, 0, 1, "2. Расширение")
+        self._extension = self._step(grid, 0, 1, f"2. Расширение {PRODUCT_NAME}")
         self._telegram = self._step(grid, 1, 0, "3. Telegram")
         self._backup = self._step(grid, 1, 1, "4. Резервная копия")
         for column in range(2):
@@ -123,12 +124,12 @@ class FirstRunPanel(QWidget):
         try:
             status = self._service.status()
         except ApplicationError as error:
-            self._message.setText(str(error))
+            self._message.setText(user_message(str(error)))
             return
         self._render(status)
 
     def _render(self, status: FirstRunStatus) -> None:
-        self._progress.setText(f"Готово локальных шагов: {status.local_steps_done} из 4")
+        self._progress.setText(f"Шагов выполнено: {status.local_steps_done} из 4")
         self._chrome.setText(_state(status.chrome_installed, "Chrome найден", "Chrome не найден"))
         self._extension.setText(
             _state(
@@ -150,7 +151,10 @@ class FirstRunPanel(QWidget):
             _state(status.telegram_configured, "Уведомления подключены", "Не подключён")
         )
         self._backup.setText(
-            _state(status.verified_backup, "Последняя копия проверена", status.backup_detail)
+            _state(
+                status.verified_backup, "Последняя копия проверена",
+                user_message(status.backup_detail),
+            )
         )
         self._olx.setText(
             "✓ Сбор OLX включён. Можно переходить к контрольному запуску."
@@ -168,7 +172,7 @@ class FirstRunPanel(QWidget):
                 else "Компьютер готов. Режим сбора OLX отключён."
             )
             if status.local_ready
-            else "Завершите недостающие локальные шаги."
+            else "Выполните оставшиеся шаги настройки."
         )
 
     def _open_chrome(self) -> None:
@@ -195,7 +199,7 @@ class FirstRunPanel(QWidget):
         try:
             action()
         except ExternalServiceError as error:
-            self._message.setText(str(error))
+            self._message.setText(user_message(str(error)))
             return
         self.refresh()
         self._message.setText(success)
@@ -204,7 +208,7 @@ class FirstRunPanel(QWidget):
         try:
             self._service.mark_completed()
         except ApplicationError as error:
-            QMessageBox.warning(self, "Подготовка не завершена", str(error))
+            QMessageBox.warning(self, "Подготовка не завершена", user_message(str(error)))
             return
         self.refresh()
         QMessageBox.information(

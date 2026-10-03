@@ -1,12 +1,18 @@
-# AI Laptop Hunter operations guide
+# Cookie Fresh operations guide
+
+Candidate identity: desktop 0.2.2; Cookie Fresh Collector 0.2.3, build
+`cookie-fresh-collector-0.2.3-plan-v1`; protocol 2.0 / summary-detail-plan-v1.
+This guide describes operations after a separately authorized release; the current source
+corrective does not authorize a build, release workflow or live OLX run.
 
 ## Install or upgrade
 
 1. Verify the `.sha256` file beside the ZIP or installer before running it.
 2. Prefer the per-user installer. It does not require administrator rights and installs to
-   `%LOCALAPPDATA%\Programs\AI Laptop Hunter`.
+   `%LOCALAPPDATA%\Programs\Cookie Fresh`.
 3. Install a newer version over the same directory. The stable installer identity replaces
-   program files while retaining `%LOCALAPPDATA%\AI Laptop Hunter`.
+   program files while retaining the existing data root. An upgrade can keep the legacy
+   installation and data paths; do not move or delete them for cosmetic reasons.
 4. Start the desktop application once and open **Диагностика**. Resolve any database,
    migration, disk-space, or packaged-file error before collection is enabled.
 
@@ -16,7 +22,7 @@ artifacts.
 
 ## Install and pair the Chrome extension
 
-1. Create a dedicated Google Chrome profile for AI Laptop Hunter.
+1. Create a dedicated Google Chrome profile for Cookie Fresh.
 2. On the desktop **Сбор OLX** screen, press **Открыть расширения Chrome** and enable
    **Developer mode**.
 3. Press **Открыть папку расширения**, choose **Load unpacked** in Chrome, and select the
@@ -27,7 +33,7 @@ artifacts.
 6. Check the desktop connection status, then use **Проверить сейчас** for a bounded run.
 
 After any application/installer upgrade that replaces the packaged unpacked extension, press
-**Reload** for **AI Laptop Hunter Collector** on `chrome://extensions` before the next live run.
+**Reload** for **Cookie Fresh Collector** on `chrome://extensions` before the next live run.
 Chrome can keep an older service worker alive even when files on disk were replaced. Pair again
 only if the private pairing state was removed.
 
@@ -61,7 +67,7 @@ before resuming.
 4. Press Resume and confirm processing continues without duplicate listings.
 5. Test Cancel both while running and while paused; the collector must return to idle and stop
    CPU-heavy work.
-6. Test tray Exit once during a run and once after Pause. AI Laptop Hunter must disappear from
+6. Test tray Exit once during a run and once after Pause. Cookie Fresh must disappear from
    Task Manager and leave no owned helper process. Start it again and run Diagnostics to confirm
    SQLite integrity and recovery of any safely released analysis job.
 
@@ -69,7 +75,8 @@ before resuming.
 
 Press **Создать копию сейчас** before upgrades or repair. The application verifies the copy,
 shows its exact path, and writes `README.txt` beside it. Runtime data is stored under
-`%LOCALAPPDATA%\AI Laptop Hunter`; pairing tokens are stored separately and are not part of
+`%LOCALAPPDATA%\Cookie Fresh` for a fresh install, or the reused
+`%LOCALAPPDATA%\AI Laptop Hunter` root for an upgrade. Pairing tokens are stored separately and are not part of
 GitHub source or database backups.
 
 For a program-file repair, close the application, reinstall the same or newer version to the
@@ -80,9 +87,9 @@ creates a safety copy before replacement.
 
 ## Uninstall
 
-Use Windows **Installed apps** to uninstall AI Laptop Hunter. The uninstaller removes the
+Use Windows **Installed apps** to uninstall Cookie Fresh. The uninstaller removes the
 executable, packaged extension, and shortcuts. It deliberately retains
-`%LOCALAPPDATA%\AI Laptop Hunter`, including the database, backups, logs, and local
+the chosen product-data root (Cookie Fresh or its legacy upgrade path), including the database, backups, logs, and local
 configuration. Disable or remove the unpacked extension from Chrome separately.
 
 Delete retained data only after making any required backup and confirming that the history
@@ -99,7 +106,7 @@ Before distributing a release:
 2. Run `python scripts/load_test_sqlite.py` at its default 100,000-listing scale.
 3. Confirm the dedicated-profile manual run, Chrome and desktop restart recovery, and a
    bounded live soak against the approved source contract.
-4. Confirm the authorized access method, request limit, retention policy, cities, currency,
+4. Confirm the configured bounded collection limits, retention policy, cities, currency,
    timezone, active deal-policy/catalog versions, and notification thresholds. A learned policy
    additionally requires its documented holdout dataset/metrics; the bootstrap policy does not
    require 300 labels.
@@ -115,7 +122,7 @@ Known live symptom from 2026-09-19:
 - application log contains `Collector progress target changed during the run`;
 - WebSocket/pairing may remain connected.
 
-First action: open `chrome://extensions` and press **Reload** on AI Laptop Hunter Collector,
+First action: open `chrome://extensions` and press **Reload** on Cookie Fresh Collector,
 then retry. This fixed the observed incident because Chrome had retained an older service worker.
 If the same error persists, verify that Chrome loaded the exact folder opened by the installed
 application before reinstalling or changing desktop validation.

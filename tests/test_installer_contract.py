@@ -2,7 +2,7 @@ from pathlib import Path
 
 
 def test_installer_is_per_user_and_never_deletes_application_data() -> None:
-    script = Path("packaging/ai_laptop_hunter.iss").read_text(encoding="utf-8")
+    script = Path("packaging/cookie_fresh.iss").read_text(encoding="utf-8")
     normalized = script.casefold()
 
     assert "privilegesrequired=lowest" in normalized
@@ -16,13 +16,17 @@ def test_installer_is_per_user_and_never_deletes_application_data() -> None:
     assert "[uninstalldelete]" not in normalized
     assert r"{localappdata}\ai laptop hunter" not in normalized
     install_delete = normalized.split("[installdelete]", 1)[1].split("[files]", 1)[0]
-    assert all("{app}" in line for line in install_delete.splitlines() if line.startswith("type:"))
+    deletions = [line for line in install_delete.splitlines() if line.startswith("type:")]
+    assert all("{app}" in line or line.endswith('.lnk"') for line in deletions)
+    assert r'type: files; name: "{app}\{#legacyappexename}"' in install_delete
+    assert "CloseApplicationsFilter={#AppExeName},{#LegacyAppExeName}" in script
+    assert "UsePreviousGroup=no" in script
 
 
 def test_installer_version_flows_from_build_manifest_and_preserves_upgrade_identity() -> None:
     build = Path("scripts/build_windows.ps1").read_text(encoding="utf-8")
     installer = Path("scripts/build_installer.ps1").read_text(encoding="utf-8")
-    script = Path("packaging/ai_laptop_hunter.iss").read_text(encoding="utf-8")
+    script = Path("packaging/cookie_fresh.iss").read_text(encoding="utf-8")
     lifecycle = Path("scripts/smoke_windows_installer.py").read_text(encoding="utf-8")
     assert "from ai_laptop_hunter.__about__ import __version__" in build
     assert "app_version = $version" in build
