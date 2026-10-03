@@ -106,3 +106,33 @@ def test_telegram_client_classifies_failures_without_leaking_token(
 
     assert captured.value.retryable is retryable
     assert TOKEN not in str(captured.value)
+
+
+def test_deal_message_uses_clear_frozen_economics_and_handles_missing_bounds() -> None:
+    from dataclasses import replace
+
+    from ai_laptop_hunter.infrastructure.telegram.client import _message
+
+    frozen = replace(
+        NOTIFICATION, notification_type="deal_hot", current_price_minor=85_000,
+        quick_sale_low_minor=115_000, quick_sale_base_minor=120_000,
+        quick_sale_high_minor=125_000, margin_low_minor=20_000,
+        margin_base_minor=25_000, margin_high_minor=30_000, confidence="medium",
+    )
+    message = _message(frozen)
+    assert message.startswith("Cookie Fresh — Выгодное")
+    assert "Цена: 85 000 ₸" in message
+    assert "Быстрая продажа: 115 000–125 000 ₸" in message
+    assert "Ориентир продажи: 120 000 ₸" in message
+    assert "Маржа: 20 000–30 000 ₸" in message
+    assert "Ориентир прибыли: 25 000 ₸" in message
+    assert "Уверенность: средняя" in message
+    assert " / " not in message and len(message) <= 4096
+    unknown = _message(replace(
+        frozen, quick_sale_low_minor=None, quick_sale_base_minor=None,
+        quick_sale_high_minor=None, margin_low_minor=None, margin_base_minor=None,
+        margin_high_minor=None,
+    ))
+    assert "— / — / —" not in unknown
+    base_only = _message(replace(frozen, quick_sale_low_minor=None, quick_sale_high_minor=None))
+    assert "Быстрая продажа: 120 000 ₸" in base_only

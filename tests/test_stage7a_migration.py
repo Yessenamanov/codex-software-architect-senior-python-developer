@@ -92,16 +92,35 @@ def test_upgrade_preserves_exact_legacy_data_and_projection(tmp_path: Path) -> N
         os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
         from PySide6.QtWidgets import QApplication
 
+        from ai_laptop_hunter.presentation.display import deal_band_label
         from ai_laptop_hunter.presentation.rating_feedback_panel import RatingFeedbackPanel
 
         app = QApplication.instance() or QApplication([])
         panel = RatingFeedbackPanel(repository)
         try:
             app.processEvents()
-            for row in range(2):
-                cell = panel._table.item(row, 7)
-                assert cell is not None
-                assert cell.text() == "Старая оценка — оцените заново"
+            headers = []
+            for column in range(panel._table.columnCount()):
+                header = panel._table.horizontalHeaderItem(column)
+                assert header is not None
+                headers.append(header.text())
+            assert headers == [
+                "Объявление", "Цена объявления", "Город", "Оценка системы",
+                "Моя оценка", "Причина", "Дата оценки", "Актуальность оценки",
+            ]
+            human_column = headers.index("Моя оценка")
+            freshness_column = headers.index("Актуальность оценки")
+            assert panel._table.rowCount() == 2
+            for row, item in enumerate(panel._items):
+                human = panel._table.item(row, human_column)
+                freshness = panel._table.item(row, freshness_column)
+                assert human is not None and freshness is not None
+                assert item.legacy_label
+                assert human.text() == deal_band_label(items[item.listing_id].label)
+                assert freshness.text() == "Оценка обновляется…"
+                panel._table.selectRow(row)
+                assert all(not button.isEnabled() for button in panel._label_buttons)
+            assert "Старых оценок: 2" in panel._progress_text.text()
         finally:
             panel.close()
     finally:

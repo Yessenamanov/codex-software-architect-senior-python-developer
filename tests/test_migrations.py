@@ -28,6 +28,7 @@ def test_initial_migration_creates_core_tables(tmp_path: Path) -> None:
         "market_summaries",
         "deal_evaluation_batches",
         "deal_evaluations",
+        "collector_discovery",
     } <= tables
     assert applied_versions == [
         ("0001_initial.sql",),
@@ -45,6 +46,7 @@ def test_initial_migration_creates_core_tables(tmp_path: Path) -> None:
         ("0013_human_deal_label_binding.sql",),
         ("0014_current_listing_snapshot.sql",),
         ("0015_shadow_predictions.sql",),
+        ("0016_private_market_provenance.sql",),
     ]
 
 
@@ -60,7 +62,7 @@ def test_migrations_are_idempotent(tmp_path: Path) -> None:
     finally:
         second_connection.close()
 
-    assert migration_count == 15
+    assert migration_count == 16
 
 
 def test_market_summary_upgrade_from_0009_preserves_existing_data(tmp_path: Path) -> None:
@@ -97,7 +99,7 @@ def test_market_summary_upgrade_from_0009_preserves_existing_data(tmp_path: Path
         assert connection.execute("PRAGMA integrity_check").fetchone() == ("ok",)
         assert connection.execute(
             "SELECT version FROM schema_migrations ORDER BY version DESC LIMIT 1"
-        ).fetchone() == ("0015_shadow_predictions.sql",)
+        ).fetchone() == ("0016_private_market_provenance.sql",)
     finally:
         connection.close()
 
@@ -180,7 +182,7 @@ def test_deal_evaluation_upgrade_from_0010_preserves_existing_data(tmp_path: Pat
         assert connection.execute("PRAGMA integrity_check").fetchone() == ("ok",)
         assert connection.execute(
             "SELECT version FROM schema_migrations ORDER BY version DESC LIMIT 1"
-        ).fetchone() == ("0015_shadow_predictions.sql",)
+        ).fetchone() == ("0016_private_market_provenance.sql",)
     finally:
         connection.close()
 

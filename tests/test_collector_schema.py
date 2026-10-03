@@ -25,11 +25,19 @@ def test_language_neutral_collector_schema_is_valid_and_accepts_python_message()
         protocol_version=PROTOCOL_VERSION,
         request_id="request-one",
         run_id="run-one",
-        searches=(SearchDefinition(search_id="gaming", url="https://www.olx.kz/list/q-rtx/"),),
+        searches=(
+            SearchDefinition(
+                search_id="gaming",
+                url="https://www.olx.kz/list/q-rtx/?search%5Bprivate_business%5D=private",
+            ),
+        ),
         deadline=datetime(2026, 9, 7, 12, 0, tzinfo=UTC),
-        max_detail_pages=25,
+        target_processed_count=25,
+        max_detail_attempts=52,
+        max_search_pages=5,
+        backfill_start_page=2,
         navigation_timeout_ms=30_000,
-        minimum_delay_ms=2_000,
+        inter_detail_delay_ms=3_000,
     )
 
     validator.validate(message.model_dump(mode="json"))
@@ -60,8 +68,11 @@ def test_protocol_and_parser_versions_are_synchronized_across_languages() -> Non
     assert parser_match is not None
     assert protocol_match.group(1) == PROTOCOL_VERSION
     assert parser_match.group(1) == OLX_PARSER_CONTRACT_VERSION
-    assert schema["$defs"]["base"]["properties"]["protocol_version"]["const"] == PROTOCOL_VERSION
-    summary_contract = schema["$defs"]["listingSummary"]["allOf"][1]["properties"]
-    detail_contract = schema["$defs"]["listingDetail"]["allOf"][1]["properties"]
+    assert (
+        schema["$defs"]["HelloMessage"]["properties"]["protocol_version"]["const"]
+        == PROTOCOL_VERSION
+    )
+    summary_contract = schema["$defs"]["ListingSummaryMessage"]["properties"]
+    detail_contract = schema["$defs"]["ListingDetailMessage"]["properties"]
     assert summary_contract["parser_contract_version"]["const"] == OLX_PARSER_CONTRACT_VERSION
     assert detail_contract["parser_contract_version"]["const"] == OLX_PARSER_CONTRACT_VERSION

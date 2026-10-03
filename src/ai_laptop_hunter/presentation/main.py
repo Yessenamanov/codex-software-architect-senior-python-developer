@@ -99,6 +99,10 @@ class _NotificationWakeBridge(QObject):
         self._dispatcher.deliver_pending()
 
 
+class _EvaluationRefreshBridge(QObject):
+    refreshed = Signal()
+
+
 def main() -> int:
     build_info_result = _maybe_emit_build_info(sys.argv)
     if build_info_result is not None:
@@ -177,6 +181,7 @@ def main() -> int:
             ),
         )
         analysis_runtime = analysis
+        evaluation_bridge = _EvaluationRefreshBridge()
         evaluation_runtime = DealEvaluationRuntime(
             settings.storage.database_path,
             runtime.deal_policy,
@@ -185,6 +190,7 @@ def main() -> int:
             settings.seller_intelligence.auto_ignore_confidence_threshold,
             wake_deal_delivery,
             application_data=runtime.application_data,
+            on_evaluations_refreshed=evaluation_bridge.refreshed.emit,
         )
         collector = ChromeCollectorRuntime(
             settings,
@@ -214,6 +220,8 @@ def main() -> int:
             telegram_client,
             telegram_credentials,
             telegram_runtime.credentials_changed,
+            delivery_state=lambda: telegram_runtime.snapshot().state,
+            test_result=telegram_runtime.report_test_result,
         )
         retention_service = SourceRetentionService(
             connection,
@@ -288,6 +296,9 @@ def main() -> int:
             personalization_health=EvaluateProspectiveShadowHealth(personalization_repository),
             personalized_ranking_enabled=settings.personalization.ranking_enabled,
         )
+        evaluation_bridge.refreshed.connect(
+            window.refresh_ratings_after_evaluation, Qt.ConnectionType.QueuedConnection
+        )
         lifecycle = DesktopLifecycle(application, window, settings.desktop)
         notification_dispatcher = WindowsNotificationDispatcher(
             SQLiteNotificationRepository(connection),
@@ -301,7 +312,7 @@ def main() -> int:
         telegram_runtime.start()
         scheduler = SearchScheduler(
             timedelta(minutes=settings.search.interval_minutes),
-            collector.request_run,
+            collector.request_automatic_run,
             collector.record_scheduler_error,
         )
         scheduler.start()

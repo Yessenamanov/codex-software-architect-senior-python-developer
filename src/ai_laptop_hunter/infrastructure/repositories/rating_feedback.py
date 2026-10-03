@@ -16,6 +16,10 @@ from ai_laptop_hunter.domain.personalization import ListingLabel as ListingLabel
 from ai_laptop_hunter.infrastructure.repositories.deal_evaluations import (
     EVALUATION_EVIDENCE_SCHEMA_VERSION,
 )
+from ai_laptop_hunter.infrastructure.repositories.private_scope import (
+    PRIVATE_SELLER_ALLOWED_SQL,
+    PRIVATE_SELLER_ELIGIBILITY_SQL,
+)
 
 
 class LabelReason(StrEnum):
@@ -60,32 +64,40 @@ class RatingFeedbackProgress:
     potential: int
     ordinary: int
     bad: int
+    updating_total: int = 0
+
+    @property
+    def labelable_total(self) -> int:
+        return self.eligible_total
 
 
 # Read and write inspect the same source projection in one SQLite statement. Global batch
 # membership is intentionally conservative: even an identical newer batch requires UI reload.
 _CURRENT_SOURCE_JOINS = """
     LEFT JOIN listing_snapshots AS snapshot
-      ON snapshot.id = advertisement.current_snapshot_id
-      AND snapshot.listing_id = advertisement.listing_id
-    LEFT JOIN market_summaries AS m ON m.listing_id = advertisement.listing_id
-    LEFT JOIN sellers AS s ON s.internal_id = advertisement.seller_id
+      ON snapshot.id = a.current_snapshot_id
+      AND snapshot.listing_id = a.listing_id
+    LEFT JOIN market_summaries AS m ON m.listing_id = a.listing_id
+    LEFT JOIN sellers AS s ON s.internal_id = a.seller_id
     LEFT JOIN analysis_runs AS r ON r.id = (
         SELECT MAX(id) FROM analysis_runs
         WHERE snapshot_id = snapshot.id
     )
 """
-_CURRENT_SOURCE_COLUMNS = """
+_CURRENT_SOURCE_COLUMNS = f"""
     e.batch_id = (SELECT MAX(id) FROM deal_evaluation_batches)
       AND e.snapshot_id = snapshot.id
       AND e.market_run_id = m.last_run_id
-      AND advertisement.title IS snapshot.title
-      AND advertisement.description IS snapshot.description
-      AND advertisement.current_price_minor IS snapshot.price_minor
-      AND advertisement.currency_code IS snapshot.currency_code,
+      AND m.source_scope = 'private_verified'
+      AND {PRIVATE_SELLER_ALLOWED_SQL}
+      AND a.title IS snapshot.title
+      AND a.description IS snapshot.description
+      AND a.current_price_minor IS snapshot.price_minor
+      AND a.currency_code IS snapshot.currency_code,
     json_object(
         'snapshot_id', e.snapshot_id, 'market_run_id', m.last_run_id,
-        'eligibility_status', advertisement.eligibility_status,
+        'eligibility_status', {PRIVATE_SELLER_ELIGIBILITY_SQL},
+        'source_scope', m.source_scope,
         'city_key', m.city_key, 'currency_code', m.currency_code,
         'asking_price_minor', CASE WHEN m.currency_code = 'KZT' THEN m.asking_price_minor END,
         'hardware', json_object(
@@ -98,8 +110,16 @@ _CURRENT_SOURCE_COLUMNS = """
         'summary_knowledge_version', m.knowledge_version,
         'summary_evidence_quality', m.evidence_quality
     ),
-    s.seller_type, s.commercial_score, s.commercial_confidence,
+    NULL, NULL, NULL,
     r.analyzer_version, r.extracted_attributes_json
+"""
+
+
+# One seller visibility gate is shared by list display and transactional write checks.
+_VISIBLE_CANDIDATE_SQL = f"""
+    (m.source_scope = 'private_verified' AND {PRIVATE_SELLER_ALLOWED_SQL})
+    OR (COALESCE(m.source_scope, 'legacy_unverified') = 'legacy_unverified'
+        AND a.eligibility_status IN ('eligible', 'unknown_seller'))
 """
 
 
@@ -121,40 +141,36 @@ class SQLiteRatingFeedbackRepository:
                     WHERE candidate.listing_id = event.listing_id
                 )
             )
-            SELECT advertisement.listing_id, advertisement.source_url,
-                   advertisement.title, e.asking_price_minor,
-                   advertisement.location_text, e.band, e.id, b.evaluated_at,
+            SELECT a.listing_id, a.source_url,
+                   a.title, e.asking_price_minor,
+                   a.location_text, e.band, e.id, b.evaluated_at,
                    e.eligible, e.provenance_json,
                    latest.label, latest.reason_code, latest.notes, latest.deal_evaluation_id,
                    {_CURRENT_SOURCE_COLUMNS}
-            FROM advertisements AS advertisement
-            LEFT JOIN latest ON latest.listing_id = advertisement.listing_id
+            FROM advertisements AS a
+            LEFT JOIN latest ON latest.listing_id = a.listing_id
             LEFT JOIN deal_evaluations AS e ON e.id = (
                 SELECT MAX(id) FROM deal_evaluations
-                WHERE listing_id = advertisement.listing_id
+                WHERE listing_id = a.listing_id
             )
             LEFT JOIN deal_evaluation_batches AS b ON b.id = e.batch_id
             {_CURRENT_SOURCE_JOINS}
-            WHERE advertisement.eligibility_status IN ('eligible', 'unknown_seller')
-              AND advertisement.status = 'active'
+            WHERE a.status = 'active'
+              AND ({_VISIBLE_CANDIDATE_SQL})
             ORDER BY
                 CASE WHEN latest.label IS NULL THEN 0 ELSE 1 END,
-                advertisement.last_seen_at DESC,
-                advertisement.listing_id DESC
+                a.last_seen_at DESC,
+                a.listing_id DESC
             """
         ).fetchall()
         return [_feedback_item(row) for row in rows]
 
-    def progress(self) -> RatingFeedbackProgress:
+    def progress(
+        self, candidates: list[RatingFeedbackItem] | None = None
+    ) -> RatingFeedbackProgress:
         row = self._connection.execute(
             """
-            WITH eligible AS (
-                SELECT listing_id
-                FROM advertisements
-                WHERE eligibility_status IN ('eligible', 'unknown_seller')
-                  AND status = 'active'
-            ),
-            latest AS (
+            WITH latest AS (
                 SELECT event.listing_id, event.label
                 FROM listing_label_events AS event
                 WHERE event.id = (
@@ -164,7 +180,7 @@ class SQLiteRatingFeedbackRepository:
                 )
             )
             SELECT
-                (SELECT COUNT(*) FROM eligible),
+                0,
                 COUNT(*),
                 (SELECT COUNT(*) FROM listing_label_events),
                 (SELECT COUNT(DISTINCT listing_id) FROM listing_label_events
@@ -179,7 +195,20 @@ class SQLiteRatingFeedbackRepository:
         ).fetchone()
         if row is None:
             raise PersistenceError("Unable to read rating feedback progress")
-        return RatingFeedbackProgress(*(int(value) for value in row))
+        items = self.list_candidates() if candidates is None else candidates
+        labelable = sum(item.can_label for item in items)
+        return RatingFeedbackProgress(
+            eligible_total=labelable,
+            labelled_total=int(row[1]),
+            event_total=int(row[2]),
+            bound_listing_total=int(row[3]),
+            legacy_event_total=int(row[4]),
+            hot=int(row[5]),
+            potential=int(row[6]),
+            ordinary=int(row[7]),
+            bad=int(row[8]),
+            updating_total=len(items) - labelable,
+        )
 
     def record(
         self,
@@ -208,11 +237,12 @@ class SQLiteRatingFeedbackRepository:
             with self._connection:
                 self._connection.execute("BEGIN IMMEDIATE")
                 eligible = self._connection.execute(
-                    """
-                    SELECT 1 FROM advertisements
-                    WHERE listing_id = ?
-                      AND eligibility_status IN ('eligible', 'unknown_seller')
-                      AND status = 'active'
+                    f"""
+                    SELECT 1 FROM advertisements AS a
+                    LEFT JOIN market_summaries AS m ON m.listing_id = a.listing_id
+                    LEFT JOIN sellers AS s ON s.internal_id = a.seller_id
+                    WHERE a.listing_id = ? AND a.status = 'active'
+                      AND ({_VISIBLE_CANDIDATE_SQL})
                     """,
                     (listing_id,),
                 ).fetchone()
@@ -222,8 +252,8 @@ class SQLiteRatingFeedbackRepository:
                     f"""SELECT e.listing_id, e.eligible, e.band, e.provenance_json,
                                {_CURRENT_SOURCE_COLUMNS}
                         FROM deal_evaluations AS e
-                        JOIN advertisements AS advertisement
-                          ON advertisement.listing_id = e.listing_id
+                        JOIN advertisements AS a
+                          ON a.listing_id = e.listing_id
                         {_CURRENT_SOURCE_JOINS}
                         WHERE e.id = ?""",
                     (deal_evaluation_id,),
@@ -320,6 +350,11 @@ def _fresh_evidence(evidence: dict[str, object], current: tuple[object, ...]) ->
     seller = cast(dict[str, object], evidence["seller"])
     condition = cast(dict[str, object], evidence["condition"])
     source = json.loads(str(current[1]))
+    # Only source-proven private observations can support current human labels.
+    # The shared effective seller projection ignores automatic behavioral scores,
+    # while its explicit blacklist decision remains an evaluation input.
+    if source.get("source_scope") != "private_verified":
+        return False
     if any(key not in candidate or candidate[key] != value for key, value in source.items()):
         return False
     seller_fields = ("seller_type", "commercial_score", "commercial_confidence")

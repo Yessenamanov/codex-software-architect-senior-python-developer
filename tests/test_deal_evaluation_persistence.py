@@ -25,7 +25,11 @@ from ai_laptop_hunter.application.deal_evaluation_runtime import DealEvaluationR
 from ai_laptop_hunter.domain.condition_evidence import ConditionEvidenceExtractor
 from ai_laptop_hunter.domain.deal_evaluation import DealCandidate, evaluate_deal_batch
 from ai_laptop_hunter.domain.errors import PersistenceError
-from ai_laptop_hunter.domain.market_evidence import MarketHardware, SummaryMarketObservation
+from ai_laptop_hunter.domain.market_evidence import (
+    MarketHardware,
+    SourceScope,
+    SummaryMarketObservation,
+)
 from ai_laptop_hunter.domain.quick_sale import QuickSaleMarketEstimator
 from ai_laptop_hunter.domain.sellers import SellerEligibility
 from ai_laptop_hunter.infrastructure.repositories.deal_evaluations import (
@@ -60,10 +64,11 @@ def _insert(
     listing_id: str,
     *,
     price: int,
-    city: str = "экибастуз",
+    city: str = "ekibastuz",
     detail: bool = False,
     eligibility: str = "eligible",
     run_id: str = "run-one",
+    source_scope: SourceScope = "private_verified",
 ) -> None:
     connection.execute(
         """
@@ -109,6 +114,21 @@ def _insert(
             (snapshot_id, listing_id),
         )
     connection.commit()
+    if "source_scope" not in {
+        row[1] for row in connection.execute("PRAGMA table_info(market_summaries)")
+    }:
+        connection.execute(
+            """INSERT INTO market_summaries (
+                 listing_id, city_key, asking_price_minor, currency_code, first_seen_at,
+                 last_seen_at, title_sha256, evidence_quality, parser_version,
+                 catalog_version, knowledge_version, last_run_id, search_bounds_known,
+                 bounded_newest_first
+               ) VALUES (?, ?, ?, 'KZT', ?, ?, 'legacy-title', 'ambiguous', 'parser-1',
+                         'catalog-1', 'knowledge-1', ?, 1, 0)""",
+            (listing_id, city, price, NOW.isoformat(), NOW.isoformat(), run_id),
+        )
+        connection.commit()
+        return
     SQLiteMarketSummaryRepository(connection).upsert(
         SummaryMarketObservation(
             listing_id=listing_id,
@@ -127,6 +147,7 @@ def _insert(
             search_maximum_price_minor=None,
             search_bounds_known=True,
             bounded_newest_first=False,
+            source_scope=source_scope,
         )
     )
 
@@ -238,7 +259,7 @@ def test_evidence_versioning_is_append_only_and_legacy_rating_is_untouched(tmp_p
     try:
         _setup(connection)
         _insert(connection, "filtered", price=50_000, detail=True, eligibility="filtered_blacklist")
-        _insert(connection, "outside", price=40_000, city="астана", detail=True)
+        _insert(connection, "outside", price=40_000, city="astana", detail=True)
         current_inputs = SQLiteDealEvaluationRepository(connection).current_inputs(("Экибастуз",))
         target_input = next(item for item in current_inputs if item.listing_id == "target")
         assert target_input.hardware.gpu == "Intel Iris Xe Graphics"
@@ -262,7 +283,7 @@ def test_evidence_versioning_is_append_only_and_legacy_rating_is_untouched(tmp_p
         assert [row[0] for row in rows] == ["filtered", "target"]
         assert rows[0][1:3] == (0, None)
         assert rows[1][1:4] == (1, "potential", 100_000)
-        assert rows[1][4:6] == ("low", "unknown")
+        assert rows[1][4:6] == ("low", "low")
         assert json.loads(rows[1][6])["condition_source"] == "pending/unparsed"
         assert connection.execute(
             "SELECT hard_reject_reasons_json FROM deal_evaluations WHERE listing_id = 'target'"
@@ -340,7 +361,7 @@ def test_evidence_versioning_is_append_only_and_legacy_rating_is_untouched(tmp_p
         )
         assert _batch_count(connection) == 6
         connection.execute(
-            "UPDATE advertisements SET eligibility_status = 'filtered_commercial' "
+            "UPDATE advertisements SET eligibility_status = 'filtered_blacklist' "
             "WHERE listing_id = 'target'"
         )
         connection.commit()
@@ -369,7 +390,7 @@ def test_market_pool_is_loaded_once_per_enabled_city(tmp_path: Path) -> None:
     try:
         _setup(connection)
         _insert(connection, "target-two", price=90_000, detail=True)
-        _insert(connection, "another-city", price=80_000, city="астана", detail=True)
+        _insert(connection, "another-city", price=80_000, city="astana", detail=True)
         market = SQLiteMarketSummaryRepository(connection)
         service = RefreshDealEvaluations(
             SQLiteDealEvaluationRepository(connection),
@@ -379,7 +400,7 @@ def test_market_pool_is_loaded_once_per_enabled_city(tmp_path: Path) -> None:
         )
         with patch.object(market, "comparables_in_city", wraps=market.comparables_in_city) as scan:
             service.execute(enabled_cities=("Экибастуз", "Астана"), as_of=NOW)
-        assert sorted(call.args[0] for call in scan.call_args_list) == ["астана", "экибастуз"]
+        assert sorted(call.args[0] for call in scan.call_args_list) == ["astana", "ekibastuz"]
         assert connection.execute(
             "SELECT COUNT(*) FROM deal_evaluations WHERE listing_id = 'another-city'"
         ).fetchone() == (1,)
@@ -401,7 +422,7 @@ def test_relevant_market_change_versions_but_other_city_does_not(tmp_path: Path)
     connection = initialize_database(tmp_path / "market-changed.sqlite3")
     try:
         _setup(connection)
-        _insert(connection, "astana-only", price=20_000, city="астана")
+        _insert(connection, "astana-only", price=20_000, city="astana")
         service = _service(connection)
         assert service.execute(enabled_cities=("Экибастуз",), as_of=NOW)
         first = connection.execute(
@@ -451,7 +472,7 @@ def test_no_cross_city_estimate_when_only_other_city_has_comparables(tmp_path: P
     try:
         _insert(connection, "target", price=100_000, detail=True)
         for index in range(4):
-            _insert(connection, f"astana-{index}", price=140_000, city="астана")
+            _insert(connection, f"astana-{index}", price=140_000, city="astana")
         _service(connection).execute(enabled_cities=("Экибастуз", "Астана"), as_of=NOW)
         assert connection.execute(
             "SELECT quick_sale_base_minor FROM deal_evaluations WHERE listing_id = 'target'"
@@ -465,7 +486,7 @@ def test_band_queries_and_ui_refresh_are_read_only(tmp_path: Path) -> None:
     from PySide6.QtCore import Qt
     from PySide6.QtWidgets import QApplication, QPlainTextEdit, QTableView
 
-    from ai_laptop_hunter.presentation.opportunities_panel import OpportunitiesPanel
+    from ai_laptop_hunter.presentation.opportunities_panel import OpportunitiesPanel, _city_name
 
     app = QApplication.instance() or QApplication([])
     connection = initialize_database(tmp_path / "ui.sqlite3")
@@ -490,11 +511,15 @@ def test_band_queries_and_ui_refresh_are_read_only(tmp_path: Path) -> None:
         detail = panel.findChild(QPlainTextEdit)
         assert detail is not None
         assert table.model().headerData(1, Qt.Orientation.Horizontal) == "Цена объявления"
+        assert _city_name("ekibastuz") == "Экибастуз"
+        assert table.model().index(0, 6).data() == "—"  # Source city is absent in this fixture.
         assert "Цена продавца:" in detail.toPlainText()
         assert "Подготовка:" in detail.toPlainText()
         assert "Маржа" in detail.toPlainText()
         assert "Неизвестно:" in detail.toPlainText()
         assert "Состояние не проверено структурно" in detail.toPlainText()
+        assert "Риск продавца" not in detail.toPlainText()
+        assert "нет устойчивого идентификатора" not in detail.toPlainText()
         assert _batch_count(connection) == before
         connection.execute(
             """INSERT INTO advertisements (
@@ -511,7 +536,16 @@ def test_band_queries_and_ui_refresh_are_read_only(tmp_path: Path) -> None:
                    unknown_reasons_json, provenance_json
                ) VALUES (1, 'actual-hot', 1, 'hot', 'fast', 'family_prior',
                          'high', 'low', 'low', '[]', '[]', '[]',
-                         '{"condition_source":"structured"}')"""
+                             '{"condition_source":"structured","evaluation_evidence":
+                              {"candidate":{"source_scope":"private_verified"}}}')"""
+        )
+        connection.execute(
+            """INSERT INTO market_summaries (
+                 listing_id, city_key, first_seen_at, last_seen_at, title_sha256,
+                 evidence_quality, parser_version, catalog_version, knowledge_version,
+                 last_run_id, search_bounds_known, bounded_newest_first, source_scope
+               ) VALUES ('actual-hot', 'ekibastuz', '2026-09-29', '2026-09-29', 'hash',
+                         'ambiguous', 'test', '1', '1', 'test', 1, 0, 'private_verified')"""
         )
         connection.commit()
         assert repository.count_opportunities("hot") == 1  # No numeric rating on this row.
@@ -772,7 +806,7 @@ def test_stage7a_freezes_full_actual_evidence_and_ignores_later_mutable_state(
         assert evidence["schema_version"] == "1"
         candidate = evidence["candidate"]
         assert candidate["listing_id"] == "target"
-        assert candidate["city_key"] == "экибастуз"
+        assert candidate["city_key"] == "ekibastuz"
         assert candidate["asking_price_minor"] == 100000
         assert (
             candidate["currency_code"],
@@ -799,10 +833,10 @@ def test_stage7a_freezes_full_actual_evidence_and_ignores_later_mutable_state(
         assert evidence["seller"] == {
             "risk": seller.risk,
             "risk_source": seller.source,
-            "seller_type": "private",
-            "commercial_score": 15,
-            "commercial_confidence": 0.95,
-            "confidence_threshold": 0.8,
+            "seller_type": None,
+            "commercial_score": None,
+            "commercial_confidence": None,
+            "confidence_threshold": None,
         }
         assert evidence["market_estimate"] == json.loads(json.dumps(asdict(estimate)))
         assert set(evidence["market_estimate"]) == {
@@ -924,7 +958,7 @@ def test_stage7a_first_upgrade_then_dedup_preserves_deterministic_results(tmp_pa
         )
         payload = {
             "version": asdict(version),
-            "scope": {"mode": "enabled_cities", "cities": ("экибастуз",)},
+            "scope": {"mode": "enabled_cities", "cities": ("ekibastuz",)},
             "candidates": [
                 {
                     "listing_id": source.listing_id,
@@ -948,7 +982,7 @@ def test_stage7a_first_upgrade_then_dedup_preserves_deterministic_results(tmp_pa
         ).hexdigest()
         assert repository.append_batch(
             evaluated_at=NOW,
-            enabled_cities=("экибастуз",),
+            enabled_cities=("ekibastuz",),
             input_sha256=legacy_digest,
             version=version,
             rows=((source, expected, provenance),),

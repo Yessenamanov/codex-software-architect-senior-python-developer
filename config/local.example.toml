@@ -21,3 +21,4 @@ enabled = true
 # Keep the bounded collection limits.
 max_detail_pages = 10
 minimum_delay_ms = 10000
+inter_detail_delay_ms = 3000

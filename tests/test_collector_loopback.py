@@ -52,13 +52,14 @@ def _settings(port: int) -> ChromeCollectorSettings:
 async def _authenticate(websocket: Any, extension_id: str, token: str) -> None:
     hello = {
         "type": "hello",
-        "protocol_version": "2.0",
+        "protocol_version": "2.1",
         "request_id": "one",
         "extension_id": extension_id,
-        "client_version": "0.2.3",
-        "collector_contract_version": "summary-detail-plan-v1",
-        "client_build_id": "cookie-fresh-collector-0.2.3-plan-v1",
-        "capabilities": ["summary_phase", "ordered_detail_plan", "strict_detail_plan"],
+        "client_version": "0.2.4",
+        "collector_contract_version": "summary-detail-plan-v2",
+        "client_build_id": "cookie-fresh-collector-0.2.4-plan-v2",
+        "capabilities": ["summary_phase", "ordered_detail_plan", "multi_page_discovery",
+                         "skippable_detail", "private_scope_verified", "separate_budgets"],
         "token": token,
     }
     await websocket.send(json.dumps(hello))
@@ -80,6 +81,10 @@ async def _exercise_contract_reconnect(tmp_path: Path, port: int) -> None:
     try:
         for override in (
             {"protocol_version": "1.0"},
+            {"protocol_version": "2.0"},
+            {"client_version": "0.2.3"},
+            {"client_build_id": "cookie-fresh-collector-0.2.3-plan-v1"},
+            {"collector_contract_version": "summary-detail-plan-v1"},
             {"client_version": "0.2.0", "client_build_id": "hunter-collector-0.2.0-plan-v1"},
             {"client_version": "0.2.0"},
             {"client_build_id": "hunter-collector-0.2.0-plan-v1"},
@@ -95,11 +100,12 @@ async def _exercise_contract_reconnect(tmp_path: Path, port: int) -> None:
         ):
             async with connect(url, origin=origin) as websocket:
                 hello = {
-                    "type": "hello", "protocol_version": "2.0", "request_id": "hello",
-                    "extension_id": extension_id, "client_version": "0.2.3",
-                    "collector_contract_version": "summary-detail-plan-v1",
-                    "client_build_id": "cookie-fresh-collector-0.2.3-plan-v1",
-                    "capabilities": ["summary_phase", "ordered_detail_plan", "strict_detail_plan"],
+                    "type": "hello", "protocol_version": "2.1", "request_id": "hello",
+                    "extension_id": extension_id, "client_version": "0.2.4",
+                    "collector_contract_version": "summary-detail-plan-v2",
+                    "client_build_id": "cookie-fresh-collector-0.2.4-plan-v2",
+                    "capabilities": ["summary_phase", "ordered_detail_plan", "multi_page_discovery",
+                         "skippable_detail", "private_scope_verified", "separate_budgets"],
                     "token": token,
                 }
                 hello.update(override)
@@ -142,7 +148,7 @@ async def _exercise_server(tmp_path: Path, port: int) -> None:
                 json.dumps(
                     {
                         "type": "ping",
-                        "protocol_version": "2.0",
+                        "protocol_version": "2.1",
                         "request_id": "ping-one",
                     }
                 )
@@ -152,7 +158,7 @@ async def _exercise_server(tmp_path: Path, port: int) -> None:
                 json.dumps(
                     {
                         "type": "ping",
-                        "protocol_version": "2.0",
+                        "protocol_version": "2.1",
                         "request_id": "ping-one",
                     }
                 )
@@ -188,7 +194,7 @@ async def _exercise_handler_failure(tmp_path: Path, port: int) -> None:
                 json.dumps(
                     {
                         "type": "run_started",
-                        "protocol_version": "2.0",
+                        "protocol_version": "2.1",
                         "request_id": "run-started-one",
                         "run_id": "run-one",
                     }
@@ -202,7 +208,7 @@ async def _exercise_handler_failure(tmp_path: Path, port: int) -> None:
                 json.dumps(
                     {
                         "type": "ping",
-                        "protocol_version": "2.0",
+                        "protocol_version": "2.1",
                         "request_id": "ping-after-handler-error",
                     }
                 )
@@ -221,16 +227,17 @@ async def _exercise_stale_send(tmp_path: Path) -> None:
     store = PairingTokenStore(tmp_path / "pairing.json")
     server = ChromeCollectorLoopbackServer(_settings(1), store)
     server._connection = _BrokenConnection()
-    request = SearchDefinition(search_id="notebooks", url="https://www.olx.kz/list/")
+    request = SearchDefinition(search_id="notebooks", url="https://www.olx.kz/list/?search%5Bprivate_business%5D=private")
     message = RunRequestedMessage(
-        protocol_version="2.0",
+        protocol_version="2.1",
         request_id="request-one",
         run_id="run-one",
         searches=(request,),
         deadline=datetime(2026, 9, 15, tzinfo=UTC),
-        max_detail_pages=1,
+        target_processed_count=1, max_detail_attempts=4,
+        max_search_pages=3, backfill_start_page=2,
         navigation_timeout_ms=5_000,
-        minimum_delay_ms=1_000,
+        inter_detail_delay_ms=3_000,
     )
     with pytest.raises(ConnectionError, match="lost while sending"):
         await server.send(message)

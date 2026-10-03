@@ -91,6 +91,9 @@ class CollectorPanel(QWidget):
         self._run_result.setObjectName("collectorRunResult")
         self._run_result.setWordWrap(True)
         layout.addWidget(self._run_result)
+        self._pages_scanned = QLabel()
+        self._pages_scanned.setObjectName("collectorSearchPagesScanned")
+        layout.addWidget(self._pages_scanned)
         self._run = QPushButton("Проверить сейчас")
         self._run.clicked.connect(self._runtime.request_run)
         self._cancel = QPushButton("Отменить текущий сбор")
@@ -128,17 +131,22 @@ class CollectorPanel(QWidget):
         layout.addWidget(self._automation_status)
         automation_form = QFormLayout()
         self._maximum_details = QSpinBox()
-        self._maximum_details.setRange(1, 200)
+        self._maximum_details.setRange(10, 100)
         self._minimum_delay = QSpinBox()
-        self._minimum_delay.setRange(10, 300)
+        self._minimum_delay.setRange(3, 300)
         self._minimum_delay.setSuffix(" сек.")
         self._retention_days = QSpinBox()
         self._retention_days.setRange(1, 3_650)
         self._retention_days.setSuffix(" дн.")
-        automation_form.addRow("Карточек за один запуск", self._maximum_details)
-        automation_form.addRow("Пауза между страницами", self._minimum_delay)
+        automation_form.addRow("Новых/изменённых за запуск", self._maximum_details)
+        automation_form.addRow("Пауза между объявлениями", self._minimum_delay)
         automation_form.addRow("Хранение исходных данных", self._retention_days)
         layout.addLayout(automation_form)
+        save_parameters = QPushButton("Сохранить параметры сбора")
+        save_parameters.setObjectName("saveCollectorParameters")
+        save_parameters.setEnabled(settings_service is not None)
+        save_parameters.clicked.connect(self._save_automation_parameters)
+        layout.addWidget(save_parameters)
         self._automation_toggle = QPushButton()
         self._automation_toggle.setObjectName("automationToggleButton")
         self._automation_toggle.clicked.connect(self._toggle_automation)
@@ -205,64 +213,44 @@ class CollectorPanel(QWidget):
         self._render_progress(
             snapshot.state,
             snapshot.phase,
-            snapshot.completed,
-            snapshot.total,
-            snapshot.detail_count,
-            snapshot.planned_count,
+            snapshot.processed_count,
+            snapshot.target_processed_count,
         )
         result = {
             "succeeded": {
                 "target_reached": "Сбор завершён: цель достигнута",
                 "results_exhausted": "Сбор завершён: доступные результаты исчерпаны",
                 "request_budget_exhausted": "Сбор завершён: достигнут лимит запросов",
+                "time_budget_reached": "Часть объявлений сохранена: продолжим в следующем запуске",
             }.get(snapshot.exhaustion_reason or "", "Сбор завершён"),
             "failed": "Сбор завершился ошибкой",
             "cancelled": "Сбор отменён",
         }.get(snapshot.state)
         self._run_result.setText(
-            f"Новых/изменённых: {snapshot.processed_count}"
+            f"Обработано новых/изменённых: {snapshot.processed_count} "
+            f"из {snapshot.target_processed_count}"
             + (f" · {result}" if result is not None else "")
             if snapshot.phase is not None or result is not None
             else ""
+        )
+        self._pages_scanned.setText(
+            f"Просмотрено страниц выдачи: {snapshot.search_pages_scanned}"
+            if snapshot.phase is not None or result is not None else ""
         )
         self._pause.setEnabled(snapshot.enabled)
         self._pause.setText("Продолжить сбор" if snapshot.paused else "Приостановить сбор")
 
     def _render_progress(
-        self,
-        state: str,
-        phase: str | None,
-        completed: int,
-        total: int,
-        detail_count: int,
-        planned_count: int,
+        self, state: str, phase: str | None, processed: int, target: int,
     ) -> None:
-        if planned_count > 0 or phase in {"detail", "ingestion"}:
-            self._progress.setRange(0, max(1, planned_count))
-            self._progress.setValue(detail_count)
-            self._progress.setFormat(f"Прочитано карточек: {detail_count} из {planned_count}")
-            return
-        if state == "running" and total <= 0:
+        if state == "running" and phase is None:
             self._progress.setRange(0, 0)
             self._progress.setFormat("Подготовка запуска…")
             return
-        maximum = max(1, total)
-        self._progress.setRange(0, maximum)
-        self._progress.setValue(min(completed, maximum))
-        phase_label = {
-            "search": "Поиск объявлений",
-            "detail": "Чтение карточек",
-            "ingestion": "Сохранение результатов",
-        }.get(phase or "", "Прогресс")
-        if state == "succeeded":
-            self._progress.setValue(maximum)
-            self._progress.setFormat("Последний сбор завершён")
-        elif state == "cancelled":
-            self._progress.setFormat("Сбор отменён")
-        elif state == "failed":
-            self._progress.setFormat("Сбор завершился ошибкой")
-        elif total > 0:
-            self._progress.setFormat(f"{phase_label}: %v из %m")
+        self._progress.setRange(0, max(1, target))
+        self._progress.setValue(min(processed, max(1, target)))
+        if phase is not None or state in {"succeeded", "failed", "cancelled"}:
+            self._progress.setFormat(f"Обработано новых/изменённых: {processed} из {target}")
         else:
             self._progress.setFormat("Ожидание запуска")
 
@@ -347,6 +335,28 @@ class CollectorPanel(QWidget):
             "Выключить автоматизацию" if state.enabled else "Включить автоматизацию"
         )
         self._automation_toggle.setEnabled(True)
+
+    def _save_automation_parameters(self) -> None:
+        service = self._settings_service
+        state = self._automation_state
+        if service is None or state is None:
+            return
+        preferences = AutomationPreferences(
+            enabled=state.enabled,
+            max_detail_pages=self._maximum_details.value(),
+            minimum_delay_seconds=self._minimum_delay.value(),
+            source_evidence_days=self._retention_days.value(),
+        )
+        try:
+            service.save_automation(preferences)
+        except ConfigurationError as error:
+            QMessageBox.warning(self, "Настройки не сохранены", user_message(str(error)))
+            return
+        self._refresh_automation_settings()
+        QMessageBox.information(
+            self, "Настройки сохранены",
+            "Параметры сбора сохранены. Перезапустите приложение для их применения.",
+        )
 
     def _toggle_automation(self) -> None:
         service = self._settings_service

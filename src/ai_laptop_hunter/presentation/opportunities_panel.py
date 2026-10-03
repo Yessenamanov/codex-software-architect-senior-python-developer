@@ -17,6 +17,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from ai_laptop_hunter.domain.errors import ConfigurationError
+from ai_laptop_hunter.domain.geography import resolve_marketplace_city
 from ai_laptop_hunter.infrastructure.repositories.deal_evaluations import (
     OpportunityItem,
     SQLiteDealEvaluationRepository,
@@ -146,9 +148,18 @@ def _render_opportunity(item: OpportunityItem) -> tuple[str, ...]:
         _money(item.margin_base_minor),
         _liquidity(item.liquidity),
         _confidence(item.final_confidence),
-        item.location_text or "—",
+        _city_name(item.location_text),
         format_datetime(item.evaluated_at),
     )
+
+
+def _city_name(value: str | None) -> str:
+    if value is None:
+        return "—"
+    try:
+        return resolve_marketplace_city(value).display_name
+    except ConfigurationError:
+        return value or "—"
 
 
 def _explain(item: OpportunityItem) -> str:
@@ -176,8 +187,6 @@ def _explain(item: OpportunityItem) -> str:
         f"{_confidence(item.condition_confidence)} · Признаки: "
         f"{_reasons(item.condition_reason_codes)} · Конфликты: "
         f"{_reasons(item.condition_conflicts)}",
-        f"Риск продавца: {_seller_risk(item.seller_risk)} "
-        f"({_seller_source(item.seller_risk_source)})",
     ]
     if item.condition_source in {"unparsed", "pending/unparsed"}:
         lines.append("Состояние не проверено структурно; уверенность в состоянии низкая.")
@@ -213,21 +222,6 @@ def _condition_source(value: str) -> str:
         "pending/unparsed": "анализ текущего снимка ожидается",
         "unparsed": "проверка не завершена",
     }.get(value, "сведения отсутствуют")
-
-
-def _seller_risk(value: str) -> str:
-    return {"low": "низкий", "medium": "средний", "high": "высокий"}.get(
-        value, "неизвестен"
-    )
-
-
-def _seller_source(value: str) -> str:
-    return {
-        "seller_intelligence": "классификация продавца",
-        "no_stable_seller": "нет устойчивого идентификатора",
-        "classification_low_confidence": "недостаточная уверенность классификации",
-        "threshold_unavailable": "порог классификации недоступен",
-    }.get(value, "источник неизвестен")
 
 
 def _liquidity_source(value: str) -> str:

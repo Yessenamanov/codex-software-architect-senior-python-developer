@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from PySide6.QtCore import QUrl
-from PySide6.QtGui import QDesktopServices
+from PySide6.QtGui import QDesktopServices, QShowEvent
 from PySide6.QtWidgets import (
     QComboBox,
     QHBoxLayout,
@@ -19,7 +19,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from ai_laptop_hunter.domain.errors import ApplicationError
+from ai_laptop_hunter.domain.errors import ApplicationError, ConfigurationError
+from ai_laptop_hunter.domain.geography import resolve_marketplace_city
 from ai_laptop_hunter.infrastructure.repositories.rating_feedback import (
     LabelReason,
     ListingLabel,
@@ -36,6 +37,7 @@ class RatingFeedbackPanel(QWidget):
         super().__init__()
         self._repository = repository
         self._items: list[RatingFeedbackItem] = []
+        self._refresh_pending = False
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(10)
@@ -60,7 +62,7 @@ class RatingFeedbackPanel(QWidget):
         self._table.setHorizontalHeaderLabels(
             [
                 "Объявление",
-                "Цена оценки",
+                "Цена объявления",
                 "Город",
                 "Оценка системы",
                 "Моя оценка",
@@ -75,7 +77,7 @@ class RatingFeedbackPanel(QWidget):
         header = self._table.horizontalHeader()
         header.setMinimumSectionSize(100)
         header.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
-        for column, width in enumerate((320, 125, 125, 155, 140, 180, 145, 180)):
+        for column, width in enumerate((320, 160, 100, 155, 135, 180, 145, 180)):
             self._table.setColumnWidth(column, width)
         header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         self._table.itemSelectionChanged.connect(self._selection_changed)
@@ -126,7 +128,20 @@ class RatingFeedbackPanel(QWidget):
         layout.addLayout(actions)
         self.refresh()
 
+    def evaluations_refreshed(self) -> None:
+        """Invoked by the UI-thread bridge after deterministic persistence completes."""
+        if self.isVisible():
+            self.refresh()
+        else:
+            self._refresh_pending = True
+
+    def showEvent(self, event: QShowEvent) -> None:
+        super().showEvent(event)
+        # Activation also catches source changes preceding the worker completion event.
+        self.refresh()
+
     def refresh(self) -> None:
+        self._refresh_pending = False
         selected = self._selected()
         selected_id = selected.listing_id if selected is not None else None
         self._items = self._repository.list_candidates()
@@ -136,17 +151,19 @@ class RatingFeedbackPanel(QWidget):
             values = (
                 item.title,
                 _money(item.asking_price_minor, item.currency_code),
-                item.location_text or "—",
+                _city_display(item.location_text),
                 deal_band_label(item.system_band),
                 _label(item.label),
                 _reason(item.reason),
                 format_datetime(item.evaluated_at),
                 (
-                    "Старая оценка — оцените заново"
+                    "Оценка обновляется…"
+                    if not item.can_label
+                    else "Старая оценка — оцените заново"
                     if item.legacy_label
-                    else "По данным объявления"
-                    if item.human_deal_evaluation_id is not None
-                    else "—"
+                    or (item.human_deal_evaluation_id is not None
+                        and item.human_deal_evaluation_id != item.deal_evaluation_id)
+                    else "Можно оценить"
                 ),
             )
             for column, value in enumerate(values):
@@ -155,13 +172,14 @@ class RatingFeedbackPanel(QWidget):
                 self._table.setItem(row, column, cell)
             if item.listing_id == selected_id:
                 selected_row = row
-        progress = self._repository.progress()
+        progress = self._repository.progress(self._items)
         self._progress.setValue(min(progress.bound_listing_total, _TARGET))
         self._progress.setFormat(
             f"Оценено объявлений: {progress.bound_listing_total} · ориентир {_TARGET}"
         )
         self._progress_text.setText(
-            f"Доступно: {progress.eligible_total} · Оценено: {progress.labelled_total} · "
+            f"Можно оценить: {progress.labelable_total} · "
+            f"Оценка обновляется: {progress.updating_total} · Оценено: {progress.labelled_total} · "
             f"Для персонализации: {progress.bound_listing_total} · "
             f"Старых оценок: {progress.legacy_event_total}\n"
             f"Ваши оценки: {deal_band_label('hot')}: {progress.hot} · "
@@ -186,7 +204,9 @@ class RatingFeedbackPanel(QWidget):
         self._binding_text.setText(
             "Ваша оценка будет сохранена по текущим данным объявления."
             if item is not None and item.can_label
-            else "Дождитесь новой оценки системы и обновите список, чтобы сохранить свою оценку."
+            else "Оценка обновляется… Список обновится автоматически после новой оценки системы."
+            if item is not None
+            else "Выберите объявление, чтобы сохранить свою оценку."
         )
         if item is None:
             self._notes.clear()
@@ -211,6 +231,7 @@ class RatingFeedbackPanel(QWidget):
                 item.listing_id, item.deal_evaluation_id, label, reason, self._notes.text()
             )
         except (ApplicationError, ValueError) as error:
+            self.refresh()
             QMessageBox.warning(self, "Оценка не сохранена", user_message(str(error)))
             return
         self.refresh()
@@ -243,3 +264,13 @@ def _reason(value: LabelReason | None) -> str:
         LabelReason.SELLER: "Продавец",
         LabelReason.OTHER: "Другое",
     }[value]
+
+
+
+def _city_display(value: str | None) -> str:
+    if not value:
+        return "—"
+    try:
+        return resolve_marketplace_city(value).display_name
+    except ConfigurationError:
+        return value

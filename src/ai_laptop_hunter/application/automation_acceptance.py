@@ -15,6 +15,7 @@ from ai_laptop_hunter.application.ingestion import IngestOlxListing
 from ai_laptop_hunter.domain.errors import PersistenceError, SourceContractError
 from ai_laptop_hunter.infrastructure.collector.protocol import (
     PROTOCOL_VERSION,
+    DetailAttemptStartedMessage,
     DetailPlanMessage,
     ListingAcceptedMessage,
     ListingDetailMessage,
@@ -24,6 +25,8 @@ from ai_laptop_hunter.infrastructure.collector.protocol import (
     RunCompletedMessage,
     RunStartedMessage,
     SearchDefinition,
+    SearchPageCompleteMessage,
+    SearchPageVerifiedMessage,
     SummaryAckMessage,
     SummaryPhaseCompleteMessage,
 )
@@ -110,6 +113,11 @@ class OfflineAutomationAcceptanceService:
             or _plan(coordinator, run_id) != (_LISTING_ID,)
         ):
             raise SourceContractError("Offline acceptance expected listing details")
+        coordinator.handle(DetailAttemptStartedMessage(
+            type="detail_attempt_started", protocol_version=PROTOCOL_VERSION,
+            request_id=f"attempt-{run_id}", run_id=run_id,
+            listing_id=_LISTING_ID, attempt_number=1,
+        ))
         accepted = coordinator.handle(_detail(run_id, price_text))
         if (
             not isinstance(accepted, ListingAcceptedMessage)
@@ -151,16 +159,18 @@ class OfflineAutomationAcceptanceService:
 
 
 def _coordinator(repository: SQLiteListingRepository) -> CollectorRunCoordinator:
-    return CollectorRunCoordinator(repository, IngestOlxListing(repository))
+    return CollectorRunCoordinator(
+        repository, IngestOlxListing(repository), clock=lambda: _OBSERVED_AT
+    )
 
 
 def _start(coordinator: CollectorRunCoordinator, run_id: str) -> None:
     coordinator.create_run_request(
-        (SearchDefinition(search_id="notebooks", url="https://www.olx.kz/list/q-notebook/"),),
+        (SearchDefinition(search_id="notebooks", url="https://www.olx.kz/list/q-notebook/?search%5Bprivate_business%5D=private"),),
         _OBSERVED_AT + timedelta(minutes=10),
         max_detail_pages=_TARGET_COUNT,
         navigation_timeout_ms=30_000,
-        minimum_delay_ms=10_000,
+        minimum_delay_ms=3_000,
         run_id=run_id,
     )
     coordinator.handle(
@@ -172,6 +182,14 @@ def _start(coordinator: CollectorRunCoordinator, run_id: str) -> None:
         )
     )
 
+    coordinator.handle(SearchPageVerifiedMessage(
+        type="search_page_verified", protocol_version=PROTOCOL_VERSION,
+        request_id=f"verified-{run_id}", run_id=run_id,
+        search_id="notebooks", page_number=1,
+        page_url="https://www.olx.kz/list/q-notebook/?search%5Bprivate_business%5D=private",
+        private_active=True, business_active=False, all_active=False,
+    ))
+
 
 def _summary(run_id: str, price_text: str) -> ListingSummaryMessage:
     return ListingSummaryMessage(
@@ -180,7 +198,7 @@ def _summary(run_id: str, price_text: str) -> ListingSummaryMessage:
         request_id=f"summary-{run_id}",
         run_id=run_id,
         search_id="notebooks",
-        parser_contract_version="olx.kz-2026-09-08.1",
+        parser_contract_version="olx.kz-2026-10-03.1",
         observed_at=_OBSERVED_AT,
         listing=ListingSummaryPayload(
             listing_id=_LISTING_ID,
@@ -194,6 +212,11 @@ def _summary(run_id: str, price_text: str) -> ListingSummaryMessage:
 
 
 def _plan(coordinator: CollectorRunCoordinator, run_id: str) -> tuple[str, ...]:
+    coordinator.handle(SearchPageCompleteMessage(
+        type="search_page_complete", protocol_version=PROTOCOL_VERSION,
+        request_id=f"page-complete-{run_id}", run_id=run_id,
+        page_number=1, discovered_count=1, has_next_page=False,
+    ))
     response = coordinator.handle(SummaryPhaseCompleteMessage(
         type="summary_phase_complete", protocol_version=PROTOCOL_VERSION,
         request_id=f"phase-{run_id}", run_id=run_id, discovered_count=1,
@@ -209,7 +232,7 @@ def _detail(run_id: str, price_text: str) -> ListingDetailMessage:
         protocol_version=PROTOCOL_VERSION,
         request_id=f"detail-{run_id}",
         run_id=run_id,
-        parser_contract_version="olx.kz-2026-09-08.1",
+        parser_contract_version="olx.kz-2026-10-03.1",
         observed_at=_OBSERVED_AT,
         listing=ListingDetailPayload(
             listing_id=_LISTING_ID,
@@ -229,10 +252,12 @@ def _completed(run_id: str, detail_count: int, processed_count: int) -> RunCompl
         protocol_version=PROTOCOL_VERSION,
         request_id=f"completed-{run_id}",
         run_id=run_id,
-        discovered_count=1,
-        detail_count=detail_count,
+        summaries_discovered=1,
+        detail_accepted_count=detail_count,
         processed_count=processed_count,
         planned_count=detail_count,
-        detail_budget=_TARGET_COUNT,
+        target_processed_count=_TARGET_COUNT,
         exhaustion_reason="results_exhausted",
+        search_pages_scanned=1, candidate_count=detail_count,
+        detail_attempt_count=detail_count, detail_skipped_count=0,
     )

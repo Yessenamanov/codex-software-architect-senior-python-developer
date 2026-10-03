@@ -37,7 +37,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     sendResponse({ ok: true, extraction });
   } catch (error) {
     if (error instanceof ExtractionError) {
-      sendResponse({ ok: false, code: error.code, detail: error.message });
+      sendResponse({ ok: false, code: error.code, detail: error.message, dom_pending: error.domPending });
       return;
     }
     sendResponse({ ok: false, code: "selector_contract_changed", detail: "Unexpected parser error" });

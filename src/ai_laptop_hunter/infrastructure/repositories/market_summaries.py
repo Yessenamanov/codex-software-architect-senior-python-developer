@@ -6,17 +6,54 @@ import sqlite3
 from datetime import UTC, datetime
 
 from ai_laptop_hunter.domain.errors import PersistenceError
+from ai_laptop_hunter.domain.geography import normalize_city
 from ai_laptop_hunter.domain.market_evidence import (
     MarketCandidate,
     MarketComparable,
     MarketHardware,
     SummaryMarketObservation,
 )
+from ai_laptop_hunter.infrastructure.repositories.private_scope import (
+    PRIVATE_SELLER_ALLOWED_SQL,
+    PRIVATE_SELLER_ELIGIBILITY_SQL,
+)
 
 
 class SQLiteMarketSummaryRepository:
     def __init__(self, connection: sqlite3.Connection) -> None:
         self._connection = connection
+
+    def invalidate_private_scope(self, listing_id: str) -> None:
+        """Explicit source mismatch revokes trust without deleting received history."""
+        try:
+            with self._connection:
+                self._connection.execute(
+                    "UPDATE market_summaries SET source_scope = 'legacy_unverified' "
+                    "WHERE listing_id = ?", (listing_id,),
+                )
+                self._connection.execute(
+                    "UPDATE analysis_jobs SET status = 'ineligible', "
+                    "last_error = 'Explicit seller scope mismatch' "
+                    "WHERE listing_id = ? AND status = 'pending'", (listing_id,),
+                )
+        except sqlite3.Error as error:
+            raise PersistenceError("Unable to invalidate private market scope") from error
+
+    def reconcile_accepted_detail_price(
+        self, listing_id: str, run_id: str, price_minor: int | None, currency_code: str | None,
+    ) -> bool:
+        """The accepted newer detail price replaces its verified search observation."""
+        try:
+            with self._connection:
+                cursor = self._connection.execute(
+                    "UPDATE market_summaries SET asking_price_minor = ?, currency_code = ? "
+                    "WHERE listing_id = ? AND last_run_id = ? "
+                    "AND source_scope = 'private_verified'",
+                    (price_minor, currency_code, listing_id, run_id),
+                )
+                return cursor.rowcount == 1
+        except sqlite3.Error as error:
+            raise PersistenceError("Unable to reconcile accepted detail price") from error
 
     def upsert(self, observation: SummaryMarketObservation) -> None:
         if observation.observed_at.tzinfo is None:
@@ -33,9 +70,10 @@ class SQLiteMarketSummaryRepository:
                         ram_gb, ssd_gb, brand, family, device_class, exact_model_key,
                         evidence_quality, parser_version, catalog_version,
                         knowledge_version, last_run_id, search_minimum_price_minor,
-                        search_maximum_price_minor, search_bounds_known, bounded_newest_first
+                        search_maximum_price_minor, search_bounds_known, bounded_newest_first,
+                        source_scope
                     ) VALUES (
-                        ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+                        ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
                     )
                     ON CONFLICT(listing_id) DO UPDATE SET
                         city_key = excluded.city_key,
@@ -60,11 +98,14 @@ class SQLiteMarketSummaryRepository:
                         search_minimum_price_minor = excluded.search_minimum_price_minor,
                         search_maximum_price_minor = excluded.search_maximum_price_minor,
                         search_bounds_known = excluded.search_bounds_known,
-                        bounded_newest_first = excluded.bounded_newest_first
+                        bounded_newest_first = excluded.bounded_newest_first,
+                        source_scope = excluded.source_scope
                     """,
                     (
                         observation.listing_id,
-                        observation.city_key,
+                        (normalize_city(observation.city_key)
+                         if observation.source_scope == "private_verified"
+                         else observation.city_key),
                         observation.asking_price_minor,
                         observation.currency_code,
                         seen_at,
@@ -88,8 +129,20 @@ class SQLiteMarketSummaryRepository:
                         observation.search_maximum_price_minor,
                         int(observation.search_bounds_known),
                         int(observation.bounded_newest_first),
+                        observation.source_scope,
                     ),
                 )
+                if observation.source_scope == "private_verified":
+                    self._connection.execute(
+                        f"""UPDATE analysis_jobs SET status = 'pending', available_at = ?,
+                               completed_at = NULL, last_error = NULL
+                            WHERE status = 'ineligible' AND snapshot_id IN (
+                                SELECT a.current_snapshot_id FROM advertisements AS a
+                                LEFT JOIN sellers AS s ON s.internal_id = a.seller_id
+                                WHERE a.listing_id = ? AND {PRIVATE_SELLER_ALLOWED_SQL}
+                            )""",
+                        (seen_at, observation.listing_id),
+                    )
         except sqlite3.Error as error:
             raise PersistenceError("Unable to persist market summary") from error
 
@@ -98,7 +151,7 @@ class SQLiteMarketSummaryRepository:
             """
             SELECT city_key, cpu, gpu, gpu_kind, ram_gb, ssd_gb, brand, family,
                    device_class, exact_model_key
-            FROM market_summaries WHERE listing_id = ?
+            FROM market_summaries WHERE listing_id = ? AND source_scope = 'private_verified'
             """,
             (listing_id,),
         ).fetchone()
@@ -122,19 +175,20 @@ class SQLiteMarketSummaryRepository:
 
     def comparables_in_city(self, city_key: str) -> tuple[MarketComparable, ...]:
         rows = self._connection.execute(
-            """
+            f"""
             SELECT m.listing_id, m.city_key, m.asking_price_minor, m.currency_code,
                    m.last_seen_at, m.cpu, m.gpu, m.gpu_kind, m.ram_gb, m.ssd_gb,
                    m.brand, m.family, m.device_class, m.exact_model_key,
-                   m.evidence_quality, a.eligibility_status,
+                   m.evidence_quality, {PRIVATE_SELLER_ELIGIBILITY_SQL},
                    m.bounded_newest_first, m.search_minimum_price_minor,
                    m.search_maximum_price_minor, m.search_bounds_known
             FROM market_summaries AS m
             LEFT JOIN advertisements AS a ON a.listing_id = m.listing_id
-            WHERE m.city_key = ?
+            LEFT JOIN sellers AS s ON s.internal_id = a.seller_id
+            WHERE m.city_key = ? AND m.source_scope = 'private_verified'
             ORDER BY m.listing_id
             """,
-            (city_key,),
+            (normalize_city(city_key),),
         ).fetchall()
         return tuple(
             MarketComparable(

@@ -1,0 +1,26 @@
+{
+  "capture": {
+    "source_host": "www.olx.kz",
+    "captured_at": "2026-10-03",
+    "sanitized": true,
+    "evidence": "Read-only OLX RU/KZ search controls, including private page 2, and ad-parameters-container p private/business account labels. KZ search /kk/... and listing /d/kk/obyavlenie/... routes verified; KZ cards link to the latter. Apply to existing sanitized fixtures; no listing or seller data retained."
+  },
+  "ru": {
+    "controls": [
+      { "text": "Все объявления", "attributes": { "data-is-active": "false" } },
+      { "text": "Бизнес", "attributes": { "data-is-active": "false" } },
+      { "text": "Частные", "attributes": { "data-is-active": "true" } }
+    ],
+    "private_detail": "Частное лицо",
+    "business_detail": "Бизнес"
+  },
+  "kk": {
+    "controls": [
+      { "text": "Барлық хабарландырулар", "attributes": { "data-is-active": "false" } },
+      { "text": "Бизнес", "attributes": { "data-is-active": "false" } },
+      { "text": "Жеке", "attributes": { "data-is-active": "true" } }
+    ],
+    "private_detail": "Жеке адам",
+    "business_detail": "Бизнес"
+  }
+}

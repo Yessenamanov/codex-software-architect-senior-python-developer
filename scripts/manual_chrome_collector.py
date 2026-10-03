@@ -55,20 +55,21 @@ async def _run(arguments: argparse.Namespace) -> int:
         service = ChromeCollectorRunService(server, coordinator)
         await service.start()
         print(f"Extension ID: {arguments.extension_id}")
-        print(f"Pairing code: {pairing.load_or_create().get_secret_value()}")
+        print("Use the desktop setup screen to pair the extension.")
         print("Waiting for the Cookie Fresh Chrome extension...")
         await service.wait_for_extension(arguments.connection_timeout)
         print("Connected. The controlled OLX tabs will be visible.")
         snapshot = await service.run_once(
             tuple(arguments.search),
             run_timeout_seconds=arguments.run_timeout,
-            max_detail_pages=arguments.max_detail_pages,
+            max_detail_pages=arguments.target_processed_count,
             navigation_timeout_ms=arguments.navigation_timeout_ms,
-            minimum_delay_ms=arguments.minimum_delay_ms,
+            minimum_delay_ms=arguments.inter_detail_delay_ms,
         )
         print(
             f"Run state={snapshot.state}, phase={snapshot.phase}, "
-            f"progress={snapshot.completed}/{snapshot.total}"
+            f"processed={snapshot.processed_count}/{snapshot.target_processed_count}, "
+            f"pages={snapshot.search_pages_scanned}, attempts={snapshot.detail_attempt_count}"
         )
         if snapshot.error_code is not None:
             print(f"Error {snapshot.error_code}: {snapshot.error_detail}")
@@ -92,10 +93,16 @@ def _arguments() -> argparse.Namespace:
         metavar="ID=HTTPS_OLX_URL",
     )
     parser.add_argument("--connection-timeout", type=int, default=120)
-    parser.add_argument("--run-timeout", type=int, default=300)
-    parser.add_argument("--max-detail-pages", type=int, default=25)
+    parser.add_argument("--run-timeout", type=int, default=1800)
+    parser.add_argument(
+        "--target-processed-count", "--max-detail-pages",
+        dest="target_processed_count", type=int, default=50,
+    )
     parser.add_argument("--navigation-timeout-ms", type=int, default=30_000)
-    parser.add_argument("--minimum-delay-ms", type=int, default=2_000)
+    parser.add_argument(
+        "--inter-detail-delay-ms", "--minimum-delay-ms",
+        dest="inter_detail_delay_ms", type=int, default=3_000,
+    )
     return parser.parse_args()
 
 

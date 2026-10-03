@@ -3,18 +3,44 @@
     "source_host": "www.olx.kz",
     "captured_at": "2026-09-07",
     "sanitized": true,
-    "purpose": "synthetic regression variant with the verified card selector removed"
+    "purpose": "synthetic regression variant with the verified card selector removed",
+    "private_scope_captured_at": "2026-10-03",
+    "private_scope_evidence": "Verified OLX button labels and data-is-active values; sanitized card fields retain earlier approved capture.",
+    "observed_selectors": [
+      "button[data-is-active]"
+    ]
   },
   "page": {
-    "url": "https://www.olx.kz/list/q-notebook/",
+    "url": "https://www.olx.kz/list/q-notebook/?search%5Bprivate_business%5D=private",
     "title": "notebook listings on OLX.kz",
     "body_text": "We found more than 1,000 listings",
     "text": "",
     "selectors": {
       "[data-testid=\"listing-count-msg\"]": [
-        { "text": "We found more than 1,000 listings" }
+        {
+          "text": "We found more than 1,000 listings"
+        }
+      ],
+      "button[data-is-active]": [
+        {
+          "text": "Все объявления",
+          "attributes": {
+            "data-is-active": "false"
+          }
+        },
+        {
+          "text": "Частные",
+          "attributes": {
+            "data-is-active": "true"
+          }
+        },
+        {
+          "text": "Бизнес",
+          "attributes": {
+            "data-is-active": "false"
+          }
+        }
       ]
     }
   }
 }
-

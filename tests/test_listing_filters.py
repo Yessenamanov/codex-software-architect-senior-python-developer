@@ -11,6 +11,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtWidgets import QApplication, QHeaderView
 
+from ai_laptop_hunter.domain.geography import normalize_city
 from ai_laptop_hunter.infrastructure.repositories.listings import (
     ListingFilters,
     SQLiteListingRepository,
@@ -62,14 +63,32 @@ def _batch(connection: sqlite3.Connection, batch: int) -> None:
     )
 
 
-def _evaluation(connection: sqlite3.Connection, batch: int, key: str, band: str) -> None:
+def _evaluation(
+    connection: sqlite3.Connection, batch: int, key: str, band: str, *, frozen_private: bool = True,
+) -> None:
+    connection.execute(
+        """INSERT INTO market_summaries (
+           listing_id, city_key, first_seen_at, last_seen_at, title_sha256, evidence_quality,
+           parser_version, catalog_version, knowledge_version, last_run_id,
+           search_bounds_known, bounded_newest_first, source_scope)
+           SELECT listing_id, ?, first_seen_at, last_seen_at, ?, 'ambiguous',
+                  '1', '1', '1', 'run', 0, 1, 'private_verified'
+           FROM advertisements WHERE listing_id = ?
+           ON CONFLICT(listing_id) DO NOTHING""",
+        (normalize_city(connection.execute(
+            "SELECT location_text FROM advertisements WHERE listing_id = ?", (key,),
+        ).fetchone()[0]), "a" * 64, key),
+    )
     connection.execute(
         """INSERT INTO deal_evaluations (
            batch_id, listing_id, eligible, band, liquidity, liquidity_source,
            condition_confidence, condition_risk, seller_risk,
            hard_reject_reasons_json, reserve_reasons_json, unknown_reasons_json, provenance_json)
            VALUES (?, ?, 1, ?, 'unknown', 'unknown', 'low', 'unknown', 'unknown',
-                   '[]', '[]', '[]', '{}')""", (batch, key, band),
+                   '[]', '[]', '[]', ?)""",
+        (batch, key, band,
+         '{"evaluation_evidence":{"candidate":{"source_scope":"private_verified"}}}'
+         if frozen_private else '{}'),
     )
 
 
@@ -123,7 +142,7 @@ def test_eligibility_combines_and_cities_are_stored(database: sqlite3.Connection
     assert repository.count_current("filtered", filters=filters) == 1
     assert repository.page_current("eligible", filters=filters)[0].listing_id == "row-5"
     assert len(repository.page_current("all", filters=filters)) == 2
-    assert repository.available_cities() == ("алматы", "астана")
+    assert repository.available_cities() == ("almaty", "astana")
     with pytest.raises(ValueError, match="timezone"):
         repository.count_current(filters=ListingFilters(observed_period="today"),
                                  as_of=datetime(2026, 10, 2))
@@ -136,15 +155,11 @@ def test_city_uses_stored_key_and_existing_legacy_normalizer(database: sqlite3.C
         "UPDATE advertisements SET location_text='Алматы - вчера' WHERE listing_id='legacy-city'"
     )
     database.execute(
-        """INSERT INTO market_summaries (
-           listing_id, city_key, first_seen_at, last_seen_at, title_sha256, evidence_quality,
-           parser_version, catalog_version, knowledge_version, last_run_id,
-           search_bounds_known, bounded_newest_first)
-           VALUES ('row-0', 'алматы', ?, ?, ?, 'ambiguous', '1', '1', '1', 'run', 0, 1)""",
-        (NOW.isoformat(), NOW.isoformat(), "a" * 64),
+        """UPDATE market_summaries SET city_key = 'алматы', source_scope = 'legacy_unverified'
+           WHERE listing_id = 'row-0'""",
     )
     repository = SQLiteListingRepository(database)
-    assert repository.available_cities() == ("алматы", "астана")
+    assert repository.available_cities() == ("almaty", "astana")
     filters = ListingFilters(city="Алматы")
     assert repository.count_current(filters=filters) == 2
     assert {item.listing_id for item in repository.page_current(filters=filters)} == {
@@ -216,6 +231,26 @@ def test_current_system_scope_ignores_legacy_human_and_shadow(database: sqlite3.
     database.close()
 
 
+@pytest.mark.parametrize("missing_proof", ["current", "frozen"])
+def test_current_band_requires_current_and_frozen_private_proof(
+    database: sqlite3.Connection, missing_proof: str,
+) -> None:
+    if missing_proof == "current":
+        database.execute(
+            "UPDATE market_summaries SET source_scope = 'legacy_unverified' "
+            "WHERE listing_id = 'row-0'"
+        )
+    else:
+        _batch(database, 3)
+        for index, band in enumerate(("hot", "potential", "ordinary", "bad")):
+            _evaluation(database, 3, f"row-{index}", band, frozen_private=index != 0)
+    repository = SQLiteListingRepository(database)
+    assert repository.count_current(filters=ListingFilters(system_band="hot")) == 0
+    assert repository.page_current(filters=ListingFilters(query="row-0"))[0].system_band is None
+    assert repository.count_current(filters=ListingFilters(system_band="none")) == 3
+    database.close()
+
+
 def test_listing_ui_filters_reset_page_clear_and_validate(
     database: sqlite3.Connection, tmp_path: Path,
 ) -> None:
@@ -252,10 +287,11 @@ def test_listing_ui_filters_reset_page_clear_and_validate(
     app.processEvents()
     assert panel._table.horizontalHeader().sectionResizeMode(0) == QHeaderView.ResizeMode.Stretch
     assert panel._table.columnWidth(0) >= 250
-    assert panel._table.columnWidth(5) >= 200
+    assert panel._model.columnCount() == 6
+    assert panel._table.columnWidth(4) >= 140
     assert panel._table.columnWidth(1) >= 90
     assert panel._table.columnWidth(3) >= 70
-    assert panel._table.columnWidth(6) < 200
+    assert panel._table.columnWidth(5) < 200
     panel._search.setText("row")
     app.processEvents()
     assert panel.grab().save(str(tmp_path / "listings-corrective.png"))

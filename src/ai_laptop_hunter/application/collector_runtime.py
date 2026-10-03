@@ -6,7 +6,6 @@ import asyncio
 import json
 import logging
 import os
-import re
 from collections.abc import Callable
 from concurrent.futures import Future
 from dataclasses import dataclass, replace
@@ -28,6 +27,11 @@ from ai_laptop_hunter.application.summary_detail_plan import PlanSummaryDetails
 from ai_laptop_hunter.config.models import ApplicationSettings, SearchSettings
 from ai_laptop_hunter.config.runtime_paths import resolve_runtime_paths
 from ai_laptop_hunter.domain.errors import ConfigurationError, PersistenceError
+from ai_laptop_hunter.domain.geography import (
+    canonicalize_owner_cities,
+    normalize_city,
+    resolve_marketplace_city,
+)
 from ai_laptop_hunter.domain.observations import ObservationResult
 from ai_laptop_hunter.domain.quick_sale import QuickSaleMarketEstimator
 from ai_laptop_hunter.domain.summary_pre_rank import SummaryPreRanker
@@ -39,6 +43,9 @@ from ai_laptop_hunter.infrastructure.collector.protocol import (
     ServerMessage,
 )
 from ai_laptop_hunter.infrastructure.knowledge_base.json_file import load_knowledge_base
+from ai_laptop_hunter.infrastructure.repositories.collector_discovery import (
+    SQLiteCollectorDiscoveryRepository,
+)
 from ai_laptop_hunter.infrastructure.repositories.listings import SQLiteListingRepository
 from ai_laptop_hunter.infrastructure.repositories.market_summaries import (
     SQLiteMarketSummaryRepository,
@@ -49,17 +56,6 @@ from ai_laptop_hunter.infrastructure.static_knowledge.hardware_json import load_
 
 LOGGER = logging.getLogger(__name__)
 _UNSET = object()
-_CYRILLIC_CITY_SLUG = str.maketrans(
-    {
-        "а": "a", "б": "b", "в": "v", "г": "g", "д": "d", "е": "e",
-        "ё": "e", "ж": "zh", "з": "z", "и": "i", "й": "i", "к": "k",
-        "л": "l", "м": "m", "н": "n", "о": "o", "п": "p", "р": "r",
-        "с": "s", "т": "t", "у": "u", "ф": "f", "х": "h", "ц": "ts",
-        "ч": "ch", "ш": "sh", "щ": "shch", "ъ": "", "ы": "y", "ь": "",
-        "э": "e", "ю": "yu", "я": "ya", "ә": "a", "ғ": "g", "қ": "k",
-        "ң": "n", "ө": "o", "ұ": "u", "ү": "u", "һ": "h", "і": "i",
-    }
-)
 
 
 class DownstreamWorkRuntime(Protocol):
@@ -68,19 +64,15 @@ class DownstreamWorkRuntime(Protocol):
     def cancel(self) -> None: ...
 
 
-def _olx_city_slug(city: str) -> str:
-    transliterated = city.strip().casefold().translate(_CYRILLIC_CITY_SLUG)
-    return re.sub(r"[^a-z0-9]+", "-", transliterated).strip("-")
-
-
 def _select_city(cities: tuple[str, ...], last_successful_city: str | None) -> str:
     """Rotate in current owner order, returning the current configured value."""
+    cities = canonicalize_owner_cities(cities)
     if not cities:
         raise ConfigurationError("Выберите хотя бы один город для сбора OLX в настройках")
     if last_successful_city is not None:
-        previous = " ".join(last_successful_city.split()).casefold()
+        previous = normalize_city(last_successful_city)
         for index, city in enumerate(cities):
-            if " ".join(city.split()).casefold() == previous:
+            if normalize_city(city) == previous:
                 return cities[(index + 1) % len(cities)]
     return cities[0]
 
@@ -100,6 +92,11 @@ class CollectorRuntimeSnapshot:
     planned_count: int = 0
     processed_count: int = 0
     exhaustion_reason: ExhaustionReason | None = None
+    search_pages_scanned: int = 0
+    detail_attempt_count: int = 0
+    detail_accepted_count: int = 0
+    detail_skipped_count: int = 0
+    target_processed_count: int = 0
 
 
 class ChromeCollectorRuntime:
@@ -151,6 +148,7 @@ class ChromeCollectorRuntime:
             completed=0,
             total=0,
         )
+        self._last_finished_at: datetime | None = last_success
         self._snapshot_lock = Lock()
         self._run_requested = Event()
         self._stop_requested = Event()
@@ -160,6 +158,8 @@ class ChromeCollectorRuntime:
         self._active_run_city: str | None = None
         self._active_run_cancelled = Event()
         self._service: ChromeCollectorRunService | None = None
+        self._discovery: SQLiteCollectorDiscoveryRepository | None = None
+        self._active_search_url: str | None = None
         if paused and self._downstream_work is not None:
             self._downstream_work.pause()
 
@@ -195,20 +195,30 @@ class ChromeCollectorRuntime:
                 )
 
     def request_run(self) -> None:
-        snapshot = self.snapshot()
-        if not snapshot.enabled or snapshot.paused:
-            return
-        try:
-            self._searches()
-        except ConfigurationError as error:
-            self._run_requested.clear()
-            self._replace_snapshot(
-                state="failed", error=str(error), phase=None, completed=0, total=0
-            )
-            return
-        if snapshot.state != "running" and self._downstream_work is not None:
+        with self._settings_lock, self._state_lock:
+            snapshot = self.snapshot()
+            if not snapshot.enabled or snapshot.paused or snapshot.state == "running":
+                return
+            try:
+                self._prepare_search(self._settings)
+            except ConfigurationError as error:
+                self._run_requested.clear()
+                self._replace_snapshot(
+                    state="failed", error=str(error), phase=None, completed=0, total=0
+                )
+                return
+            self._run_requested.set()
+        if self._downstream_work is not None:
             self._downstream_work.resume()
-        self._run_requested.set()
+
+    def request_automatic_run(self) -> None:
+        finished_at = self._last_finished_at
+        if finished_at is not None and (
+            (datetime.now(UTC) - finished_at).total_seconds()
+            < self._current_settings().search.interval_minutes * 60
+        ):
+            return
+        self.request_run()
 
     def cancel_run(self) -> None:
         snapshot = self.snapshot()
@@ -285,6 +295,7 @@ class ChromeCollectorRuntime:
         self._loop = asyncio.get_running_loop()
         settings = self._current_settings()
         connection = initialize_database(settings.storage.database_path)
+        self._discovery = SQLiteCollectorDiscoveryRepository(connection)
         repository = SQLiteListingRepository(connection)
         assets = resolve_runtime_paths()
         market_repository = SQLiteMarketSummaryRepository(connection)
@@ -337,6 +348,11 @@ class ChromeCollectorRuntime:
                         planned_count=progress.planned_count,
                         processed_count=progress.processed_count,
                         exhaustion_reason=progress.exhaustion_reason,
+                        search_pages_scanned=progress.search_pages_scanned,
+                        detail_attempt_count=progress.detail_attempt_count,
+                        detail_accepted_count=progress.detail_accepted_count,
+                        detail_skipped_count=progress.detail_skipped_count,
+                        target_processed_count=progress.target_processed_count,
                     )
                     await asyncio.sleep(0.1)
                     continue
@@ -389,11 +405,13 @@ class ChromeCollectorRuntime:
                 )
                 return
             coordinator.update_filters(
-                allowed_cities=settings.search.cities,
+                allowed_cities=(city,),
                 minimum_price=settings.search.minimum_price,
                 maximum_price=settings.search.maximum_price,
             )
+            self._run_requested.clear()
             self._active_run_city = city
+            self._active_search_url = searches[0].url
             self._active_run_cancelled.clear()
             self._replace_snapshot(
                 state="running", connected=True, error=None, phase=None, completed=0, total=0
@@ -402,9 +420,14 @@ class ChromeCollectorRuntime:
                 service.run_once(
                     searches,
                     run_timeout_seconds=settings.chrome_collector.run_timeout_seconds,
-                    max_detail_pages=settings.chrome_collector.max_detail_pages,
+                    max_detail_pages=min(100, max(10, settings.chrome_collector.max_detail_pages)),
                     navigation_timeout_ms=settings.chrome_collector.navigation_timeout_ms,
                     minimum_delay_ms=settings.chrome_collector.minimum_delay_ms,
+                    backfill_start_page=(
+                        self._discovery.start_page(normalize_city(city), searches[0].url)
+                        if self._discovery is not None
+                        else 2
+                    ),
                 )
             )
 
@@ -413,6 +436,7 @@ class ChromeCollectorRuntime:
         if task is None or not task.done():
             return
         self._active_run = None
+        self._last_finished_at = datetime.now(UTC)
         city = self._active_run_city
         self._active_run_city = None
         try:
@@ -444,11 +468,17 @@ class ChromeCollectorRuntime:
                     self._replace_snapshot(state="failed", error="Collector run city is missing")
                     return
                 try:
-                    self._state_store.save(self.snapshot().paused, completed_at, city)
+                    if self._discovery is not None and self._active_search_url is not None:
+                        self._discovery.complete(
+                            normalize_city(city), self._active_search_url, result.next_backfill_page
+                        )
+                    self._state_store.save(
+                        self.snapshot().paused, completed_at, normalize_city(city)
+                    )
                 except PersistenceError as error:
                     self._replace_snapshot(state="failed", error=str(error))
                     return
-                self._last_successful_city = city
+                self._last_successful_city = normalize_city(city)
                 self._replace_snapshot(
                     state="succeeded",
                     connected=server.connected,
@@ -461,6 +491,11 @@ class ChromeCollectorRuntime:
                     planned_count=result.planned_count,
                     processed_count=result.processed_count,
                     exhaustion_reason=result.exhaustion_reason,
+                    search_pages_scanned=result.search_pages_scanned,
+                    detail_attempt_count=result.detail_attempt_count,
+                    detail_accepted_count=result.detail_accepted_count,
+                    detail_skipped_count=result.detail_skipped_count,
+                    target_processed_count=result.target_processed_count,
                 )
             if self._run_completed is not None:
                 try:
@@ -479,6 +514,11 @@ class ChromeCollectorRuntime:
                 planned_count=result.planned_count,
                 processed_count=result.processed_count,
                 exhaustion_reason=result.exhaustion_reason,
+                search_pages_scanned=result.search_pages_scanned,
+                detail_attempt_count=result.detail_attempt_count,
+                detail_accepted_count=result.detail_accepted_count,
+                detail_skipped_count=result.detail_skipped_count,
+                target_processed_count=result.target_processed_count,
             )
 
     def _request_active_cancel(self) -> None:
@@ -504,14 +544,13 @@ class ChromeCollectorRuntime:
         self, settings: ApplicationSettings
     ) -> tuple[str, tuple[SearchDefinition, ...]]:
         city = _select_city(settings.search.cities, self._last_successful_city)
-        slug = _olx_city_slug(city)
-        if not slug:
-            raise ConfigurationError("Выбранный город не подходит для поиска OLX")
+        marketplace_city = resolve_marketplace_city(city)
+        slug = marketplace_city.olx_slug
         category_url = urljoin(
             f"{settings.olx.base_url}/",
             settings.olx.laptop_category_path,
         )
-        query = {"search[order]": "created_at:desc"}
+        query = {"search[order]": "created_at:desc", "search[private_business]": "private"}
         if settings.search.minimum_price is not None:
             query["search[filter_float_price:from]"] = str(settings.search.minimum_price)
         if settings.search.maximum_price is not None:
@@ -519,7 +558,7 @@ class ChromeCollectorRuntime:
         suffix = f"?{urlencode(query)}"
         return city, (
             SearchDefinition(
-                search_id=f"notebooks-{slug}",
+                search_id=f"notebooks-{marketplace_city.key}",
                 url=f"{category_url}{slug}/{suffix}",
             ),
         )
@@ -542,6 +581,11 @@ class ChromeCollectorRuntime:
         detail_count: int | None = None,
         planned_count: int | None = None,
         processed_count: int | None = None,
+        search_pages_scanned: int | None = None,
+        detail_attempt_count: int | None = None,
+        detail_accepted_count: int | None = None,
+        detail_skipped_count: int | None = None,
+        target_processed_count: int | None = None,
         exhaustion_reason: ExhaustionReason | None | object = _UNSET,
     ) -> None:
         with self._snapshot_lock:
@@ -562,14 +606,66 @@ class ChromeCollectorRuntime:
                 phase=current.phase if phase is _UNSET else cast(str | None, phase),
                 completed=current.completed if completed is None else completed,
                 total=current.total if total is None else total,
-                detail_count=(detail_count if detail_count is not None
-                              else 0 if reset_counts else current.detail_count),
-                planned_count=(planned_count if planned_count is not None
-                               else 0 if reset_counts else current.planned_count),
-                processed_count=(processed_count if processed_count is not None
-                                 else 0 if reset_counts else current.processed_count),
+                detail_count=(
+                    detail_count
+                    if detail_count is not None
+                    else 0
+                    if reset_counts
+                    else current.detail_count
+                ),
+                planned_count=(
+                    planned_count
+                    if planned_count is not None
+                    else 0
+                    if reset_counts
+                    else current.planned_count
+                ),
+                processed_count=(
+                    processed_count
+                    if processed_count is not None
+                    else 0
+                    if reset_counts
+                    else current.processed_count
+                ),
+                search_pages_scanned=(
+                    search_pages_scanned
+                    if search_pages_scanned is not None
+                    else 0
+                    if reset_counts
+                    else current.search_pages_scanned
+                ),
+                detail_attempt_count=(
+                    detail_attempt_count
+                    if detail_attempt_count is not None
+                    else 0
+                    if reset_counts
+                    else current.detail_attempt_count
+                ),
+                detail_accepted_count=(
+                    detail_accepted_count
+                    if detail_accepted_count is not None
+                    else 0
+                    if reset_counts
+                    else current.detail_accepted_count
+                ),
+                detail_skipped_count=(
+                    detail_skipped_count
+                    if detail_skipped_count is not None
+                    else 0
+                    if reset_counts
+                    else current.detail_skipped_count
+                ),
+                target_processed_count=(
+                    target_processed_count
+                    if target_processed_count is not None
+                    else 0
+                    if reset_counts
+                    else current.target_processed_count
+                ),
                 exhaustion_reason=(
-                    None if reset_counts else current.exhaustion_reason
+                    None
+                    if reset_counts
+                    else current.exhaustion_reason
                     if exhaustion_reason is _UNSET
                     else cast(ExhaustionReason | None, exhaustion_reason)
                 ),
@@ -596,7 +692,7 @@ class _RuntimeStateStore:
             last_success = None if raw_success is None else datetime.fromisoformat(raw_success)
             if last_success is not None and last_success.tzinfo is None:
                 raise ValueError("invalid success timestamp")
-            return paused, last_success, city
+            return paused, last_success, None if city is None else normalize_city(city)
         except (OSError, json.JSONDecodeError, TypeError, ValueError) as error:
             raise PersistenceError("Chrome collector runtime state is invalid") from error
 

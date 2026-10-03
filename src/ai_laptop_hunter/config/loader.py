@@ -20,6 +20,7 @@ from ai_laptop_hunter.config.models import (
     StorageSettings,
 )
 from ai_laptop_hunter.domain.errors import ConfigurationError
+from ai_laptop_hunter.domain.geography import normalize_city, resolve_marketplace_city
 
 
 def load_settings(
@@ -72,7 +73,7 @@ def load_settings(
                 interval_minutes=_positive_integer(search, "interval_minutes"),
                 minimum_notification_score=_score(search, "minimum_notification_score"),
                 minimum_price_drop_percent=_percentage(search, "minimum_price_drop_percent"),
-                cities=tuple(_string_list(search, "cities")),
+                cities=_configured_cities(tuple(_string_list(search, "cities"))),
                 minimum_price=_optional_non_negative_integer(search, "minimum_price"),
                 maximum_price=_optional_non_negative_integer(search, "maximum_price"),
             ),
@@ -103,7 +104,7 @@ def load_settings(
                     chrome_collector, "handshake_timeout_seconds"
                 ),
                 run_timeout_seconds=_bounded_integer(
-                    chrome_collector, "run_timeout_seconds", minimum=30, maximum=900
+                    chrome_collector, "run_timeout_seconds", minimum=30, maximum=10_800
                 ),
                 max_detail_pages=_bounded_integer(
                     chrome_collector, "max_detail_pages", minimum=1, maximum=200
@@ -112,7 +113,7 @@ def load_settings(
                     chrome_collector, "navigation_timeout_ms", minimum=5_000, maximum=120_000
                 ),
                 minimum_delay_ms=_bounded_integer(
-                    chrome_collector, "minimum_delay_ms", minimum=1_000, maximum=300_000
+                    chrome_collector, "inter_detail_delay_ms", minimum=3_000, maximum=300_000
                 ),
             ),
             analysis_worker=AnalysisWorkerSettings(
@@ -323,3 +324,16 @@ def _extension_ids(section: dict[str, Any], key: str) -> list[str]:
     if invalid:
         raise ValueError(key)
     return values
+
+
+def _configured_cities(values: tuple[str, ...]) -> tuple[str, ...]:
+    """Normalize known aliases; unsupported existing settings remain editable before preflight."""
+    names: dict[str, str] = {}
+    for value in values:
+        key = normalize_city(value)
+        try:
+            display = resolve_marketplace_city(value).display_name
+        except ConfigurationError:
+            display = value.strip()
+        names.setdefault(key, display)
+    return tuple(names.values())

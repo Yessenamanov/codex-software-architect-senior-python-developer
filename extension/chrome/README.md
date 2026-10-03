@@ -1,8 +1,8 @@
 # Cookie Fresh Collector
 
-Current extension/client version: **0.2.3**; build identity
-`cookie-fresh-collector-0.2.3-plan-v1`; protocol **2.0**, contract
-`summary-detail-plan-v1`. Manifest key, permissions, pairing model and stable extension
+Current extension/client version: **0.2.4**; build identity
+`cookie-fresh-collector-0.2.4-plan-v2`; protocol **2.1**, contract
+`summary-detail-plan-v2`. Manifest key, permissions, pairing model and stable extension
 ID are preserved. Reload after upgrade; the desktop rejects the previous packaged worker.
 
 This private Manifest V3 extension is the browser side of Cookie Fresh. Stage A
@@ -37,8 +37,16 @@ advertising, cookies, and unrelated page content are removed before commit.
 
 The 2026-09-07 fixtures were observed in a user-visible Chromium session. The built content
 script was then accepted against current OLX search and detail pages in a dedicated windowed
-Chrome for Testing profile. The accepted owner decision removed the OLX approval/reference gate. Collection remains
-bounded to one search page, ten detail cards, one inactive controlled tab and the configured delay.
+Chrome for Testing profile. The accepted owner decision removed the OLX approval/reference gate. Collection remains sequential in one inactive controlled tab. Each run scans fresh page 1
+then overlapping per-city backfill if fresh reserve is insufficient. Every page must prove
+`search[private_business]=private` and exclusively selected OLX private controls before
+its summaries are trusted. Target 10–100 means new/changed persisted snapshots; independent
+bounds cover detail attempts (2 * target + 2), search pages (3–12), navigation timeout,
+and the 1800-second default run budget. A time-limited accepted prefix completes partially.
+Normal detail delay is 3 seconds (owner range 3–300); navigation retry delays are 5/10 seconds.
+Only removed/bounded unavailable details may skip an exact ordered plan slot. Business,
+private proof, identity, CAPTCHA, access and login faults remain terminal. Unknown owner
+cities fail before navigation; explicit verified routes live in domain/geography.py.
 
 ## Load in Chrome
 
@@ -62,7 +70,7 @@ the dedicated Chrome profile. Then run one bounded diagnostic from the repositor
 .\.venv\Scripts\python.exe -m pip install -e ".[dev]"
 .\.venv\Scripts\python.exe scripts\manual_chrome_collector.py `
   --extension-id khfkkndegceoimingfldmaiheakgdhcc `
-  --search "notebooks=https://www.olx.kz/elektronika/noutbuki-i-aksesuary/noutbuki/"
+  --search "notebooks=https://www.olx.kz/elektronika/noutbuki-i-aksesuary/noutbuki/ekibastuz/?search%5Bprivate_business%5D=private"
 ```
 
 The command prints the local one-time pairing code and waits up to two minutes. Enter that

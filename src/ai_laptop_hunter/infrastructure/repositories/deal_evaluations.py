@@ -19,6 +19,10 @@ from ai_laptop_hunter.infrastructure.personalization_artifacts import (
     PersonalizationArtifactStore,
     PersonalizationStoreError,
 )
+from ai_laptop_hunter.infrastructure.repositories.private_scope import (
+    PRIVATE_SELLER_ALLOWED_SQL,
+    PRIVATE_SELLER_ELIGIBILITY_SQL,
+)
 
 EVALUATION_EVIDENCE_SCHEMA_VERSION = "1"
 
@@ -42,6 +46,7 @@ class EvaluationInput:
     summary_catalog_version: str | None = None
     summary_knowledge_version: str | None = None
     summary_evidence_quality: str | None = None
+    source_scope: str = "legacy_unverified"
 
     @property
     def market_candidate(self) -> MarketCandidate:
@@ -95,14 +100,19 @@ class OpportunityItem:
     seller_risk_source: str = "unknown"
 
 
-_OPPORTUNITY_FROM = """
+_OPPORTUNITY_FROM = f"""
     FROM deal_evaluations AS e
     JOIN deal_evaluation_batches AS b ON b.id = e.batch_id
     JOIN advertisements AS a ON a.listing_id = e.listing_id
+    JOIN market_summaries AS m ON m.listing_id = a.listing_id
+    LEFT JOIN sellers AS s ON s.internal_id = a.seller_id
     WHERE e.batch_id = (SELECT MAX(id) FROM deal_evaluation_batches)
       AND e.band = ? AND e.eligible = 1
       AND a.status = 'active'
-      AND a.eligibility_status IN ('eligible', 'unknown_seller')
+      AND m.source_scope = 'private_verified'
+      AND json_extract(e.provenance_json,
+          '$.evaluation_evidence.candidate.source_scope') = 'private_verified'
+      AND {PRIVATE_SELLER_ALLOWED_SQL}
       AND (a.title LIKE ? OR a.model LIKE ? OR a.manufacturer LIKE ?
            OR a.cpu LIKE ? OR a.location_text LIKE ?)
 """
@@ -114,8 +124,6 @@ _OPPORTUNITY_ORDER = """
                                      WHEN 'low' THEN 2 ELSE 3 END,
              CASE e.condition_risk WHEN 'low' THEN 0 WHEN 'medium' THEN 1
                                     WHEN 'unknown' THEN 2 ELSE 3 END,
-             CASE e.seller_risk WHEN 'low' THEN 0 WHEN 'medium' THEN 1
-                                 WHEN 'unknown' THEN 2 ELSE 3 END,
              b.evaluated_at DESC, a.last_seen_at DESC, e.listing_id
 """
 
@@ -163,33 +171,47 @@ class SQLiteDealEvaluationRepository:
         created = False
         with self._connection:
             self._connection.execute(
-                """UPDATE notifications AS n SET superseded_at = ?
+                f"""UPDATE notifications AS n SET superseded_at = ?
                    WHERE n.notification_type = 'deal_hot' AND n.status = 'pending'
                      AND n.superseded_at IS NULL
                      AND NOT EXISTS (
                          SELECT 1 FROM deal_evaluations AS e
                          JOIN advertisements AS a ON a.listing_id = e.listing_id
+                         JOIN market_summaries AS m ON m.listing_id = a.listing_id
+                         LEFT JOIN sellers AS s ON s.internal_id = a.seller_id
                          WHERE e.listing_id = n.listing_id
                            AND e.batch_id = (SELECT MAX(id) FROM deal_evaluation_batches)
                            AND e.band = 'hot' AND e.eligible = 1
                            AND a.status = 'active'
-                           AND a.eligibility_status IN ('eligible', 'unknown_seller')
+                           AND m.source_scope = 'private_verified'
+                           AND json_extract(e.provenance_json,
+                               '$.evaluation_evidence.candidate.source_scope') = 'private_verified'
+                           AND {PRIVATE_SELLER_ALLOWED_SQL}
                      )""",
                 (timestamp,),
             )
             current = self._connection.execute(
-                """SELECT e.id, e.listing_id, e.snapshot_id, e.band, e.eligible,
-                          a.status, a.eligibility_status
+                f"""SELECT e.id, e.listing_id, e.snapshot_id, e.band, e.eligible,
+                          a.status, {PRIVATE_SELLER_ELIGIBILITY_SQL}, m.source_scope,
+                          json_extract(e.provenance_json,
+                              '$.evaluation_evidence.candidate.source_scope')
                    FROM deal_evaluations e
                    JOIN advertisements a ON a.listing_id = e.listing_id
+                   LEFT JOIN market_summaries m ON m.listing_id = a.listing_id
+                   LEFT JOIN sellers s ON s.internal_id = a.seller_id
                    WHERE e.batch_id = (SELECT MAX(id) FROM deal_evaluation_batches)"""
             ).fetchall()
-            for evaluation_id, listing_id, _snapshot_id, band, eligible, status, gate in current:
+            for (
+                evaluation_id, listing_id, _snapshot_id, band, eligible, status,
+                gate, scope, evaluation_scope,
+            ) in current:
                 active_hot = (
                     band == "hot"
                     and eligible == 1
                     and status == "active"
                     and gate in {"eligible", "unknown_seller"}
+                    and scope == "private_verified"
+                    and evaluation_scope == "private_verified"
                 )
                 if not active_hot:
                     self._connection.execute(
@@ -201,7 +223,10 @@ class SQLiteDealEvaluationRepository:
                     continue
                 prior_non_hot = self._connection.execute(
                     """SELECT COALESCE(MAX(id), 0) FROM deal_evaluations
-                       WHERE listing_id = ? AND id < ? AND (band IS NULL OR band <> 'hot')""",
+                       WHERE listing_id = ? AND id < ? AND (band IS NULL OR band <> 'hot'
+                           OR COALESCE(json_extract(provenance_json,
+                               '$.evaluation_evidence.candidate.source_scope'),
+                               'legacy_unverified') <> 'private_verified')""",
                     (listing_id, evaluation_id),
                 ).fetchone()[0]
                 transition = self._connection.execute(
@@ -255,10 +280,11 @@ class SQLiteDealEvaluationRepository:
                    m.last_run_id, m.city_key, m.asking_price_minor,
                    m.currency_code, m.cpu, m.gpu, m.gpu_kind, m.ram_gb, m.ssd_gb,
                    m.brand, m.family, m.device_class, m.exact_model_key,
-                   a.eligibility_status,
+                   {PRIVATE_SELLER_ELIGIBILITY_SQL},
                    r.analyzer_version, r.extracted_attributes_json,
                    s.seller_type, s.commercial_score, s.commercial_confidence,
-                   m.parser_version, m.catalog_version, m.knowledge_version, m.evidence_quality
+                   m.parser_version, m.catalog_version, m.knowledge_version, m.evidence_quality,
+                   m.source_scope
             FROM advertisements AS a
             JOIN listing_snapshots AS snapshot
               ON snapshot.id = a.current_snapshot_id AND snapshot.listing_id = a.listing_id
@@ -267,7 +293,7 @@ class SQLiteDealEvaluationRepository:
             LEFT JOIN analysis_runs AS r ON r.id = (
                 SELECT MAX(id) FROM analysis_runs WHERE snapshot_id = snapshot.id
             )
-            WHERE a.status = 'active' {where_city}
+            WHERE a.status = 'active' AND m.source_scope = 'private_verified' {where_city}
             ORDER BY a.listing_id
             """,
             cities,
@@ -303,6 +329,7 @@ class SQLiteDealEvaluationRepository:
                 summary_catalog_version=_optional_text(row[22]),
                 summary_knowledge_version=_optional_text(row[23]),
                 summary_evidence_quality=_optional_text(row[24]),
+                source_scope=str(row[25]),
             )
             for row in rows
         )

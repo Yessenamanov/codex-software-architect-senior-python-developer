@@ -6,6 +6,9 @@ import { runInNewContext } from "node:vm";
 import { ChromeTabCollector } from "../dist/browser_collector.js";
 import { CollectorRunController } from "../dist/run_controller.js";
 
+const locales = JSON.parse(await readFile(
+  new URL("fixtures/olx_locale_variants.json", import.meta.url), "utf8"));
+
 class FixtureElement {
   constructor(node) { this.node = node; }
   get textContent() { return this.node.text ?? null; }
@@ -30,6 +33,19 @@ async function installChrome(t, options = {}) {
   const contentScript = await readFile(new URL("../dist/content_script.js", import.meta.url), "utf8");
   const pages = await Promise.all(["olx_search_page.json", "olx_detail_page.json"].map(async (name) =>
     JSON.parse(await readFile(new URL(`fixtures/${name}`, import.meta.url), "utf8")).page));
+  if (options.locale === "kk") {
+    pages[0].url = pages[0].url.replace("www.olx.kz/", "www.olx.kz/kk/");
+    pages[0].selectors['button[data-is-active]'] = structuredClone(locales.kk.controls);
+    for (const card of pages[0].selectors['[data-testid="l-card"]']) {
+      const selector = 'a[href*="/d/obyavlenie/"]';
+      const links = card.selectors[selector];
+      delete card.selectors[selector];
+      card.selectors['a[href*="/d/kk/obyavlenie/"]'] = links;
+      for (const link of links) link.attributes.href = link.attributes.href.replace("/d/obyavlenie/", "/d/kk/obyavlenie/");
+    }
+    pages[1].url = pages[1].url.replace("/d/obyavlenie/", "/d/kk/obyavlenie/");
+    pages[1].selectors['[data-testid="ad-parameters-container"] p'] = [{ text: locales.kk.private_detail }];
+  }
   const calls = { created: [], removed: [], messages: [], maxOpen: 0 };
   const open = new Map();
   const onUpdated = event();
@@ -115,6 +131,31 @@ for (const kind of ["search", "detail"]) {
   });
 }
 
+for (const kind of ["search", "detail"]) {
+  test(`KZ ${kind} URLs and labels cross the bundled content-script boundary as canonical wire records`, async (t) => {
+    const { calls, pages, open } = await installChrome(t, { locale: "kk" });
+    const collector = new ChromeTabCollector();
+    const result = kind === "search"
+      ? await collector.collectSearch({ search_id: "kk", url: pages[0].url }, 1000)
+      : await collector.collectDetail(pages[1].url, 1000);
+    assert.equal(result.kind, kind);
+    if (kind === "search") {
+      assert.equal(result.private_active, true);
+      assert.equal(result.page_url, pages[0].url.replace("www.olx.kz/kk/", "www.olx.kz/"));
+      assert.equal(result.listings.length, 2);
+      assert.ok(result.listings.every(listing => listing.listing_url.includes("/d/obyavlenie/")));
+    } else {
+      assert.equal(result.seller_account_type, "private");
+      assert.equal(result.listing_id, "fixture1");
+      assert.equal(result.listing_url, pages[1].url.replace("/d/kk/obyavlenie/", "/d/obyavlenie/"));
+    }
+    assert.equal(calls.created.length, 1);
+    assert.equal(calls.created[0].active, false);
+    assert.deepEqual(calls.removed, [100]);
+    assert.equal(open.size, 0);
+  });
+}
+
 for (const countText of [null, "Мы нашли 0 объявлений", "Мы нашли 92 объявления"]) {
   test(`hidden initial shell (${countText}) waits for hydrated summaries`, async (t) => {
     let document;
@@ -125,7 +166,10 @@ for (const countText of [null, "Мы нашли 0 объявлений", "Мы �
         if (page !== undefined && page.url.includes("/list/")) {
           document = current;
           hydrated = current.node;
-          current.node = { ...page, selectors: countText === null ? {} : {
+          current.node = { ...page, selectors: countText === null ? {
+            'button[data-is-active]': page.selectors['button[data-is-active]'],
+          } : {
+            'button[data-is-active]': page.selectors['button[data-is-active]'],
             '[data-testid="listing-count-msg"]': [{ text: countText }],
           } };
         }
@@ -151,6 +195,7 @@ test("stable explicit zero is accepted only after the bounded DOM wait", async (
   const { calls, pages } = await installChrome(t, {
     prepareDocument: (document, page) => {
       document.node = { ...page, selectors: {
+        'button[data-is-active]': page.selectors['button[data-is-active]'],
         '[data-testid="listing-count-msg"]': [{ text: "Мы нашли 0 объявлений" }],
       } };
     },
@@ -167,6 +212,7 @@ test("positive result count without hydrated cards never becomes a successful ze
   const { pages, calls } = await installChrome(t, {
     prepareDocument: (document, page) => {
       document.node = { ...page, selectors: {
+        'button[data-is-active]': page.selectors['button[data-is-active]'],
         '[data-testid="listing-count-msg"]': [{ text: "We found more than 1,000 listings" }],
       } };
     },
@@ -231,7 +277,9 @@ test("completion before listener registration is recovered without a new tab", a
 
 test("cancellation during hydration stops polling and closes the one inactive tab", async (t) => {
   const { pages, calls, open } = await installChrome(t, {
-    prepareDocument: (document, page) => { document.node = { ...page, selectors: {} }; },
+    prepareDocument: (document, page) => { document.node = { ...page, selectors: {
+      'button[data-is-active]': page.selectors['button[data-is-active]'],
+    } }; },
   });
   const collector = new ChromeTabCollector();
   const pending = collector.collectSearch({ search_id: "cancel-hydration", url: pages[0].url }, 1000);
@@ -248,6 +296,7 @@ test("cancellation during the final empty wait cannot complete as successful zer
   const { pages, calls, open } = await installChrome(t, {
     prepareDocument: (document, page) => {
       document.node = { ...page, selectors: {
+        'button[data-is-active]': page.selectors['button[data-is-active]'],
         '[data-testid="listing-count-msg"]': [{ text: "Мы нашли 0 объявлений" }],
       } };
     },
@@ -309,27 +358,155 @@ test("controller retains bounded retries, delay and traffic with real background
   const delays = [];
   const transport = {
     async send(message) { sent.push(message); },
-    async submitSummary(message) { return { listing_id: message.listing.listing_id }; },
+    async submitSummary(message) { return { listing_id: message.listing.listing_id, candidate_count: 2 }; },
     async requestDetailPlan(message) {
-      return { run_id: message.run_id, listing_ids: ["fixture1"], detail_budget: 1 };
+      return { run_id: message.run_id, listing_ids: ["fixture1"], target_processed_count: 1, max_detail_attempts: 3 };
     },
     async submitDetail(message) { return { listing_id: message.listing.listing_id, counts_toward_limit: true }; },
   };
   await new CollectorRunController(new ChromeTabCollector(), transport, Date.now,
     async (milliseconds) => { delays.push(milliseconds); }).start({
-      type: "run_requested", protocol_version: "2.0", request_id: "run", run_id: "fixture-run",
+      type: "run_requested", protocol_version: "2.1", request_id: "run", run_id: "fixture-run",
       searches: [{ search_id: "search", url: pages[0].url }],
-      deadline: new Date(Date.now() + 10_000).toISOString(), max_detail_pages: 1,
-      navigation_timeout_ms: 1000, minimum_delay_ms: 2000,
+      deadline: new Date(Date.now() + 60_000).toISOString(), target_processed_count: 1,
+      max_detail_attempts: 3, max_search_pages: 1, backfill_start_page: 2,
+      navigation_timeout_ms: 1000, inter_detail_delay_ms: 3000,
     });
   assert.deepEqual(calls.created.map(({ url }) => url),
     [pages[0].url, pages[1].url, pages[1].url, pages[1].url]);
-  assert.deepEqual(delays, [2000, 2000, 2000]);
+  assert.deepEqual(delays, [3000, 5000, 10000]);
   assert.equal(calls.maxOpen, 1);
   assert.equal(calls.messages.length, 8);
   assert.deepEqual(calls.removed, [100, 101, 102, 103]);
   assert.equal(open.size, 0);
   assert.equal(sent.at(-1).type, "run_completed");
-  assert.equal(sent.at(-1).detail_count, 1);
+  assert.equal(sent.at(-1).detail_accepted_count, 1);
     assert.equal(sent.at(-1).exhaustion_reason, "target_reached");
+});
+
+
+test("missing private controls permanently fail closed in the same inactive tab", async (t) => {
+  const { pages, calls, open } = await installChrome(t, {
+    prepareDocument: (document, page) => {
+      document.node = structuredClone(page);
+      delete document.node.selectors['button[data-is-active]'];
+    },
+  });
+  await assert.rejects(new ChromeTabCollector().collectSearch(
+    { search_id: "unverified", url: pages[0].url }, 1000),
+  error => error.code === "private_scope_unverified");
+  assert.equal(calls.created.length, 1);
+  assert.equal(calls.created[0].active, false);
+  assert.deepEqual(calls.removed, [100]);
+  assert.equal(open.size, 0);
+});
+
+test("private controls hydrate in the same inactive tab before verified extraction", async (t) => {
+  let document;
+  let hydrated;
+  let extractions = 0;
+  const { pages, calls, open } = await installChrome(t, {
+    prepareDocument: (current, page) => {
+      document = current;
+      hydrated = current.node;
+      current.node = { ...page, selectors: {} };
+    },
+    onMessage: async (_id, message) => {
+      if (message.command === "extract_current_page" && ++extractions === 3) {
+        document.node = hydrated;
+      }
+    },
+  });
+  const result = await new ChromeTabCollector().collectSearch(
+    { search_id: "private-hydration", url: pages[0].url }, 1000);
+  assert.equal(result.private_active, true);
+  assert.equal(result.business_active, false);
+  assert.equal(result.all_active, false);
+  assert.equal(result.listings.length, 2);
+  assert.equal(extractions, 3);
+  assert.equal(calls.created.length, 1);
+  assert.equal(calls.maxOpen, 1);
+  assert.deepEqual(calls.removed, [100]);
+  assert.equal(open.size, 0);
+});
+
+test("contradictory selected private controls fail immediately without hydration retry", async (t) => {
+  const { pages, calls, open } = await installChrome(t, {
+    prepareDocument: (document, page) => {
+      document.node = structuredClone(page);
+      const business = document.node.selectors['button[data-is-active]']
+        .find(control => control.text === "Бизнес");
+      business.attributes["data-is-active"] = "true";
+    },
+  });
+  await assert.rejects(new ChromeTabCollector().collectSearch(
+    { search_id: "contradictory", url: pages[0].url }, 1000),
+  error => error.code === "private_scope_unverified");
+  assert.equal(calls.messages.filter(({ message }) => message.command === "extract_current_page").length, 1);
+  assert.equal(calls.created.length, 1);
+  assert.deepEqual(calls.removed, [100]);
+  assert.equal(open.size, 0);
+});
+
+test("partial KZ controls hydrate before bundled inactive-tab extraction", async (t) => {
+  let document;
+  let hydrated;
+  let extractions = 0;
+  const { pages, calls, open } = await installChrome(t, {
+    prepareDocument: (current, page) => {
+      document = current;
+      hydrated = structuredClone(page);
+      hydrated.selectors['button[data-is-active]'] = structuredClone(locales.kk.controls);
+      current.node = structuredClone(hydrated);
+      current.node.selectors['button[data-is-active]'] = [structuredClone(locales.kk.controls[1])];
+    },
+    onMessage: async (_id, message) => {
+      if (message.command === "extract_current_page" && ++extractions === 3) document.node = hydrated;
+    },
+  });
+  const result = await new ChromeTabCollector().collectSearch(
+    { search_id: "kk-hydration", url: pages[0].url }, 1000);
+  assert.equal(result.private_active, true);
+  assert.equal(result.listings.length, 2);
+  assert.equal(extractions, 3);
+  assert.equal(calls.created.length, 1);
+  assert.equal(calls.created[0].active, false);
+  assert.equal(calls.maxOpen, 1);
+  assert.deepEqual(calls.removed, [100]);
+  assert.equal(open.size, 0);
+});
+
+test("unrecognized private label remains pending then fails closed without summaries", async (t) => {
+  const { pages, calls, open } = await installChrome(t, {
+    prepareDocument: (document, page) => {
+      document.node = structuredClone(page);
+      document.node.selectors['button[data-is-active]'] = structuredClone(locales.kk.controls);
+      document.node.selectors['button[data-is-active]'][2].text = "Жеке extra";
+    },
+  });
+  await assert.rejects(new ChromeTabCollector().collectSearch(
+    { search_id: "kk-unknown", url: pages[0].url }, 400),
+  error => error.code === "private_scope_unverified");
+  assert.ok(calls.messages.filter(({ message }) => message.command === "extract_current_page").length > 1);
+  assert.equal(calls.created.length, 1);
+  assert.deepEqual(calls.removed, [100]);
+  assert.equal(open.size, 0);
+});
+
+test("mixed RU/KZ duplicate private controls fail immediately in bundled extraction", async (t) => {
+  const { pages, calls, open } = await installChrome(t, {
+    prepareDocument: (document, page) => {
+      document.node = structuredClone(page);
+      document.node.selectors['button[data-is-active]'] = [
+        ...structuredClone(locales.kk.controls), structuredClone(locales.ru.controls[2]),
+      ];
+    },
+  });
+  await assert.rejects(new ChromeTabCollector().collectSearch(
+    { search_id: "locale-duplicate", url: pages[0].url }, 1000),
+  error => error.code === "private_scope_unverified");
+  assert.equal(calls.messages.filter(({ message }) => message.command === "extract_current_page").length, 1);
+  assert.equal(calls.created.length, 1);
+  assert.deepEqual(calls.removed, [100]);
+  assert.equal(open.size, 0);
 });

@@ -58,3 +58,38 @@ def test_setup_reports_configuration_without_exposing_credentials() -> None:
     assert service.is_configured() is False
     service.connect("123456:abcdefghijklmnopqrstuvwxyzABCDE")
     assert service.is_configured() is True
+
+
+def test_direct_test_uses_stored_credentials_without_discovery_or_saving() -> None:
+    client = FakeClient()
+    store = FakeStore()
+    store.saved = TelegramCredentials(SecretStr("123456:abcdefghijklmnopqrstuvwxyzABCDE"), "42")
+    states: list[str] = []
+    service = TelegramSetupService(client, store, test_result=states.append)
+    original = store.saved
+    result = service.test()
+    assert result.connected
+    assert client.discovered_token is None
+    assert client.sent is not None and client.sent[0] is original
+    assert store.saved is original
+    assert states == ["ready"]
+
+
+def test_failed_reconnect_keeps_previous_credentials_and_does_not_wake_runtime() -> None:
+    import pytest
+
+    from ai_laptop_hunter.infrastructure.telegram.client import TelegramDeliveryError
+
+    class RejectingClient(FakeClient):
+        def send_text(self, credentials: TelegramCredentials, text: str) -> None:
+            raise TelegramDeliveryError("Telegram отклонил получателя", retryable=False)
+
+    store = FakeStore()
+    previous = TelegramCredentials(SecretStr("123456:abcdefghijklmnopqrstuvwxyzABCDE"), "17")
+    store.saved = previous
+    wakes: list[bool] = []
+    service = TelegramSetupService(RejectingClient(), store, lambda: wakes.append(True))
+    with pytest.raises(TelegramDeliveryError):
+        service.connect("654321:abcdefghijklmnopqrstuvwxyzABCDE")
+    assert store.saved is previous
+    assert wakes == []

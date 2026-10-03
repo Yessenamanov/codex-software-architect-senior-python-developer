@@ -233,7 +233,9 @@ def test_product_ui_lifecycle_settings_and_label_save_without_training_imports(
         os.environ["QT_QPA_PLATFORM"] = "offscreen"
         from PySide6.QtWidgets import QApplication, QCheckBox, QLabel, QPushButton
         from ai_laptop_hunter.presentation import main
-        from ai_laptop_hunter.application.local_settings import LocalSettingsService
+        from ai_laptop_hunter.application.local_settings import (
+            LocalSettingsService, PersonalizationPreferences,
+        )
         from ai_laptop_hunter.application.personalization_health import (
             EvaluateProspectiveShadowHealth,
         )
@@ -263,9 +265,14 @@ def test_product_ui_lifecycle_settings_and_label_save_without_training_imports(
         assert sys.argv[4][:12] in panel.findChild(QLabel, "personalizationSelection").text()
         store.rollback()
         settings_panel = SettingsPanel(settings)
-        settings_panel.findChild(QCheckBox, "personalizationRankingEnabled").setChecked(True)
-        settings_panel.findChild(QPushButton, "savePersonalizationRanking").click()
+        assert settings.current_personalization().ranking_enabled is False
+        assert settings_panel.findChild(QCheckBox, "personalizationRankingEnabled") is None
+        assert settings_panel.findChild(QPushButton, "savePersonalizationRanking") is None
+        # Hidden product controls retain the explicit backend opt-in boundary.
+        settings.save_personalization(PersonalizationPreferences(True))
+        settings_panel.refresh()
         assert settings.current_personalization().ranking_enabled is True
+        assert settings_panel.findChild(QCheckBox, "personalizationRankingEnabled") is None
         feedback = RatingFeedbackPanel(SQLiteRatingFeedbackRepository(connection))
         buttons = [b for b in feedback.findChildren(QPushButton) if b.property("feedbackLabel")]
         assert any(b.isEnabled() for b in buttons)

@@ -1,4 +1,4 @@
-export const OLX_PARSER_CONTRACT_VERSION = "olx.kz-2026-09-08.1" as const;
+export const OLX_PARSER_CONTRACT_VERSION = "olx.kz-2026-10-03.1" as const;
 
 export type ExtractionErrorCode =
   | "access_denied"
@@ -6,12 +6,15 @@ export type ExtractionErrorCode =
   | "login_required"
   | "listing_removed"
   | "selector_contract_changed"
-  | "listing_identity_mismatch";
+  | "listing_identity_mismatch"
+  | "private_scope_unverified"
+  | "seller_scope_mismatch";
 
 export class ExtractionError extends Error {
   constructor(
     readonly code: ExtractionErrorCode,
     message: string,
+    readonly domPending = false,
   ) {
     super(message);
     this.name = "ExtractionError";
@@ -47,6 +50,10 @@ export interface SearchPageExtraction {
   observed_at: string;
   listings: ListingSummaryRecord[];
   rejected_card_count: number;
+  private_active: true;
+  business_active: false;
+  all_active: false;
+  next_page_url: string | null;
 }
 
 export interface ListingDetailRecord {
@@ -60,6 +67,8 @@ export interface ListingDetailRecord {
   description: string | null;
   published_at_text: string | null;
   photo_urls: string[];
+  seller_display_name: string | null;
+  seller_account_type: "private" | "unknown" | "business";
 }
 
 export type PageExtraction = SearchPageExtraction | ListingDetailRecord;
@@ -111,12 +120,13 @@ export function extractSearchPage(
   observedAt: string,
   sourceSearchId: string,
 ): SearchPageExtraction {
+  verifyPrivateScope(page, pageUrl);
   const cards = Array.from(page.querySelectorAll(SELECTORS.search.card));
   if (cards.length === 0) {
     const countText = text(page.querySelector(SELECTORS.search.listingCount));
     const countDigits = countText?.match(/\d[\d\s.,]*/u)?.[0].replace(/\D/gu, "");
     if (countDigits !== undefined && /^0+$/u.test(countDigits)) {
-      return searchResult(pageUrl, observedAt, sourceSearchId, [], 0);
+      return searchResult(page, pageUrl, observedAt, sourceSearchId, [], 0);
     }
     throw new ExtractionError(
       "selector_contract_changed",
@@ -151,7 +161,7 @@ export function extractSearchPage(
       `OLX search card contract failed for ${rejectedCardCount} of ${cards.length} cards`,
     );
   }
-  return searchResult(pageUrl, observedAt, sourceSearchId, listings, rejectedCardCount);
+  return searchResult(page, pageUrl, observedAt, sourceSearchId, listings, rejectedCardCount);
 }
 
 export function extractListingDetail(
@@ -161,6 +171,14 @@ export function extractListingDetail(
 ): ListingDetailRecord {
   const listingId = extractListingId(pageUrl);
   const title = requiredText(page.querySelector(SELECTORS.detail.title), "listing title");
+  const sourceType = Array.from(page.querySelectorAll('[data-testid="ad-parameters-container"] p'))
+    .map(element => normalizedLabel(text(element)));
+  const sellerAccountType = sourceType.includes("бизнес") ? "business"
+    : sourceType.some(label => label === "частное лицо" || label === "жеке адам") ? "private" : "unknown";
+  const displayName = text(page.querySelector('[data-testid="user-profile-user-name"]'));
+  if (displayName !== null && (displayName.length > 128 || /[\u0000-\u001f]/u.test(displayName))) {
+    throw new ExtractionError("selector_contract_changed", "Invalid source seller display name");
+  }
   const photoUrls = uniqueUrls(
     Array.from(page.querySelectorAll(SELECTORS.detail.photo))
       .map((image) => image.getAttribute("src") ?? image.getAttribute("data-src"))
@@ -178,11 +196,14 @@ export function extractListingDetail(
     description: descriptionText(page.querySelector(SELECTORS.detail.description)),
     published_at_text: text(page.querySelector(SELECTORS.detail.publishedAt)),
     photo_urls: photoUrls,
+    seller_display_name: displayName,
+    seller_account_type: sellerAccountType,
   };
 }
 
 function extractSearchCard(card: ElementPort, pageUrl: URL): ListingSummaryRecord {
-  const link = card.querySelector(SELECTORS.search.link);
+  const link = card.querySelector(SELECTORS.search.link)
+    ?? card.querySelector('a[href*="/d/kk/obyavlenie/"]');
   const href = link?.getAttribute("href");
   if (href === null || href === undefined || href.trim() === "") {
     throw new ExtractionError("selector_contract_changed", "OLX card has no listing URL");
@@ -205,6 +226,7 @@ function extractSearchCard(card: ElementPort, pageUrl: URL): ListingSummaryRecor
 }
 
 function searchResult(
+  page: PagePort,
   pageUrl: URL,
   observedAt: string,
   sourceSearchId: string,
@@ -219,7 +241,63 @@ function searchResult(
     observed_at: validTimestamp(observedAt),
     listings,
     rejected_card_count: rejectedCardCount,
+    private_active: true,
+    business_active: false,
+    all_active: false,
+    next_page_url: nextPageUrl(page, pageUrl),
   };
+}
+
+function nextPageUrl(page: PagePort, pageUrl: URL): string | null {
+  const href = page.querySelector('[data-testid="pagination-forward"]')?.getAttribute("href");
+  if (!href) return null;
+  const next = validateOlxUrl(new URL(href, pageUrl).href);
+  const currentQuery = new URLSearchParams(pageUrl.search);
+  const nextQuery = new URLSearchParams(next.search);
+  const currentPage = Number(currentQuery.get("page") ?? "1");
+  const nextPage = Number(nextQuery.get("page"));
+  currentQuery.delete("page"); nextQuery.delete("page");
+  currentQuery.sort(); nextQuery.sort();
+  if (next.origin !== pageUrl.origin || next.pathname !== pageUrl.pathname
+      || currentQuery.toString() !== nextQuery.toString() || nextPage !== currentPage + 1) {
+    throw new ExtractionError("private_scope_unverified", "Следующая страница OLX изменила параметры поиска");
+  }
+  return next.href;
+}
+
+type ControlSemantic = "private" | "business" | "all";
+
+const CONTROL_ALIASES = new Map<string, ControlSemantic>([
+  ["частные", "private"], ["жеке", "private"],
+  ["бизнес", "business"],
+  ["все объявления", "all"], ["барлық хабарландырулар", "all"],
+]);
+
+function normalizedLabel(value: string | null): string {
+  return (value ?? "").replace(/\s+/gu, " ").trim().toLowerCase();
+}
+
+function controlSemantic(value: string | null): ControlSemantic | "unknown" {
+  return CONTROL_ALIASES.get(normalizedLabel(value)) ?? "unknown";
+}
+
+function verifyPrivateScope(page: PagePort, pageUrl: URL): void {
+  const privateQuery = pageUrl.searchParams.getAll("search[private_business]");
+  const controls = { private: [] as ElementPort[], business: [] as ElementPort[], all: [] as ElementPort[] };
+  for (const element of Array.from(page.querySelectorAll('button[data-is-active]'))) {
+    const semantic = controlSemantic(text(element));
+    if (semantic !== "unknown") controls[semantic].push(element);
+  }
+  const groups = Object.entries(controls);
+  // Contradictions are terminal even while other controls are still hydrating.
+  if (privateQuery.length !== 1 || privateQuery[0] !== "private"
+      || groups.some(([semantic, elements]) => elements.length > 1
+        || elements.some(element => element.getAttribute("data-is-active") !== (semantic === "private" ? "true" : "false")))) {
+    throw new ExtractionError("private_scope_unverified", "OLX «Частные» не подтверждены — сбор остановлен");
+  }
+  if (groups.some(([, elements]) => elements.length === 0)) {
+    throw new ExtractionError("private_scope_unverified", "OLX «Частные» ещё не подтверждены", true);
+  }
 }
 
 function validateOlxUrl(value: string): URL {
@@ -235,6 +313,10 @@ function validateOlxUrl(value: string): URL {
       "Page URL is outside the allowed OLX.kz origin",
     );
   }
+  // Verified RU/KZ routes share the same listing/search identity. Keep the existing
+  // canonical wire URLs so locale redirects cannot change desktop scope or storage keys.
+  url.pathname = url.pathname.replace(/^\/kk\//u, "/")
+    .replace(/^\/d\/kk\/obyavlenie\//u, "/d/obyavlenie/");
   return url;
 }
 

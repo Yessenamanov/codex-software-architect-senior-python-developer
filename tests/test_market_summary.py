@@ -17,6 +17,7 @@ from ai_laptop_hunter.domain.quick_sale import QuickSaleMarketEstimator
 from ai_laptop_hunter.domain.summary_pre_rank import SummaryPreRanker
 from ai_laptop_hunter.infrastructure.collector.protocol import (
     PROTOCOL_VERSION,
+    DetailAttemptStartedMessage,
     DetailPlanMessage,
     ListingAcceptedMessage,
     ListingDetailMessage,
@@ -25,6 +26,8 @@ from ai_laptop_hunter.infrastructure.collector.protocol import (
     ListingSummaryPayload,
     RunStartedMessage,
     SearchDefinition,
+    SearchPageCompleteMessage,
+    SearchPageVerifiedMessage,
     SummaryAckMessage,
     SummaryPhaseCompleteMessage,
 )
@@ -67,7 +70,7 @@ def _coordinator(connection: sqlite3.Connection, times: list[datetime]) -> Colle
 def _start(
     coordinator: CollectorRunCoordinator, run_id: str, *, max_detail_pages: int = 10
 ) -> None:
-    coordinator.create_run_request(
+    request = coordinator.create_run_request(
         (
             SearchDefinition(
                 search_id="notebooks",
@@ -75,6 +78,7 @@ def _start(
                     "https://www.olx.kz/list/q-notebook/?search%5Border%5D=created_at%3Adesc"
                     "&search%5Bfilter_float_price%3Afrom%5D=50000"
                     "&search%5Bfilter_float_price%3Ato%5D=250000"
+                    "&search%5Bprivate_business%5D=private"
                 ),
             ),
         ),
@@ -93,6 +97,13 @@ def _start(
         )
     )
 
+    coordinator.handle(SearchPageVerifiedMessage(
+        type="search_page_verified", protocol_version=PROTOCOL_VERSION,
+        request_id=f"verified-{run_id}", run_id=run_id,
+        search_id="notebooks", page_number=1, page_url=request.searches[0].url,
+        private_active=True, business_active=False, all_active=False,
+    ))
+
 
 def _summary(
     run_id: str,
@@ -108,7 +119,7 @@ def _summary(
         request_id=f"summary-{run_id}-{listing_id}",
         run_id=run_id,
         search_id="notebooks",
-        parser_contract_version="olx.kz-2026-09-08.1",
+        parser_contract_version="olx.kz-2026-10-03.1",
         observed_at=NOW,
         listing=ListingSummaryPayload(
             listing_id=listing_id,
@@ -127,7 +138,7 @@ def _detail(run_id: str) -> ListingDetailMessage:
         protocol_version=PROTOCOL_VERSION,
         request_id=f"detail-{run_id}",
         run_id=run_id,
-        parser_contract_version="olx.kz-2026-09-08.1",
+        parser_contract_version="olx.kz-2026-10-03.1",
         observed_at=NOW,
         listing=ListingDetailPayload(
             listing_id="fixture1",
@@ -142,6 +153,11 @@ def _detail(run_id: str) -> ListingDetailMessage:
 
 
 def _plan(coordinator: CollectorRunCoordinator, run_id: str, count: int = 1) -> DetailPlanMessage:
+    coordinator.handle(SearchPageCompleteMessage(
+        type="search_page_complete", protocol_version=PROTOCOL_VERSION,
+        request_id=f"page-complete-{run_id}", run_id=run_id,
+        page_number=1, discovered_count=count, has_next_page=False,
+    ))
     result = coordinator.handle(SummaryPhaseCompleteMessage(
         type="summary_phase_complete", protocol_version=PROTOCOL_VERSION,
         request_id=f"phase-{run_id}", run_id=run_id, discovered_count=count,
@@ -160,7 +176,7 @@ def test_first_summary_and_repeated_unchanged_summary_update_one_market_row(
     disposition = first.handle(_summary("first"))
     assert isinstance(disposition, SummaryAckMessage)
     assert _plan(first, "first").listing_ids == ("fixture1",)
-    first.handle(_detail("first"))
+    _deliver_detail(first, _detail("first"))
 
     times[0] = NOW + timedelta(hours=1)
     second = _coordinator(connection, times)
@@ -178,7 +194,7 @@ def test_first_summary_and_repeated_unchanged_summary_update_one_market_row(
 
     assert connection.execute("SELECT COUNT(*) FROM market_summaries").fetchone() == (1,)
     assert row[:6] == (
-        "экибастуз",
+        "ekibastuz",
         175_000,
         "KZT",
         NOW.isoformat(timespec="seconds"),
@@ -223,7 +239,7 @@ def test_price_change_updates_current_ask_without_new_comparable(tmp_path: Path)
     assert connection.execute(
         "SELECT asking_price_minor, last_run_id FROM market_summaries"
     ).fetchone() == (160_000, "second")
-    assert len(SQLiteMarketSummaryRepository(connection).comparables_in_city("экибастуз")) == 1
+    assert len(SQLiteMarketSummaryRepository(connection).comparables_in_city("ekibastuz")) == 1
     connection.close()
 
 
@@ -237,7 +253,7 @@ def test_unknown_hardware_is_not_guessed_and_disappearance_is_not_sale(tmp_path:
     assert isinstance(disposition, SummaryAckMessage)
     assert connection.execute(
         "SELECT city_key, cpu, gpu, family, evidence_quality FROM market_summaries"
-    ).fetchone() == ("экибастуз", None, None, None, "ambiguous")
+    ).fetchone() == ("ekibastuz", None, None, None, "ambiguous")
     assert connection.execute("SELECT COUNT(*) FROM advertisements").fetchone() == (0,)
 
     next_run = _coordinator(connection, [NOW + timedelta(days=1)])
@@ -267,7 +283,7 @@ def test_only_enabled_city_summaries_enter_market_evidence(tmp_path: Path) -> No
     assert isinstance(inside, SummaryAckMessage)
     assert _plan(coordinator, "geography", count=2).listing_ids == ("inside",)
     assert connection.execute("SELECT listing_id, city_key FROM market_summaries").fetchall() == [
-        ("inside", "экибастуз")
+        ("inside", "ekibastuz")
     ]
     connection.close()
 
@@ -281,16 +297,16 @@ def test_in_city_summary_updates_market_after_detail_target_is_exhausted(tmp_pat
 
     later = coordinator.handle(_summary("bounded", listing_id="later"))
     assert isinstance(later, SummaryAckMessage)
-    assert _plan(coordinator, "bounded", count=2).listing_ids == ("fixture1",)
-    coordinator.handle(_detail("bounded"))
+    assert _plan(coordinator, "bounded", count=2).listing_ids == ("fixture1", "later")
+    _deliver_detail(coordinator, _detail("bounded"))
     assert connection.execute(
         "SELECT listing_id FROM market_summaries ORDER BY listing_id"
     ).fetchall() == [("fixture1",), ("later",)]
     connection.close()
 
 
-def test_city_normalization_and_known_filtered_seller_are_reused(tmp_path: Path) -> None:
-    assert normalize_city("  Экибастуз, район - Сегодня  ") == "экибастуз"
+def test_city_normalization_and_private_automatic_filter_are_neutral(tmp_path: Path) -> None:
+    assert normalize_city("  Экибастуз, район - Сегодня  ") == "ekibastuz"
     assert (
         len(
             {normalize_city(city) for city in ("Экибастуз", "Павлодар", "Аксу", "Астана", "Алматы")}
@@ -302,16 +318,16 @@ def test_city_normalization_and_known_filtered_seller_are_reused(tmp_path: Path)
     _start(coordinator, "first")
     coordinator.handle(_summary("first"))
     _plan(coordinator, "first")
-    coordinator.handle(_detail("first"))
+    _deliver_detail(coordinator, _detail("first"))
     connection.execute(
         "UPDATE advertisements SET eligibility_status = 'filtered_commercial' "
         "WHERE listing_id = 'fixture1'"
     )
     connection.commit()
 
-    comparables = SQLiteMarketSummaryRepository(connection).comparables_in_city("экибастуз")
+    comparables = SQLiteMarketSummaryRepository(connection).comparables_in_city("ekibastuz")
     assert len(comparables) == 1
-    assert comparables[0].eligibility_status == "filtered_commercial"
+    assert comparables[0].eligibility_status == "eligible"
     connection.close()
 
 
@@ -385,11 +401,13 @@ def test_ranked_plan_uses_all_summaries_and_preserves_strict_detail_flow(
     before_plan = list(connection.iterdump())
     before_changes = connection.total_changes
     plan = _plan(coordinator, "ranked", count=len(summaries))
-    slots = 2 if budget == 10 else int(budget >= 5)
-    expected = ("strong",) + tuple(f"known{index}" for index in range(budget - slots - 1))
-    expected += ("unknownFirst", "unknownSecond")[:slots]
+    reserve = 2 * budget
+    slots = 2 if reserve >= 10 else int(reserve >= 5)
+    exploit = ("strong",) + tuple(f"known{index}" for index in range(9)) + ("weak",)
+    expected = exploit[:reserve - slots] + ("unknownFirst", "unknownSecond")[:slots]
     assert plan.listing_ids == expected
-    assert plan.detail_budget == budget
+    assert plan.target_processed_count == budget
+    assert plan.max_detail_attempts == 2 * budget + 2
     assert connection.total_changes == before_changes
     assert list(connection.iterdump()) == before_plan
     assert connection.execute("SELECT COUNT(*) FROM deal_evaluations").fetchone() == (0,)
@@ -404,15 +422,18 @@ def test_ranked_plan_uses_all_summaries_and_preserves_strict_detail_flow(
             "price_text": summary.price_text,
         })})
 
+    _attempt(coordinator, "ranked", expected[0])
     before_snapshot = coordinator.snapshot()
     with pytest.raises(SourceContractError, match="out of order"):
         coordinator.handle(detail_for(expected[1]))
     with pytest.raises(SourceContractError, match="unrequested"):
-        coordinator.handle(detail_for("weak"))
+        coordinator.handle(detail_for("outside"))
     assert connection.total_changes == before_changes
     assert list(connection.iterdump()) == before_plan
     assert coordinator.snapshot() == before_snapshot
-    for listing_id in expected:
+    for index, listing_id in enumerate(expected[:budget]):
+        if index:
+            _attempt(coordinator, "ranked", listing_id)
         accepted = coordinator.handle(detail_for(listing_id))
         assert isinstance(accepted, ListingAcceptedMessage)
         assert accepted.counts_toward_limit
@@ -439,7 +460,7 @@ def test_planner_reads_each_city_once_and_never_pools_other_cities(tmp_path: Pat
             ),
             observed_at=NOW, run_id="older", source_parser_version="test",
             search_minimum_price_minor=None, search_maximum_price_minor=None,
-            search_bounds_known=True,
+            search_bounds_known=True, source_scope="private_verified",
         )
     assert EstimateQuickSaleForListing(
         market, QuickSaleMarketEstimator(policy, catalog)
@@ -460,3 +481,19 @@ def test_planner_reads_each_city_once_and_never_pools_other_cities(tmp_path: Pat
     assert len([query for query in queries if "SELECT m.listing_id" in query]) == 1
     assert connection.total_changes == before_changes
     connection.close()
+
+
+
+def _attempt(coordinator: CollectorRunCoordinator, run_id: str, listing_id: str) -> None:
+    coordinator.handle(DetailAttemptStartedMessage(
+        type="detail_attempt_started", protocol_version=PROTOCOL_VERSION,
+        request_id=f"attempt-{run_id}-{listing_id}", run_id=run_id,
+        listing_id=listing_id, attempt_number=1,
+    ))
+
+
+def _deliver_detail(
+    coordinator: CollectorRunCoordinator, detail: ListingDetailMessage,
+) -> object:
+    _attempt(coordinator, detail.run_id, detail.listing.listing_id)
+    return coordinator.handle(detail)

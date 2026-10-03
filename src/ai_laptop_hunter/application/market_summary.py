@@ -8,6 +8,7 @@ from typing import Literal
 
 from ai_laptop_hunter.application.analyzer import EvidenceFirstAnalyzer
 from ai_laptop_hunter.application.hardware_matching import HardwareMatcher
+from ai_laptop_hunter.domain.errors import SourceContractError
 from ai_laptop_hunter.domain.geography import normalize_city
 from ai_laptop_hunter.domain.hardware import (
     CpuModel,
@@ -18,7 +19,11 @@ from ai_laptop_hunter.domain.hardware import (
 )
 from ai_laptop_hunter.domain.knowledge import KnowledgeBase, LaptopKnowledge
 from ai_laptop_hunter.domain.listings import ListingSummary
-from ai_laptop_hunter.domain.market_evidence import MarketHardware, SummaryMarketObservation
+from ai_laptop_hunter.domain.market_evidence import (
+    MarketHardware,
+    SourceScope,
+    SummaryMarketObservation,
+)
 from ai_laptop_hunter.domain.money import parse_olx_kzt_price
 from ai_laptop_hunter.infrastructure.repositories.market_summaries import (
     SQLiteMarketSummaryRepository,
@@ -52,6 +57,7 @@ class ObserveMarketSummary:
         search_minimum_price_minor: int | None,
         search_maximum_price_minor: int | None,
         search_bounds_known: bool,
+        source_scope: SourceScope = "legacy_unverified",
     ) -> None:
         price = parse_olx_kzt_price(summary.price_text)
         hardware, evidence_quality = self._hardware(summary.title)
@@ -73,8 +79,23 @@ class ObserveMarketSummary:
                 search_maximum_price_minor=search_maximum_price_minor,
                 search_bounds_known=search_bounds_known,
                 bounded_newest_first=True,
+                source_scope=source_scope,
             )
         )
+
+    def invalidate_private_scope(self, listing_id: str) -> None:
+        self._repository.invalidate_private_scope(listing_id)
+
+    def reconcile_accepted_detail(
+        self, listing_id: str, run_id: str, price_text: str | None,
+    ) -> None:
+        price = parse_olx_kzt_price(price_text)
+        if not self._repository.reconcile_accepted_detail_price(
+            listing_id, run_id,
+            None if price is None else price.minor_amount,
+            None if price is None else price.currency_code,
+        ):
+            raise SourceContractError("Accepted detail has no current verified private summary")
 
     def _hardware(
         self, title: str

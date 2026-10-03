@@ -68,9 +68,20 @@ def _evaluation(
             liquidity_source, condition_confidence, final_confidence, condition_risk,
             seller_risk, hard_reject_reasons_json, reserve_reasons_json,
             unknown_reasons_json, provenance_json
-        ) VALUES (?, ?, ?, ?, ?, ?, 'family_prior', 'high', ?, ?, ?, ?, '[]', '[]', '{}')""",
+        ) VALUES (?, ?, ?, ?, ?, ?, 'family_prior', 'high', ?, ?, ?, ?, '[]', '[]',
+                  '{"evaluation_evidence":{"candidate":{"source_scope":"private_verified"}}}')""",
         (batch_id, listing_id, eligible, band, margin, liquidity, confidence,
          condition_risk, seller_risk, '["defect"]' if band == "bad" else '[]'),
+    )
+    connection.execute(
+        """INSERT INTO market_summaries (
+            listing_id, city_key, first_seen_at, last_seen_at, title_sha256,
+            evidence_quality, parser_version, catalog_version, knowledge_version,
+            last_run_id, search_bounds_known, bounded_newest_first, source_scope
+        ) VALUES (?, 'ekibastuz', '2026-10-01', '2026-10-01', 'hash',
+                  'ambiguous', 'test', '1', '1', 'test', 1, 0, 'private_verified')
+        ON CONFLICT(listing_id) DO NOTHING""",
+        (listing_id,),
     )
 
 

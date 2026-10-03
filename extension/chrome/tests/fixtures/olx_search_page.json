@@ -3,44 +3,121 @@
     "source_host": "www.olx.kz",
     "captured_at": "2026-09-07",
     "sanitized": true,
-    "removed": ["seller identity", "account links", "advertising", "cookies", "real listing IDs", "real image URLs"],
-    "observed_selectors": ["l-card", "ad-card-title", "ad-price", "location-date", "listing-count-msg"]
+    "removed": [
+      "seller identity",
+      "account links",
+      "advertising",
+      "cookies",
+      "real listing IDs",
+      "real image URLs"
+    ],
+    "observed_selectors": [
+      "l-card",
+      "ad-card-title",
+      "ad-price",
+      "location-date",
+      "listing-count-msg",
+      "button[data-is-active]"
+    ],
+    "private_scope_captured_at": "2026-10-03",
+    "private_scope_evidence": "Verified OLX button labels and data-is-active values; sanitized card fields retain earlier approved capture."
   },
   "page": {
-    "url": "https://www.olx.kz/list/q-notebook/",
+    "url": "https://www.olx.kz/list/q-notebook/?search%5Bprivate_business%5D=private",
     "title": "notebook listings on OLX.kz",
     "body_text": "We found more than 1,000 listings",
     "text": "",
     "selectors": {
       "[data-testid=\"listing-count-msg\"]": [
-        { "text": "We found more than 1,000 listings" }
+        {
+          "text": "We found more than 1,000 listings"
+        }
       ],
       "[data-testid=\"l-card\"]": [
         {
           "text": "Example Notebook One 175 000 KZT Used Example City - today",
           "selectors": {
             "a[href*=\"/d/obyavlenie/\"]": [
-              { "attributes": { "href": "/d/obyavlenie/example-notebook-one-IDfixture1.html" } }
+              {
+                "attributes": {
+                  "href": "/d/obyavlenie/example-notebook-one-IDfixture1.html"
+                }
+              }
             ],
-            "[data-testid=\"ad-card-title\"]": [{ "text": "Example Notebook One" }],
-            "[data-testid=\"ad-price\"]": [{ "text": "175 000 KZT" }],
-            "[data-testid=\"location-date\"]": [{ "text": "Example City - today" }],
-            "img": [{ "attributes": { "src": "https://fixture.apollo.olxcdn.com/notebook-one.jpg" } }]
+            "[data-testid=\"ad-card-title\"]": [
+              {
+                "text": "Example Notebook One"
+              }
+            ],
+            "[data-testid=\"ad-price\"]": [
+              {
+                "text": "175 000 KZT"
+              }
+            ],
+            "[data-testid=\"location-date\"]": [
+              {
+                "text": "Example City - today"
+              }
+            ],
+            "img": [
+              {
+                "attributes": {
+                  "src": "https://fixture.apollo.olxcdn.com/notebook-one.jpg"
+                }
+              }
+            ]
           }
         },
         {
           "text": "Example Notebook Two Exchange Used Example City - yesterday",
           "selectors": {
             "a[href*=\"/d/obyavlenie/\"]": [
-              { "attributes": { "href": "https://www.olx.kz/d/obyavlenie/example-notebook-two-IDfixture2.html?reason=observed_search" } }
+              {
+                "attributes": {
+                  "href": "https://www.olx.kz/d/obyavlenie/example-notebook-two-IDfixture2.html?reason=observed_search"
+                }
+              }
             ],
-            "[data-testid=\"ad-card-title\"]": [{ "text": "Example Notebook Two" }],
-            "[data-testid=\"location-date\"]": [{ "text": "Example City - yesterday" }],
-            "img": [{ "attributes": { "data-src": "https://fixture.apollo.olxcdn.com/notebook-two.jpg" } }]
+            "[data-testid=\"ad-card-title\"]": [
+              {
+                "text": "Example Notebook Two"
+              }
+            ],
+            "[data-testid=\"location-date\"]": [
+              {
+                "text": "Example City - yesterday"
+              }
+            ],
+            "img": [
+              {
+                "attributes": {
+                  "data-src": "https://fixture.apollo.olxcdn.com/notebook-two.jpg"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "button[data-is-active]": [
+        {
+          "text": "Все объявления",
+          "attributes": {
+            "data-is-active": "false"
+          }
+        },
+        {
+          "text": "Частные",
+          "attributes": {
+            "data-is-active": "true"
+          }
+        },
+        {
+          "text": "Бизнес",
+          "attributes": {
+            "data-is-active": "false"
           }
         }
       ]
     }
   }
 }
-

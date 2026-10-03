@@ -1,6 +1,8 @@
 import type {
   ClientRunMessage,
   ListingAcceptedMessage,
+  DetailSkippedMessage,
+  DetailSkippedAckMessage,
   DetailPlanMessage,
   ListingDetailMessage,
   SummaryAckMessage,
@@ -10,7 +12,7 @@ import type {
 } from "./protocol.js";
 import type { CollectorRunTransport } from "./run_controller.js";
 
-type CorrelatedReply = SummaryAckMessage | DetailPlanMessage | ListingAcceptedMessage;
+type CorrelatedReply = SummaryAckMessage | DetailPlanMessage | ListingAcceptedMessage | DetailSkippedAckMessage;
 
 interface PendingReply {
   runId: string;
@@ -54,8 +56,12 @@ export class WebSocketRunTransport implements CollectorRunTransport {
     return reply as ListingAcceptedMessage;
   }
 
+  async submitSkip(message: DetailSkippedMessage, timeoutMs: number): Promise<DetailSkippedAckMessage> {
+    return await this.requestReply(message, "detail_skipped_ack", timeoutMs) as DetailSkippedAckMessage;
+  }
+
   accept(message: ServerMessage): boolean {
-    if (message.type !== "summary_ack" && message.type !== "detail_plan" && message.type !== "listing_accepted") {
+    if (message.type !== "summary_ack" && message.type !== "detail_plan" && message.type !== "listing_accepted" && message.type !== "detail_skipped_ack") {
       return false;
     }
     const pending = this.pending.get(message.reply_to);
@@ -85,7 +91,7 @@ export class WebSocketRunTransport implements CollectorRunTransport {
   }
 
   private requestReply(
-    message: ListingSummaryMessage | SummaryPhaseCompleteMessage | ListingDetailMessage,
+    message: ListingSummaryMessage | SummaryPhaseCompleteMessage | ListingDetailMessage | DetailSkippedMessage,
     expectedType: CorrelatedReply["type"],
     timeoutMs: number,
   ): Promise<CorrelatedReply> {
@@ -99,7 +105,7 @@ export class WebSocketRunTransport implements CollectorRunTransport {
       }, timeoutMs);
       this.pending.set(message.request_id, {
         runId: message.run_id,
-        listingId: "listing" in message ? message.listing.listing_id : undefined,
+        listingId: "listing" in message ? message.listing.listing_id : "listing_id" in message ? message.listing_id : undefined,
         expectedType,
         resolve,
         reject,

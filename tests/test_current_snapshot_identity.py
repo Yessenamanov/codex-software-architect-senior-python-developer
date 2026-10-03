@@ -250,15 +250,20 @@ def test_upgrade_0013_preserves_data_without_guessing_current_snapshot(tmp_path:
             [(11, "A", "A"), (21, "B", "B")],
         )
         connection.commit()
+        legacy_ad_columns = ", ".join(
+            str(row[1]) for row in connection.execute("PRAGMA table_info(advertisements)")
+        )
         before_ad = connection.execute("SELECT * FROM advertisements").fetchall()
         before_snapshots = connection.execute("SELECT * FROM listing_snapshots").fetchall()
         apply_migrations(connection)
-        assert [row[:-1] for row in connection.execute("SELECT * FROM advertisements")] == before_ad
+        assert connection.execute(
+            f"SELECT {legacy_ad_columns} FROM advertisements"
+        ).fetchall() == before_ad
         assert connection.execute("SELECT * FROM listing_snapshots").fetchall() == before_snapshots
         assert _pointer(connection) is None
         assert connection.execute(
             "SELECT version FROM schema_migrations ORDER BY version DESC LIMIT 1"
-        ).fetchone() == ("0015_shadow_predictions.sql",)
+        ).fetchone() == ("0016_private_market_provenance.sql",)
         foreign_keys = connection.execute("PRAGMA foreign_key_list(advertisements)").fetchall()
         assert any(
             row[2:5] == ("listing_snapshots", "current_snapshot_id", "id") and row[6] == "RESTRICT"

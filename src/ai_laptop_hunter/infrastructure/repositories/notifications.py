@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 
 from ai_laptop_hunter.domain.errors import PersistenceError
 from ai_laptop_hunter.domain.notifications import NotificationIntent, PendingNotification
+from ai_laptop_hunter.infrastructure.repositories.private_scope import PRIVATE_SELLER_ALLOWED_SQL
 
 
 class SQLiteNotificationRepository:
@@ -52,7 +53,7 @@ class SQLiteNotificationRepository:
         if limit <= 0:
             raise ValueError("Notification batch limit must be positive")
         rows = self._connection.execute(
-            """
+            f"""
             SELECT n.idempotency_key, a.listing_id, a.title, a.source_url,
                    CASE WHEN n.notification_type = 'deal_hot' THEN e.asking_price_minor
                         ELSE a.current_price_minor END,
@@ -64,13 +65,20 @@ class SQLiteNotificationRepository:
                    e.final_confidence
             FROM notifications AS n
             JOIN advertisements AS a ON a.listing_id = n.listing_id
+            LEFT JOIN market_summaries AS m ON m.listing_id = a.listing_id
+            LEFT JOIN sellers AS s ON s.internal_id = a.seller_id
             LEFT JOIN deal_evaluations AS e ON e.id = n.deal_evaluation_id
             WHERE n.status = 'pending'
               AND n.superseded_at IS NULL
               AND n.channel = ?
-              AND a.eligibility_status IN ('eligible', 'unknown_seller')
+              AND (CASE WHEN m.source_scope = 'private_verified'
+                        THEN {PRIVATE_SELLER_ALLOWED_SQL}
+                        ELSE a.eligibility_status IN ('eligible', 'unknown_seller') END)
               AND (n.notification_type <> 'deal_hot' OR (
                    a.status = 'active' AND e.band = 'hot' AND e.eligible = 1
+                   AND m.source_scope = 'private_verified'
+                   AND json_extract(e.provenance_json,
+                       '$.evaluation_evidence.candidate.source_scope') = 'private_verified'
                    AND EXISTS (SELECT 1 FROM deal_evaluations latest
                                WHERE latest.listing_id = n.listing_id
                                  AND latest.batch_id = (SELECT MAX(id) FROM deal_evaluation_batches)
@@ -132,19 +140,30 @@ class SQLiteNotificationRepository:
         try:
             with self._connection:
                 cursor = self._connection.execute(
-                    """
+                    f"""
                     UPDATE notifications
                     SET status = 'pending', failure_reason = NULL, delivered_at = NULL
                     WHERE channel = 'telegram' AND status = 'failed'
                       AND listing_id IN (
-                          SELECT listing_id FROM advertisements
-                          WHERE eligibility_status IN ('eligible', 'unknown_seller')
+                          SELECT a.listing_id FROM advertisements AS a
+                          LEFT JOIN market_summaries AS m ON m.listing_id = a.listing_id
+                          LEFT JOIN sellers AS s ON s.internal_id = a.seller_id
+                          WHERE CASE WHEN m.source_scope = 'private_verified'
+                                THEN {PRIVATE_SELLER_ALLOWED_SQL}
+                                ELSE a.eligibility_status IN ('eligible', 'unknown_seller') END
                       )
                     """
                 )
         except sqlite3.Error as error:
             raise PersistenceError("Unable to reset Telegram notification failures") from error
         return cursor.rowcount
+
+    def has_failed_telegram(self) -> bool:
+        """Keep terminal reconnect state across process restarts."""
+        return self._connection.execute(
+            "SELECT 1 FROM notifications WHERE channel = 'telegram' AND status = 'failed' "
+            "AND superseded_at IS NULL LIMIT 1"
+        ).fetchone() is not None
 
     def _transition(
         self, idempotency_key: str, statement: str, parameters: tuple[str, ...]

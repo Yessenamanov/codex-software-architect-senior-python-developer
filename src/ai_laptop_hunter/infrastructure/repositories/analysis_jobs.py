@@ -9,6 +9,7 @@ from datetime import UTC, datetime, timedelta
 
 from ai_laptop_hunter.domain.errors import PersistenceError
 from ai_laptop_hunter.domain.listings import ListingDetails
+from ai_laptop_hunter.infrastructure.repositories.private_scope import CURRENT_SELLER_ALLOWED_SQL
 
 _MAX_ERROR_LENGTH = 1000
 
@@ -60,17 +61,19 @@ class SQLiteAnalysisJobRepository:
             with self._connection:
                 self._mark_newly_ineligible(timestamp)
                 row = self._connection.execute(
-                    """
+                    f"""
                     SELECT jobs.id, jobs.snapshot_id, jobs.attempt_count,
-                           snapshots.listing_id, advertisements.source_url,
+                           snapshots.listing_id, a.source_url,
                            snapshots.title, snapshots.description,
                            snapshots.published_at_text, snapshots.photo_urls_json
                     FROM analysis_jobs AS jobs
                     JOIN listing_snapshots AS snapshots ON snapshots.id = jobs.snapshot_id
-                    JOIN advertisements ON advertisements.listing_id = jobs.listing_id
+                    JOIN advertisements AS a ON a.listing_id = jobs.listing_id
+                    LEFT JOIN market_summaries AS m ON m.listing_id = a.listing_id
+                    LEFT JOIN sellers AS s ON s.internal_id = a.seller_id
                     WHERE jobs.status = 'pending'
                       AND jobs.available_at <= ?
-                      AND advertisements.eligibility_status IN ('eligible', 'unknown_seller')
+                      AND {CURRENT_SELLER_ALLOWED_SQL}
                     ORDER BY jobs.available_at, jobs.id
                     LIMIT 1
                     """,
@@ -227,14 +230,16 @@ class SQLiteAnalysisJobRepository:
 
     def _mark_newly_ineligible(self, completed_at: str) -> None:
         self._connection.execute(
-            """
+            f"""
             UPDATE analysis_jobs
             SET status = 'ineligible', completed_at = ?,
                 last_error = 'Listing became seller-ineligible before analysis'
             WHERE status = 'pending'
               AND listing_id IN (
-                  SELECT listing_id FROM advertisements
-                  WHERE eligibility_status NOT IN ('eligible', 'unknown_seller')
+                  SELECT a.listing_id FROM advertisements AS a
+                  LEFT JOIN market_summaries AS m ON m.listing_id = a.listing_id
+                  LEFT JOIN sellers AS s ON s.internal_id = a.seller_id
+                  WHERE NOT ({CURRENT_SELLER_ALLOWED_SQL})
               )
             """,
             (completed_at,),

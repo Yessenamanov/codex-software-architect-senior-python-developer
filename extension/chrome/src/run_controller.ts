@@ -7,6 +7,9 @@ import type {
   CollectorErrorCode,
   ExhaustionReason,
   ListingAcceptedMessage,
+  DetailSkippedMessage,
+  DetailSkippedAckMessage,
+  RunCounters,
   ListingDetailMessage,
   SummaryAckMessage,
   DetailPlanMessage,
@@ -39,6 +42,7 @@ export interface CollectorRunTransport {
   submitSummary(message: ListingSummaryMessage, timeoutMs: number): Promise<SummaryAckMessage>;
   requestDetailPlan(message: SummaryPhaseCompleteMessage, timeoutMs: number): Promise<DetailPlanMessage>;
   submitDetail(message: ListingDetailMessage, timeoutMs: number): Promise<ListingAcceptedMessage>;
+  submitSkip(message: DetailSkippedMessage, timeoutMs: number): Promise<DetailSkippedAckMessage>;
 }
 
 export interface RunControllerStatus {
@@ -117,144 +121,144 @@ export class CollectorRunController {
   }
 
   private async collectSummaryThenDetail(request: RunRequestedMessage): Promise<void> {
-    // The provisional external envelope permits one selected search page per run.
     const search = request.searches[0];
-    if (request.searches.length !== 1 || search === undefined) {
-      throw new Error("Exactly one search is permitted per run");
-    }
+    if (request.searches.length !== 1 || search === undefined) throw new Error("Exactly one city search is required");
     const summaries = new Map<string, ListingSummaryRecord>();
-    let processedCount = 0;
-    let detailCount = 0;
+    const counters: Omit<RunCounters, "protocol_version" | "request_id"> = {
+      run_id: request.run_id, search_pages_scanned: 0, summaries_discovered: 0,
+      candidate_count: 0, planned_count: 0, detail_attempt_count: 0,
+      detail_accepted_count: 0, detail_skipped_count: 0, processed_count: 0,
+      target_processed_count: request.target_processed_count,
+    };
     let exhaustionReason: ExhaustionReason = "results_exhausted";
-    this.ensureActive(request);
-    this.setStatus("summary", `Поиск ${search.search_id}; сбор кратких карточек`);
-    const attempt = await this.collectWithBackoff(
-      () => this.browser.collectSearch(search, request.navigation_timeout_ms), request,
-    );
-    if (attempt.collected) {
-      const searchPage = requireSearchPage(attempt.value, search.search_id);
-      for (const listing of searchPage.listings) {
+    try {
+      for (let index = 0; index < request.max_search_pages; index += 1) {
         this.ensureActive(request);
-        const previous = summaries.get(listing.listing_id);
-        if (previous !== undefined) {
-          if (previous.listing_url !== listing.listing_url) {
-            throw new BrowserCollectionError("listing_identity_mismatch", "One listing ID has multiple URLs");
-          }
-          continue;
+        const pageNumber = index === 0 ? 1 : request.backfill_start_page + index - 1;
+        const pageUrl = new URL(search.url);
+        if (pageNumber === 1) pageUrl.searchParams.delete("page");
+        else pageUrl.searchParams.set("page", String(pageNumber));
+        this.setStatus("summary", `Просмотрено страниц выдачи: ${counters.search_pages_scanned}`);
+        const attempt = await this.collectWithBackoff(
+          () => this.browser.collectSearch({ ...search, url: pageUrl.href }, this.navigationTimeout(request)), request,
+        );
+        if (!attempt.collected) { exhaustionReason = "request_budget_exhausted"; break; }
+        const page = requireSearchPage(attempt.value, search.search_id);
+        if (page.private_active !== true || page.business_active !== false || page.all_active !== false
+            || !sameSearchUrl(page.page_url, pageUrl.href)) {
+          throw new BrowserCollectionError("private_scope_unverified", "OLX «Частные» или параметры поиска не подтверждены");
         }
-        const acknowledgement = await this.transport.submitSummary(envelope({
-          type: "listing_summary", run_id: request.run_id, search_id: search.search_id,
-          parser_contract_version: searchPage.parser_contract_version,
-          observed_at: searchPage.observed_at, listing,
-        }), request.navigation_timeout_ms);
-        if (acknowledgement.listing_id !== listing.listing_id) {
-          throw new BrowserCollectionError("listing_identity_mismatch", "Desktop acknowledged a different listing");
-        }
-        summaries.set(listing.listing_id, listing);
         await this.transport.send(envelope({
-          type: "run_progress", run_id: request.run_id, phase: "summary",
-          discovered_count: summaries.size, planned_count: 0, detail_count: 0,
-          processed_count: 0, detail_budget: request.max_detail_pages,
+          type: "search_page_verified", run_id: request.run_id, search_id: search.search_id,
+          page_number: pageNumber, page_url: page.page_url,
+          private_active: true, business_active: false, all_active: false,
         }));
+        for (const listing of page.listings) {
+          this.ensureActive(request);
+          const previous = summaries.get(listing.listing_id);
+          if (previous !== undefined) {
+            if (previous.listing_url !== listing.listing_url) {
+              throw new BrowserCollectionError("listing_identity_mismatch", "One listing ID has multiple URLs");
+            }
+            continue;
+          }
+          const ack = await this.transport.submitSummary(envelope({
+            type: "listing_summary", run_id: request.run_id, search_id: search.search_id,
+            parser_contract_version: page.parser_contract_version, observed_at: page.observed_at, listing,
+          }), request.navigation_timeout_ms);
+          if (ack.listing_id !== listing.listing_id) {
+            throw new BrowserCollectionError("listing_identity_mismatch", "Desktop acknowledged a different listing");
+          }
+          summaries.set(listing.listing_id, listing);
+          counters.summaries_discovered = summaries.size;
+          counters.candidate_count = ack.candidate_count;
+        }
+        await this.transport.send(envelope({type: "search_page_complete", run_id: request.run_id,
+          page_number: pageNumber, discovered_count: summaries.size, has_next_page: page.next_page_url !== null}));
+        counters.search_pages_scanned += 1;
+        await this.transport.send(envelope({type: "run_progress", phase: "summary", ...counters}));
+        if (counters.candidate_count >= request.max_detail_attempts - 2 || page.next_page_url === null) break;
       }
-    }
-    const plan = await Promise.race([
-      this.transport.requestDetailPlan(envelope({
-        type: "summary_phase_complete", run_id: request.run_id, discovered_count: summaries.size,
-      }), request.navigation_timeout_ms),
-      this.cancellationSignal.promise.then(() => { throw new Error("Collection run was cancelled"); }),
-    ]);
-    this.ensureActive(request);
-    if (plan.run_id !== request.run_id || plan.detail_budget !== request.max_detail_pages ||
-        plan.listing_ids.length > request.max_detail_pages ||
-        new Set(plan.listing_ids).size !== plan.listing_ids.length ||
-        plan.listing_ids.some((id) => !summaries.has(id))) {
-      throw new Error("Desktop sent an invalid detail plan");
-    }
-    for (const id of plan.listing_ids) {
+      const plan = await Promise.race([
+        this.transport.requestDetailPlan(envelope({type: "summary_phase_complete",
+          run_id: request.run_id, discovered_count: summaries.size}), request.navigation_timeout_ms),
+        this.cancellationSignal.promise.then(() => { throw new Error("Collection run was cancelled"); }),
+      ]);
       this.ensureActive(request);
-      const listing = summaries.get(id)!;
-      await this.politeDelay(request.minimum_delay_ms, request);
-      const detailResult = await this.collectOneDetail(listing, request);
-      if (detailResult === null) {
-        // No skip acknowledgement exists: only the accepted plan prefix may be submitted.
-        break;
+      if (plan.run_id !== request.run_id || plan.target_processed_count !== request.target_processed_count
+          || plan.max_detail_attempts !== request.max_detail_attempts
+          || plan.listing_ids.length > request.max_detail_attempts
+          || new Set(plan.listing_ids).size !== plan.listing_ids.length
+          || plan.listing_ids.some(id => !summaries.has(id))) throw new Error("Desktop sent an invalid detail plan");
+      counters.planned_count = plan.listing_ids.length;
+      for (const id of plan.listing_ids) {
+        this.ensureActive(request);
+        if (counters.processed_count >= request.target_processed_count) {
+          exhaustionReason = "target_reached"; break;
+        }
+        if (counters.detail_attempt_count >= request.max_detail_attempts) {
+          exhaustionReason = "request_budget_exhausted"; break;
+        }
+        this.setStatus("detail", `Обработано новых/изменённых: ${counters.processed_count} из ${request.target_processed_count}`);
+        await this.politeDelay(request.inter_detail_delay_ms, request);
+        let itemAttempts = 0;
+        try {
+          const detail = await this.collectWithBackoff(async () => {
+            if (counters.detail_attempt_count >= request.max_detail_attempts) {
+              throw new BrowserCollectionError("navigation_error", "Detail navigation budget reached");
+            }
+            itemAttempts += 1;
+            await this.transport.send(envelope({type: "detail_attempt_started", run_id: request.run_id,
+              listing_id: id, attempt_number: itemAttempts}));
+            counters.detail_attempt_count += 1;
+            return await this.browser.collectDetail(summaries.get(id)!.listing_url, this.navigationTimeout(request));
+          }, request, () => counters.detail_attempt_count < request.max_detail_attempts);
+          if (!detail.collected) { exhaustionReason = "request_budget_exhausted"; break; }
+          const record = requireDetailPage(detail.value, id);
+          if (record.seller_account_type === "business") {
+            await this.transport.send(envelope({type: "seller_scope_mismatch", run_id: request.run_id, listing_id: id}));
+            throw new BrowserCollectionError("seller_scope_mismatch", "OLX вернул бизнес-продавца в выдаче «Частные»");
+          }
+          const accepted = await this.transport.submitDetail(
+            {...detailMessage(request.run_id, record), navigation_attempt_count: itemAttempts}, request.navigation_timeout_ms,
+          );
+          if (accepted.listing_id !== id) throw new BrowserCollectionError("listing_identity_mismatch", "Desktop accepted a different listing");
+          counters.detail_accepted_count += 1;
+          if (accepted.counts_toward_limit) counters.processed_count += 1;
+        } catch (error) {
+          this.ensureActive(request);
+          if (!(error instanceof BrowserCollectionError)
+              || !(RETRYABLE_NAVIGATION_CODES.has(error.code) || error.code === "listing_removed")) throw error;
+          const code = error.code as DetailSkippedMessage["result_code"];
+          const ack = await this.transport.submitSkip(envelope({type: "detail_skipped", run_id: request.run_id,
+            listing_id: id, reason: code === "listing_removed" ? "listing_removed" : "navigation_unavailable",
+            result_code: code, navigation_attempt_count: itemAttempts}), request.navigation_timeout_ms);
+          if (ack.listing_id !== id) throw new BrowserCollectionError("listing_identity_mismatch", "Desktop skipped a different listing");
+          counters.detail_skipped_count += 1;
+        }
+        await this.transport.send(envelope({type: "run_progress", phase: "detail", ...counters}));
       }
-      const accepted = await this.transport.submitDetail(
-        detailMessage(request.run_id, detailResult), request.navigation_timeout_ms,
-      );
-      if (accepted.listing_id !== id) {
-        throw new BrowserCollectionError("listing_identity_mismatch", "Desktop accepted a different listing");
-      }
-      detailCount += 1;
-      if (accepted.counts_toward_limit) {
-        processedCount += 1;
-      }
-      await this.transport.send(envelope({
-        type: "run_progress", run_id: request.run_id, phase: "detail",
-        discovered_count: summaries.size, planned_count: plan.listing_ids.length,
-        detail_count: detailCount, processed_count: processedCount,
-        detail_budget: request.max_detail_pages,
-      }));
+      if (counters.processed_count >= request.target_processed_count) exhaustionReason = "target_reached";
+    } catch (error) {
+      if (!(error instanceof RunTimeBudgetReached)) throw error;
+      exhaustionReason = "time_budget_reached";
     }
-    this.ensureActive(request);
-    if (detailCount === plan.listing_ids.length && plan.listing_ids.length === request.max_detail_pages) {
-      exhaustionReason = "target_reached";
-    } else if (this.navigationAttempts >= MAX_NAVIGATION_BUDGET) {
-      exhaustionReason = "request_budget_exhausted";
-    }
-    await this.transport.send(
-      envelope({
-        type: "run_completed",
-        run_id: request.run_id,
-        discovered_count: summaries.size,
-        planned_count: plan.listing_ids.length,
-        detail_count: detailCount,
-        processed_count: processedCount,
-        detail_budget: request.max_detail_pages,
-        exhaustion_reason: exhaustionReason,
-      }),
-    );
-    const reason =
-      exhaustionReason === "target_reached"
-        ? "цель достигнута"
-        : exhaustionReason === "results_exhausted"
-          ? "доступная выдача исчерпана"
-          : "достигнут защитный лимит запросов";
-    this.setStatus("completed", `Прочитано карточек: ${detailCount} из ${plan.listing_ids.length}. Новых/изменённых: ${processedCount}. Сбор завершён: ${reason}`);
+    await this.transport.send(envelope({type: "run_completed", ...counters, exhaustion_reason: exhaustionReason}));
+    const reason = exhaustionReason === "target_reached" ? "цель достигнута"
+      : exhaustionReason === "time_budget_reached" ? "время закончилось, продолжим в следующем запуске"
+      : exhaustionReason === "results_exhausted" ? "доступная выдача исчерпана" : "достигнут защитный лимит запросов";
+    this.setStatus("completed", `Обработано новых/изменённых: ${counters.processed_count} из ${request.target_processed_count}. Просмотрено страниц выдачи: ${counters.search_pages_scanned}. Сбор завершён: ${reason}`);
   }
 
-  private async collectOneDetail(
-    summary: ListingSummaryRecord,
-    request: RunRequestedMessage,
-  ): Promise<ListingDetailRecord | null> {
-    this.setStatus(
-      "detail",
-      `Проверка ${summary.listing_id}; целевой лимит ${request.max_detail_pages}`,
-    );
-    try {
-      const attempt = await this.collectWithBackoff(
-        () => this.browser.collectDetail(summary.listing_url, request.navigation_timeout_ms),
-        request,
-      );
-      if (!attempt.collected) {
-        return null;
-      }
-      return requireDetailPage(attempt.value, summary.listing_id);
-    } catch (error) {
-      if (
-        error instanceof BrowserCollectionError &&
-        (RETRYABLE_NAVIGATION_CODES.has(error.code) || error.code === "listing_removed")
-      ) {
-        return null;
-      }
-      throw error;
-    }
+  private navigationTimeout(request: RunRequestedMessage): number {
+    this.ensureActive(request);
+    return Math.max(1, Math.min(request.navigation_timeout_ms, Date.parse(request.deadline) - this.now()));
   }
 
   private async collectWithBackoff<T>(
     operation: () => Promise<T>,
     request: RunRequestedMessage,
+    budgetAvailable: () => boolean = () => true,
   ): Promise<CollectionAttempt<T>> {
     let lastError: unknown;
     for (let attempt = 1; attempt <= MAX_NAVIGATION_ATTEMPTS; attempt += 1) {
@@ -266,13 +270,15 @@ export class CollectorRunController {
       try {
         return { collected: true, value: await operation() };
       } catch (error) {
+        this.ensureActive(request);
         lastError = error;
         if (!(error instanceof BrowserCollectionError) || !RETRYABLE_NAVIGATION_CODES.has(error.code)) {
           throw error;
         }
+        if (!budgetAvailable()) break;
         if (attempt < MAX_NAVIGATION_ATTEMPTS && this.navigationAttempts < MAX_NAVIGATION_BUDGET) {
           await this.politeDelay(
-            Math.max(request.minimum_delay_ms, 1_000 * 2 ** (attempt - 1)),
+            5_000 * 2 ** (attempt - 1),
             request,
           );
         }
@@ -286,7 +292,7 @@ export class CollectorRunController {
       return;
     }
     this.ensureActive(request);
-    await Promise.race([this.delay(milliseconds), this.cancellationSignal.promise]);
+    await Promise.race([this.delay(Math.min(milliseconds, Date.parse(request.deadline) - this.now())), this.cancellationSignal.promise]);
     this.ensureActive(request);
   }
 
@@ -295,7 +301,7 @@ export class CollectorRunController {
       throw new Error("Collection run was cancelled");
     }
     if (this.now() >= Date.parse(request.deadline)) {
-      throw new BrowserCollectionError("navigation_timeout", "Collection deadline expired");
+      throw new RunTimeBudgetReached();
     }
   }
 
@@ -354,6 +360,7 @@ function detailMessage(runId: string, detail: ListingDetailRecord): ListingDetai
     parser_contract_version,
     observed_at,
     listing,
+    navigation_attempt_count: 1,
   });
 }
 
@@ -365,6 +372,14 @@ function toFailure(error: unknown): { code: CollectorErrorCode; detail: string }
     code: "payload_rejected",
     detail: error instanceof Error ? error.message : "Collection failed",
   };
+}
+
+class RunTimeBudgetReached extends Error {}
+
+function sameSearchUrl(actual: string, expected: string): boolean {
+  const left = new URL(actual); const right = new URL(expected);
+  left.searchParams.sort(); right.searchParams.sort();
+  return left.href === right.href;
 }
 
 function sleep(milliseconds: number): Promise<void> {

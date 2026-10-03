@@ -12,6 +12,9 @@ from datetime import UTC, datetime, timedelta
 from ai_laptop_hunter.domain.errors import PersistenceError
 from ai_laptop_hunter.domain.geography import normalize_city
 from ai_laptop_hunter.domain.observations import ListingObservation, ObservationResult
+from ai_laptop_hunter.infrastructure.repositories.private_scope import (
+    CURRENT_SELLER_ALLOWED_SQL,
+)
 
 _MAX_PAGE_SIZE = 500
 
@@ -19,11 +22,14 @@ _MAX_PAGE_SIZE = 500
 _CURRENT_LISTING_FROM = """
     FROM advertisements AS a
     LEFT JOIN market_summaries AS m ON m.listing_id = a.listing_id
+    LEFT JOIN sellers AS s ON s.internal_id = a.seller_id
     LEFT JOIN deal_evaluations AS e
       ON e.listing_id = a.listing_id
      AND e.batch_id = (SELECT MAX(id) FROM deal_evaluation_batches)
+     AND m.source_scope = 'private_verified' AND json_extract(e.provenance_json,
+          '$.evaluation_evidence.candidate.source_scope') = 'private_verified'
 """
-_CITY = "COALESCE(NULLIF(m.city_key, ''), NULLIF(hunter_city(a.location_text), ''))"
+_CITY = "NULLIF(hunter_city(COALESCE(NULLIF(m.city_key, ''), a.location_text)), '')"
 
 
 @dataclass(frozen=True, slots=True)
@@ -64,6 +70,7 @@ class ListingListItem:
     model: str | None
     cpu: str | None
     system_band: str | None = None
+    seller_display_name: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -101,6 +108,21 @@ class SQLiteListingRepository:
         except sqlite3.Error as error:
             raise PersistenceError("Unable to persist listing observation") from error
         return result
+
+    def detail_refresh_due(self, listing_id: str, cutoff: datetime) -> bool:
+        row = self._connection.execute(
+            "SELECT current_snapshot_id, last_seen_at FROM advertisements WHERE listing_id = ?",
+            (listing_id,),
+        ).fetchone()
+        return row is None or row[0] is None or datetime.fromisoformat(str(row[1])) <= cutoff
+
+    def set_seller_display_name(self, listing_id: str, display_name: str | None) -> None:
+        # Display text is optional source metadata; never use it to establish identity.
+        with self._connection:
+            self._connection.execute(
+                "UPDATE advertisements SET seller_display_name = ? WHERE listing_id = ?",
+                (display_name, listing_id),
+            )
 
     def record_observations(
         self, observations: Sequence[ListingObservation]
@@ -189,7 +211,7 @@ class SQLiteListingRepository:
             f"""
             SELECT a.listing_id, a.source_url, a.title, a.current_price_minor, a.currency_code,
                    {_CITY}, a.rating, a.eligibility_status, a.eligibility_reason, a.last_seen_at,
-                   a.manufacturer, a.model, a.cpu, e.band
+                   a.manufacturer, a.model, a.cpu, e.band, a.seller_display_name
             {_CURRENT_LISTING_FROM} {where}
             ORDER BY a.last_seen_at DESC, a.listing_id DESC
             LIMIT ? OFFSET ?
@@ -238,7 +260,7 @@ class SQLiteListingRepository:
             f"""
             SELECT listing_id, source_url, title, current_price_minor, currency_code,
                    location_text, rating, eligibility_status, eligibility_reason, last_seen_at,
-                   manufacturer, model, cpu
+                   manufacturer, model, cpu, NULL, seller_display_name
             FROM advertisements
             WHERE status = 'active'
               AND eligibility_status IN ('eligible', 'unknown_seller')
@@ -408,13 +430,16 @@ class SQLiteListingRepository:
 
     def _enqueue_analysis(self, snapshot_id: int, listing_id: str, queued_at: str) -> None:
         self._connection.execute(
-            """
+            f"""
             INSERT INTO analysis_jobs (listing_id, snapshot_id, status, available_at, created_at)
-            SELECT listing_id, ?,
-                   CASE WHEN eligibility_status IN ('eligible', 'unknown_seller')
+            SELECT a.listing_id, ?,
+                   CASE WHEN {CURRENT_SELLER_ALLOWED_SQL}
                         THEN 'pending' ELSE 'ineligible' END,
                    ?, ?
-            FROM advertisements WHERE listing_id = ?
+            FROM advertisements AS a
+            LEFT JOIN market_summaries AS m ON m.listing_id = a.listing_id
+            LEFT JOIN sellers AS s ON s.internal_id = a.seller_id
+            WHERE a.listing_id = ?
             """,
             (snapshot_id, queued_at, queued_at, listing_id),
         )
@@ -457,8 +482,8 @@ def _current_listing_filter(
 ) -> tuple[str, tuple[str | int, ...]]:
     where = {
         "all": "1 = 1",
-        "eligible": "a.eligibility_status IN ('eligible', 'unknown_seller')",
-        "filtered": "a.eligibility_status IN ('filtered_blacklist', 'filtered_commercial')",
+        "eligible": CURRENT_SELLER_ALLOWED_SQL,
+        "filtered": f"NOT ({CURRENT_SELLER_ALLOWED_SQL})",
     }.get(filter_name)
     if where is None:
         raise ValueError(f"Unknown listing filter: {filter_name}")
@@ -567,6 +592,7 @@ def _listing_item(row: tuple[object, ...]) -> ListingListItem:
         model=None if row[11] is None else str(row[11]),
         cpu=None if row[12] is None else str(row[12]),
         system_band=None if len(row) < 14 or row[13] is None else str(row[13]),
+        seller_display_name=None if len(row) < 15 or row[14] is None else str(row[14]),
     )
 
 

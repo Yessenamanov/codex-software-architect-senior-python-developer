@@ -105,7 +105,15 @@ def _money(value: int | None) -> str:
 
 
 def _range(low: int | None, base: int | None, high: int | None) -> str:
-    return " / ".join(_money(value) for value in (low, base, high))
+    if low is not None and high is not None:
+        if low == high:
+            return _money(low)
+        return f"{low:,}–{high:,} ₸".replace(",", " ")
+    if low is not None:
+        return f"от {_money(low)}"
+    if high is not None:
+        return f"до {_money(high)}"
+    return _money(base)
 
 
 def _confidence_label(value: str | None) -> str:

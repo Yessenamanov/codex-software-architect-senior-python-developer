@@ -179,7 +179,7 @@ def test_current_displayed_binding_and_relabels(tmp_path: Path) -> None:
     "change",
     [
         "snapshot", "run", "price", "currency", "city", "hardware", "parser", "catalog",
-        "knowledge", "quality", "gate", "condition", "missing_summary",
+        "knowledge", "quality", "condition", "missing_summary", "source_scope",
     ],
 )
 def test_changed_source_disables_row_and_rejects_stale_click(
@@ -211,11 +211,6 @@ def test_changed_source_disables_row_and_rejects_stale_click(
                     "SELECT MAX(id) FROM listing_snapshots WHERE listing_id = 'target'"
                 ).fetchone()[0])
                 _condition_analysis(writer, snapshot_id, "полностью исправен")
-            elif change == "gate":
-                writer.execute(
-                    "UPDATE advertisements SET eligibility_status = 'unknown_seller' "
-                    "WHERE listing_id = 'target'"
-                )
             elif change == "missing_summary":
                 writer.execute("DELETE FROM market_summaries WHERE listing_id = 'target'")
             else:
@@ -229,6 +224,7 @@ def test_changed_source_disables_row_and_rejects_stale_click(
                     "catalog": "catalog_version = 'catalog-2'",
                     "knowledge": "knowledge_version = 'knowledge-2'",
                     "quality": "evidence_quality = 'partial_summary'",
+                    "source_scope": "source_scope = 'legacy_unverified'",
                 }[change]
                 writer.execute(
                     f"UPDATE market_summaries SET {assignment} WHERE listing_id = 'target'"
@@ -281,7 +277,7 @@ def test_new_batch_rejects_displayed_evaluation_without_substitution(
     "assignment",
     ["seller_type = 'commercial'", "commercial_score = 99", "commercial_confidence = 0.5"],
 )
-def test_seller_values_change_on_same_snapshot_and_run_rejects_label(
+def test_seller_heuristic_change_on_private_snapshot_keeps_labelable(
     tmp_path: Path, assignment: str
 ) -> None:
     connection = initialize_database(tmp_path / "seller.sqlite3")
@@ -300,12 +296,11 @@ def test_seller_values_change_on_same_snapshot_and_run_rejects_label(
         connection.execute(f"UPDATE sellers SET {assignment} WHERE internal_id = ?", (seller_id,))
         connection.commit()
         current = next(i for i in repository.list_candidates() if i.listing_id == "target")
-        assert not current.can_label
-        with pytest.raises(ValueError, match="stale"):
-            repository.record(
-                "target", displayed.deal_evaluation_id, ListingLabel.BAD, LabelReason.SELLER
-            )
-        assert connection.execute("SELECT COUNT(*) FROM listing_label_events").fetchone() == (0,)
+        assert current.can_label
+        repository.record(
+            "target", displayed.deal_evaluation_id, ListingLabel.BAD, LabelReason.SELLER
+        )
+        assert connection.execute("SELECT COUNT(*) FROM listing_label_events").fetchone() == (1,)
     finally:
         connection.close()
 
@@ -601,8 +596,12 @@ def test_qt_click_exact_binding_and_failure_no_false_success(tmp_path: Path) -> 
         row = next(i for i, item in enumerate(panel._items) if item.listing_id == "target")
         panel._table.selectRow(row)
         app.processEvents()
+        assert cell_text(2) == "Экибастуз"
         assert cell_text(3) == "Перспективное"
         assert cell_text(4) == "Без оценки"
+        assert all(button.isEnabled() for button in panel._label_buttons)
+        price_header = panel._table.horizontalHeaderItem(1)
+        assert price_header is not None and price_header.text() == "Цена объявления"
         assert "Ваши оценки: Выгодное: 0" in panel._progress_text.text()
         system_header = panel._table.horizontalHeaderItem(3)
         assert system_header is not None and system_header.text() == "Оценка системы"
@@ -616,7 +615,7 @@ def test_qt_click_exact_binding_and_failure_no_false_success(tmp_path: Path) -> 
             panel._label_buttons[0].click()
             warn.assert_called_once()
         assert connection.execute("SELECT COUNT(*) FROM listing_label_events").fetchone() == (0,)
-        panel.refresh()
+        # A stale click refreshes automatically; no manual refresh is necessary.
         refreshed = panel._selected()
         assert refreshed is not None and refreshed.can_label
         refreshed_id = refreshed.deal_evaluation_id
@@ -694,7 +693,7 @@ def test_qt_unbindable_rows_disable_actions(tmp_path: Path) -> None:
             panel._table.selectRow(row)
             app.processEvents()
             assert all(not button.isEnabled() for button in panel._label_buttons)
-            assert "Дождитесь новой оценки системы" in panel._binding_text.text()
+            assert "Оценка обновляется" in panel._binding_text.text()
         panel._save(ListingLabel.HOT)
         assert connection.execute("SELECT COUNT(*) FROM listing_label_events").fetchone() == (0,)
     finally:
@@ -715,3 +714,144 @@ def _observation(listing_id: str) -> ListingObservation:
         photo_urls=("https://example.invalid/photo.jpg",),
         observed_at=datetime(2026, 9, 1, tzinfo=UTC),
     )
+
+
+def test_progress_counts_only_rows_that_can_really_be_labelled(tmp_path: Path) -> None:
+    connection = initialize_database(tmp_path / "progress-current.sqlite3")
+    try:
+        _prepare(connection)
+        _insert(connection, "pending", price=80000, detail=True)
+        repository = SQLiteRatingFeedbackRepository(connection)
+        items = repository.list_candidates()
+        progress = repository.progress(items)
+        assert progress.labelable_total == sum(item.can_label for item in items) == 1
+        assert progress.updating_total == len(items) - 1
+        # Mirrors installed 0.2.2: an empty latest batch after a city-scope change.
+        assert _service(connection).execute(enabled_cities=("Алматы",), as_of=NOW)
+        items = repository.list_candidates()
+        progress = repository.progress(items)
+        assert any(item.system_band is not None for item in items)
+        assert progress.labelable_total == 0
+        assert progress.updating_total == len(items)
+    finally:
+        connection.close()
+
+
+def test_verified_private_automatic_filter_is_not_a_rating_gate(tmp_path: Path) -> None:
+    connection = initialize_database(tmp_path / "commercial-history.sqlite3")
+    try:
+        evaluation_id = _prepare(connection)
+        connection.execute(
+            "UPDATE advertisements SET eligibility_status = 'filtered_commercial' "
+            "WHERE listing_id = 'target'"
+        )
+        connection.commit()
+        repository = SQLiteRatingFeedbackRepository(connection)
+        item = next(item for item in repository.list_candidates() if item.listing_id == "target")
+        assert item.can_label and item.deal_evaluation_id == evaluation_id
+        repository.record("target", evaluation_id, ListingLabel.HOT, LabelReason.PRICE)
+        assert repository.progress().bound_listing_total == 1
+    finally:
+        connection.close()
+
+
+def test_private_rating_preserves_explicit_blacklist_and_whitelist_precedence(
+    tmp_path: Path,
+) -> None:
+    connection = initialize_database(tmp_path / "explicit-decision.sqlite3")
+    try:
+        _setup(connection)
+        seller_id = _link_seller(connection, "target")
+        _service(connection).execute(enabled_cities=("Экибастуз",), as_of=NOW)
+        repository = SQLiteRatingFeedbackRepository(connection)
+        displayed = next(
+            item for item in repository.list_candidates() if item.listing_id == "target"
+        )
+        assert displayed.can_label and displayed.deal_evaluation_id is not None
+        connection.execute(
+            "UPDATE sellers SET blacklist_status = 1 WHERE internal_id = ?", (seller_id,)
+        )
+        connection.commit()
+        assert "target" not in {item.listing_id for item in repository.list_candidates()}
+        with pytest.raises(ValueError, match="seller-eligible"):
+            repository.record(
+                "target", displayed.deal_evaluation_id, ListingLabel.BAD, LabelReason.SELLER
+            )
+        assert connection.execute("SELECT COUNT(*) FROM listing_label_events").fetchone() == (0,)
+        connection.execute(
+            "UPDATE sellers SET whitelist_status = 1 WHERE internal_id = ?", (seller_id,)
+        )
+        connection.commit()
+        item = next(item for item in repository.list_candidates() if item.listing_id == "target")
+        assert item.can_label
+        repository.record(
+            "target", displayed.deal_evaluation_id, ListingLabel.HOT, LabelReason.PRICE
+        )
+        assert connection.execute("SELECT COUNT(*) FROM listing_label_events").fetchone() == (1,)
+    finally:
+        connection.close()
+
+
+def test_qt_completion_refreshes_visible_panel_and_next_hidden_activation(tmp_path: Path) -> None:
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from threading import Thread
+
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QApplication
+
+    from ai_laptop_hunter.presentation.main import _EvaluationRefreshBridge
+    from ai_laptop_hunter.presentation.rating_feedback_panel import RatingFeedbackPanel
+
+    app = QApplication.instance() or QApplication([])
+    connection = initialize_database(tmp_path / "qt-auto-refresh.sqlite3")
+    _prepare(connection)
+    panel = RatingFeedbackPanel(SQLiteRatingFeedbackRepository(connection))
+    bridge = _EvaluationRefreshBridge()
+    bridge.refreshed.connect(panel.evaluations_refreshed, Qt.ConnectionType.QueuedConnection)
+    try:
+        panel.show()
+        app.processEvents()
+        row = next(i for i, item in enumerate(panel._items) if item.listing_id == "target")
+        panel._table.selectRow(row)
+        # Mutated market input makes the currently displayed source stale.
+        connection.execute(
+            "UPDATE market_summaries SET asking_price_minor = 90000 WHERE listing_id='target'"
+        )
+        connection.commit()
+        panel.refresh()
+        assert all(not button.isEnabled() for button in panel._label_buttons)
+        assert "Оценка обновляется" in panel._binding_text.text()
+        assert "Можно оценить: 0" in panel._progress_text.text()
+        panel.resize(1400, 640)
+        app.processEvents()
+        assert panel.grab().save(str(tmp_path / "ratings-pending.png"))
+        assert _service(connection).execute(enabled_cities=("Экибастуз",), as_of=NOW)
+        worker = Thread(target=bridge.refreshed.emit)
+        worker.start()
+        worker.join()
+        # Worker emission is queued: QWidget access has not happened on worker.
+        assert all(not button.isEnabled() for button in panel._label_buttons)
+        app.processEvents()
+        assert all(button.isEnabled() for button in panel._label_buttons)
+        selected = panel._selected()
+        assert selected is not None and selected.asking_price_minor == 90000
+        assert panel.grab().save(str(tmp_path / "ratings-current.png"))
+        panel.hide()
+        displayed_id = selected.deal_evaluation_id
+        newer_id = _append_test_evaluation(connection, "bad")
+        worker = Thread(target=bridge.refreshed.emit)
+        worker.start()
+        worker.join()
+        app.processEvents()
+        assert bool(panel._refresh_pending)
+        selected = panel._selected()
+        assert selected is not None and selected.deal_evaluation_id == displayed_id
+        panel.show()
+        app.processEvents()
+        assert not bool(panel._refresh_pending)
+        selected = panel._selected()
+        assert selected is not None and selected.deal_evaluation_id == newer_id
+        assert all(button.isEnabled() for button in panel._label_buttons)
+    finally:
+        panel.close()
+        connection.close()

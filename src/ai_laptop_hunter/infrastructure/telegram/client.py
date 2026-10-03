@@ -105,7 +105,7 @@ def _method_url(token: SecretStr, method: str) -> str:
 
 
 def _message(notification: PendingNotification) -> str:
-    facts = ["Cookie Fresh — выгодное объявление", "", " ".join(notification.title.split())[:300]]
+    facts = ["Cookie Fresh — Выгодное", "", " ".join(notification.title.split())[:300]]
     if notification.notification_type == "deal_hot":
         quick_sale = _range(
             notification.quick_sale_low_minor,
@@ -122,7 +122,9 @@ def _message(notification: PendingNotification) -> str:
                 "",
                 f"Цена: {_money(notification.current_price_minor)}",
                 f"Быстрая продажа: {quick_sale}",
+                f"Ориентир продажи: {_money(notification.quick_sale_base_minor)}",
                 f"Маржа: {margin}",
+                f"Ориентир прибыли: {_money(notification.margin_base_minor)}",
                 f"Уверенность: {_confidence_label(notification.confidence)}",
                 "",
                 notification.source_url,
@@ -144,7 +146,15 @@ def _money(value: int | None) -> str:
 
 
 def _range(low: int | None, base: int | None, high: int | None) -> str:
-    return " / ".join(_money(value) for value in (low, base, high))
+    if low is not None and high is not None:
+        if low == high:
+            return _money(low)
+        return f"{low:,}–{high:,} ₸".replace(",", " ")
+    if low is not None:
+        return f"от {_money(low)}"
+    if high is not None:
+        return f"до {_money(high)}"
+    return _money(base)
 
 
 def _require_success(response: TelegramApiResponse) -> None:

@@ -6,11 +6,11 @@ import { WebSocketRunTransport } from "../dist/run_transport.js";
 function summary(requestId = "summary-one") {
   return {
     type: "listing_summary",
-    protocol_version: "2.0",
+    protocol_version: "2.1",
     request_id: requestId,
     run_id: "run-one",
     search_id: "gaming",
-    parser_contract_version: "olx.kz-2026-09-08.1",
+    parser_contract_version: "olx.kz-2026-10-03.1",
     observed_at: "2026-09-07T09:00:00Z",
     listing: {
       listing_id: "abc123",
@@ -31,11 +31,12 @@ test("run transport correlates a desktop acknowledgement to its summary", async 
   assert.equal(
     transport.accept({
       type: "summary_ack",
-      protocol_version: "2.0",
+      protocol_version: "2.1",
       request_id: "reply-one",
       run_id: "run-one",
       reply_to: "summary-one",
       listing_id: "abc123",
+      candidate_count: 1,
     }),
     true,
   );
@@ -47,7 +48,7 @@ test("run transport rejects a mismatched listing reply", async () => {
   const pending = transport.submitSummary(summary(), 1_000);
   transport.accept({
     type: "summary_ack",
-    protocol_version: "2.0",
+    protocol_version: "2.1",
     request_id: "reply-one",
     run_id: "run-one",
     reply_to: "summary-one",
@@ -67,7 +68,7 @@ test("run transport rejects duplicate in-flight request IDs without replacing th
 
   transport.accept({
     type: "summary_ack",
-    protocol_version: "2.0",
+    protocol_version: "2.1",
     request_id: "reply-one",
     run_id: "run-one",
     reply_to: "same-id",
@@ -80,11 +81,29 @@ test("run transport correlates one ordered detail plan", async () => {
   const frames = [];
   const transport = new WebSocketRunTransport((payload) => frames.push(JSON.parse(payload)));
   const pending = transport.requestDetailPlan({
-    type: "summary_phase_complete", protocol_version: "2.0", request_id: "phase-one",
+    type: "summary_phase_complete", protocol_version: "2.1", request_id: "phase-one",
     run_id: "run-one", discovered_count: 1,
   }, 1_000);
   assert.equal(frames[0].type, "summary_phase_complete");
-  transport.accept({ type: "detail_plan", protocol_version: "2.0", request_id: "plan-one",
-    run_id: "run-one", reply_to: "phase-one", listing_ids: ["abc123"], detail_budget: 1 });
+  transport.accept({ type: "detail_plan", protocol_version: "2.1", request_id: "plan-one",
+    run_id: "run-one", reply_to: "phase-one", listing_ids: ["abc123"], target_processed_count: 1, max_detail_attempts: 3 });
   assert.deepEqual((await pending).listing_ids, ["abc123"]);
+});
+
+
+test("skip acknowledgement correlates exact run request and listing identities", async () => {
+  for (const wrong of [false, true]) {
+    const frames = [];
+    const transport = new WebSocketRunTransport(payload => frames.push(JSON.parse(payload)));
+    const message = { type: "detail_skipped", protocol_version: "2.1", request_id: "skip-one",
+      run_id: "run-one", listing_id: "abc123", reason: "listing_removed",
+      result_code: "listing_removed", navigation_attempt_count: 1 };
+    const pending = transport.submitSkip(message, 1000);
+    assert.equal(frames[0].type, "detail_skipped");
+    assert.equal(transport.accept({ type: "detail_skipped_ack", protocol_version: "2.1",
+      request_id: "reply-one", reply_to: "skip-one", run_id: "run-one",
+      listing_id: wrong ? "other" : "abc123" }), true);
+    if (wrong) await assert.rejects(pending, /mismatched/);
+    else assert.equal((await pending).listing_id, "abc123");
+  }
 });

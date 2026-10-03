@@ -11,6 +11,7 @@ from pathlib import Path
 from ai_laptop_hunter.config.loader import load_settings
 from ai_laptop_hunter.config.models import PersonalizationSettings, SearchSettings
 from ai_laptop_hunter.domain.errors import ConfigurationError
+from ai_laptop_hunter.domain.geography import canonicalize_owner_cities
 
 _ALLOWED_INTERVALS = frozenset({5, 15, 30, 60})
 
@@ -122,9 +123,7 @@ class LocalSettingsService:
 
     def save_automation(self, preferences: AutomationPreferences) -> AutomationState:
         normalized = _validate_automation(preferences)
-        current_settings = load_settings(
-            self._default_config, self._local_config, self._data_root
-        )
+        current_settings = load_settings(self._default_config, self._local_config, self._data_root)
 
         candidate_text = self._read_existing()
         sections = (
@@ -134,7 +133,7 @@ class LocalSettingsService:
                 {
                     "enabled": _toml_boolean(normalized.enabled),
                     "max_detail_pages": str(normalized.max_detail_pages),
-                    "minimum_delay_ms": str(normalized.minimum_delay_seconds * 1_000),
+                    "inter_detail_delay_ms": str(normalized.minimum_delay_seconds * 1_000),
                 },
             ),
             ("analysis_worker", {"enabled": _toml_boolean(normalized.enabled)}),
@@ -183,7 +182,9 @@ def _validate(preferences: SearchPreferences) -> SearchPreferences:
         raise ConfigurationError("Notification score must be within 0..100")
     if not 0 <= preferences.minimum_price_drop_percent <= 100:
         raise ConfigurationError("Price-drop threshold must be within 0..100")
-    cities = tuple(dict.fromkeys(city.strip() for city in preferences.cities if city.strip()))
+    cities = canonicalize_owner_cities(
+        tuple(city.strip() for city in preferences.cities if city.strip())
+    )
     if len(cities) > 32:
         raise ConfigurationError("Можно выбрать не более 32 городов")
     if preferences.minimum_price is not None and preferences.minimum_price < 0:
@@ -207,10 +208,10 @@ def _validate(preferences: SearchPreferences) -> SearchPreferences:
 
 
 def _validate_automation(preferences: AutomationPreferences) -> AutomationPreferences:
-    if not 1 <= preferences.max_detail_pages <= 200:
-        raise ConfigurationError("Количество карточек за запуск должно быть от 1 до 200")
-    if not 10 <= preferences.minimum_delay_seconds <= 300:
-        raise ConfigurationError("Пауза между страницами должна быть от 10 до 300 секунд")
+    if not 10 <= preferences.max_detail_pages <= 100:
+        raise ConfigurationError("Новых/изменённых за запуск должно быть от 10 до 100")
+    if not 3 <= preferences.minimum_delay_seconds <= 300:
+        raise ConfigurationError("Пауза между объявлениями должна быть от 3 до 300 секунд")
     if not 1 <= preferences.source_evidence_days <= 3_650:
         raise ConfigurationError("Срок хранения должен быть от 1 до 3650 дней")
     return AutomationPreferences(

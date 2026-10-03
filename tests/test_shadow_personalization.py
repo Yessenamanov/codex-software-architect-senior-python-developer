@@ -414,7 +414,21 @@ def test_upgrade_from_0014_keeps_evidence_and_human_history(tmp_path: Path) -> N
         connection.commit()
     try:
         _setup(connection)
-        _service(connection).execute(enabled_cities=("Экибастуз",), as_of=NOW)
+        # Preserve a historical v14 evaluation; the current evaluator requires v16.
+        seed = initialize_database(tmp_path / "seed-current.sqlite3")
+        try:
+            _setup(seed)
+            _service(seed).execute(enabled_cities=("Экибастуз",), as_of=NOW)
+            for table in ("deal_evaluation_batches", "deal_evaluations"):
+                cursor = seed.execute(f"SELECT * FROM {table}")
+                names = ", ".join(column[0] for column in cursor.description)
+                rows = cursor.fetchall()
+                placeholders = ", ".join("?" for _ in cursor.description)
+                connection.executemany(
+                    f"INSERT INTO {table} ({names}) VALUES ({placeholders})", rows
+                )
+        finally:
+            seed.close()
         evaluation_id = connection.execute("SELECT id FROM deal_evaluations").fetchone()[0]
         connection.execute(
             """INSERT INTO listing_label_events
@@ -424,9 +438,16 @@ def test_upgrade_from_0014_keeps_evidence_and_human_history(tmp_path: Path) -> N
         )
         connection.commit()
         before = _snapshot(connection)
+        historical_columns = {
+            table: ", ".join(row[1] for row in connection.execute(f"PRAGMA table_info({table})"))
+            for table in before
+        }
         apply_migrations(connection)
         apply_migrations(connection)
-        assert _snapshot(connection) == before
+        assert {
+            table: connection.execute(f"SELECT {columns} FROM {table}").fetchall()
+            for table, columns in historical_columns.items()
+        } == before
         assert connection.execute(
             "SELECT COUNT(*) FROM personalization_shadow_predictions"
         ).fetchone() == (0,)

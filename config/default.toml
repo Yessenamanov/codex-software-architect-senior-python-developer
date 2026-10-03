@@ -57,10 +57,12 @@ allowed_extension_ids = ["khfkkndegceoimingfldmaiheakgdhcc"]
 max_message_bytes = 262144
 handshake_timeout_seconds = 5
 # Conservative sequential collection caps.
-run_timeout_seconds = 300
+run_timeout_seconds = 1800
 max_detail_pages = 10
 navigation_timeout_ms = 30000
+# Legacy key retained for local override compatibility; new delay is independent.
 minimum_delay_ms = 10000
+inter_detail_delay_ms = 3000
 
 [analysis_worker]
 # Enable background photo analysis when the OCR runtime is available.

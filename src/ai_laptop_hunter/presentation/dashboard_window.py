@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import Qt, Signal, Slot
 from PySide6.QtGui import QCloseEvent
 from PySide6.QtWidgets import (
     QApplication,
@@ -45,13 +45,11 @@ from ai_laptop_hunter.infrastructure.repositories.rating_feedback import (
 from ai_laptop_hunter.infrastructure.repositories.sellers import SQLiteSellerRepository
 from ai_laptop_hunter.presentation.backup_panel import BackupPanel
 from ai_laptop_hunter.presentation.collector_panel import CollectorPanel
-from ai_laptop_hunter.presentation.deal_calculator_panel import DealCalculatorPanel
 from ai_laptop_hunter.presentation.deals_panel import DealsPanel
 from ai_laptop_hunter.presentation.first_run_panel import FirstRunPanel
 from ai_laptop_hunter.presentation.health_panel import HealthPanel
 from ai_laptop_hunter.presentation.listings_panel import ListingsPanel
 from ai_laptop_hunter.presentation.opportunities_panel import OpportunitiesPanel
-from ai_laptop_hunter.presentation.personalization_panel import PersonalizationPanel
 from ai_laptop_hunter.presentation.price_history_panel import PriceHistoryPanel
 from ai_laptop_hunter.presentation.privacy_panel import PrivacyPanel
 from ai_laptop_hunter.presentation.rating_feedback_panel import RatingFeedbackPanel
@@ -105,13 +103,8 @@ class DashboardWindow(QMainWindow):
         self._first_run.navigate_requested.connect(self._navigate_to_title)
         self._sellers = SellerPanel(seller_repository, on_seller_eligibility_changed)
         self._deals = DealsPanel(deal_repository, seed_deal_importer)
-        self._calculator = DealCalculatorPanel()
         self._listings = ListingsPanel(listing_repository)
         self._rating_feedback = RatingFeedbackPanel(rating_feedback_repository)
-        self._personalization = PersonalizationPanel(
-            personalization_store, personalization_health, settings_service,
-            ranking_enabled=personalized_ranking_enabled,
-        )
         self._hot = OpportunitiesPanel(
             deal_evaluation_repository,
             band="hot",
@@ -138,9 +131,7 @@ class DashboardWindow(QMainWindow):
         tabs.addTab(self._potential, "Перспективные")
         tabs.addTab(self._listings, "Объявления")
         tabs.addTab(self._rating_feedback, "Мои оценки")
-        tabs.addTab(self._personalization, "Персонализация")
         tabs.addTab(self._price_history, "История цен")
-        tabs.addTab(self._calculator, "Оценка сделки")
         tabs.addTab(self._sellers, "Продавцы")
         tabs.addTab(self._deals, "Сделки")
         tabs.addTab(self._settings, "Настройки")
@@ -167,6 +158,10 @@ class DashboardWindow(QMainWindow):
         self._navigation.setCurrentRow(initial_index)
         self._on_tab_changed(initial_index)
         self.refresh_overview()
+
+    @Slot()
+    def refresh_ratings_after_evaluation(self) -> None:
+        self._rating_feedback.evaluations_refreshed()
 
     def configure_close_to_tray(self, enabled: bool) -> None:
         self._close_to_tray = enabled
@@ -343,8 +338,6 @@ class DashboardWindow(QMainWindow):
             self._listings.refresh()
         elif current is self._rating_feedback:
             self._rating_feedback.refresh()
-        elif current is self._personalization:
-            self._personalization.refresh()
         elif current is self._price_history:
             self._price_history.refresh()
         elif current is self._sellers:
@@ -373,14 +366,14 @@ _PAGE_SUBTITLES = {
     "Начало работы": "Проверка локальной настройки и текущего режима OLX",
     "Выгодные": "Объявления с привлекательной ценой и ожидаемой прибылью",
     "Перспективные": "Варианты, требующие дополнительной проверки",
-    "Объявления": "Все собранные записи и причины фильтрации",
+    "Объявления": "Собранные объявления и текущие оценки системы",
     "Мои оценки": "Ваши решения для персонализации объявлений",
     "Персонализация": "Выбор персональной модели и проверка её качества",
     "История цен": "Проверенные изменения цены без перезаписи истории",
     "Оценка сделки": "Расчёт безопасной цены покупки, расходов и прибыли",
     "Продавцы": "Ручные решения и объяснимая фильтрация продавцов",
     "Сделки": "Фактические покупки, расходы, продажи и результат",
-    "Настройки": "Поиск, персональный порядок, уведомления и подключение Telegram",
+    "Настройки": "Поиск, уведомления и подключение Telegram",
     "Сбор OLX": "Подключение Chrome, состояние и контролируемый запуск",
     "Резервные копии": "Проверенное создание и безопасное восстановление данных",
     "Конфиденциальность": "Срок хранения исходных текстов и ссылок OLX",

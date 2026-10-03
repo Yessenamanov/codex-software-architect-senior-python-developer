@@ -1173,3 +1173,85 @@ candidate inference is sklearn-free. User-facing training is deferred. Stage 7C 
 package CI passed in run `36856182669`; package-install training exclusion is distinct from
 dependencies independently introduced by OCR. No active/shadow/live model influence.
 Stage 7D disk artifacts and explicit lifecycle selection are accepted and reused by Stage 8A.
+
+
+## 2026-10-03 — Cookie Fresh 0.2.3 private collector corrective (current implementation)
+
+**FACT — implemented source; local verification and review evidence are reported separately.**
+This current section supersedes earlier candidate versions and mixed collector semantics.
+Required branch remains `fix/live-chrome-pairing-2026-09-15`; original base and unchanged
+HEAD: `51fcb501081c3e112cb85fb57d05df73ff9741eb`. No commit, push, Actions, release,
+installer publication, production-data reset or live Telegram send is authorized.
+Desktop `0.2.3`, extension `0.2.4`, protocol `2.1`, contract `summary-detail-plan-v2`,
+build `cookie-fresh-collector-0.2.4-plan-v2`, parser `olx.kz-2026-10-03.1`.
+Manifest public key, stable extension ID, pairing storage/security and loopback origin remain.
+
+Live Phase 0 in the Codex in-app Chromium browser verified OLX private selection through
+`search[private_business]=private` plus exact `button[data-is-active]` controls: RU Частные=true,
+Бизнес=false, Все объявления=false; KZ Жеке=true, Бизнес=false, Барлық хабарландырулар=false,
+also on page 2. Locale corrective uses finite exact aliases after whitespace/case normalization;
+one control per semantic is required, duplicates/wrong states/query fail closed, missing controls
+wait within the same hydration deadline. Explicit account type is in
+`[data-testid="ad-parameters-container"] p`: Частное лицо / Жеке адам -> private,
+verified Бизнес in both locales -> business, absent/unrecognized -> unknown metadata.
+Only explicit Business causes a source mismatch. Verified KZ /kk/... search and
+/d/kk/obyavlenie/... listing inputs normalize to existing RU canonical wire URL identities;
+city/query/sorting/page proof, Python/schema and all atomic versions remain unchanged.
+Optional source nickname is display metadata, never seller identity. The connected native
+Chrome browser was unavailable to tools; these observations do not claim an installed
+0.2.3 Windows/Chrome end-to-end acceptance.
+
+Authoritative `MarketplaceCity` separates stable key, canonical Russian display, aliases
+and verified OLX route: ekibastuz/Экибастуз/ekibastuz, pavlodar/Павлодар/pavlodar,
+aksu/Аксу/aksu_5689, astana/Астана/astana, almaty/Алматы/alma-ata.
+Алматы, Алма-Ата, Алмата and case/spacing variants share key almaty. Known district/date
+suffixes normalize before city matching. Generic transliteration routing is removed.
+Settings save canonical display in owner order, deduplicate aliases, reject unsupported
+cities in Russian before navigation. Legacy rotation strings normalize on read and next
+normal write; new private market evidence/backfill use the same stable key. History is not
+mass rewritten. Live Алматы page 2 retained private, 100000–130000 KZT and newest-first.
+
+Runs start fresh page 1, then bounded historical backfill when fresh reserve is insufficient.
+Durable city/filter-scope progress overlaps one page on resume. Unprocessed reserve tails and incomplete historical pages retain the earliest unfinished
+page. Explicit bounded skips resolve this run slot; overlap/full-history wrap rechecks them
+without permanently pinning discovery to an unavailable page. Failure does not advance durable discovery. Target10–100
+means successfully persisted NEW/CHANGED snapshots (existing10 preserved); independent
+attempt cap2*target+2, page capmin(12,max(3,ceil(target/10)+2)), navigation timeout and
+run budget apply. Default run budget1800 seconds, normal detail delay3 seconds (3–300),
+retry backoff5/10 seconds. Global time expiry preserves accepted work as partial success.
+Unchanged stale details reopen after7 days, at most2 slots behind fresh/reserve slots,
+and count only when a changed snapshot is persisted. Accepted detail price reconciles the
+trusted same-run market projection before evaluation. A newer detail price outside configured
+bounds is retained but does not consume processed target; reserve can fill the target.
+Automatic active-run triggers are
+dropped; completion, failure and cancellation restart the automatic interval gate.
+
+Migration0016 is additive: existing summaries default `legacy_unverified`; only new proved
+pages enter `private_verified`. Adds optional seller_display_name and collector_discovery.
+Legacy snapshots, seller records, price history, notifications and human events remain.
+Private evaluations/comparables/current bands/analysis/Hot intents ignore automated seller
+commercial heuristics; explicit manual blacklist/whitelist remain authoritative. Private
+seller features are neutral in deterministic evaluation and personalization. Explicit
+Business revokes current trust and stops pending analysis without deleting history.
+
+Owner decisions: standalone Персонализация and Оценка сделки are hidden, as is the sidebar
+notification checkbox; backend interfaces remain. Мои оценки remains directly usable.
+Normal Listings has optional Продавец nickname/dash, without seller gate status/reason.
+Actual installed0.2.2 diagnosis:28 displayed rows,0 labelable;25 supported rows passed
+snapshot/market/source/condition checks but all28 failed latest-global-batch freshness.
+Latest batch31 was empty after city scope changed;3 legacy rows also lacked current pointers.
+False Доступно counts now derive from actual can_label. Exact displayed immutable evaluation
+binding remains; stale writes reject transactionally, refresh the panel and append no wrong
+HUMAN event. Relabels append. Successful evaluation persistence signals a queued Qt bridge
+for visible refresh/deferred activation, with updating rows explicit.
+
+Telegram Settings shows onboarding, healthy stored-credential test, temporary retry and
+terminal reconnect states. Terminal failures stay visible until verified reconnect; secrets
+are neither shown nor logged. Frozen Hot-transition intents remain durable and independent
+of delivery retry, score/drop sliders and accepted-result counts. Telegram copy exposes frozen asking price, quick-sale range/base, margin range/base and
+confidence; Windows keeps the same frozen economics in a compact message.
+Dead Settings sliders are hidden. Approved cookie/radar artwork is preserved; deterministic
+alpha/resize generation produces clean PNG/ICO/extension icons with transparent corners.
+Console flash is deferred/untouched. Owner evidence points to Paddle/PaddleOCR `where nvcc`
+and `where ccache` startup subprocesses; no new live verification or console workaround is
+included. The future decision card is excluded.

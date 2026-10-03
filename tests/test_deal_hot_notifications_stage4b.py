@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import sqlite3
 from datetime import UTC, datetime
 from pathlib import Path
@@ -26,10 +27,20 @@ def _listing(connection: sqlite3.Connection) -> None:
                      'active', 'eligible', 92)""",
         (NOW.isoformat(), NOW.isoformat()),
     )
+    connection.execute(
+        """INSERT INTO market_summaries (
+             listing_id, city_key, first_seen_at, last_seen_at, title_sha256,
+             evidence_quality, parser_version, catalog_version, knowledge_version,
+             last_run_id, search_bounds_known, bounded_newest_first, source_scope
+           ) VALUES ('listing', 'ekibastuz', '2026-09-29', '2026-09-29', 'hash',
+                     'ambiguous', 'test', '1', '1', 'test', 1, 0, 'private_verified')"""
+    )
     connection.commit()
 
 
-def _evaluation(connection: sqlite3.Connection, band: str) -> int:
+def _evaluation(
+    connection: sqlite3.Connection, band: str, *, private_verified: bool = True
+) -> int:
     batch_count = connection.execute("SELECT COUNT(*) FROM deal_evaluation_batches").fetchone()[0]
     batch = connection.execute(
         """INSERT INTO deal_evaluation_batches (
@@ -52,8 +63,11 @@ def _evaluation(connection: sqlite3.Connection, band: str) -> int:
              provenance_json
            ) VALUES (?, 'listing', 1, ?, 100000, 130000, 140000, 150000,
                      20000, 30000, 40000, 'fast', 'family_prior', 'medium',
-                     'low', 'unknown', '[]', '[]', '[]', '{}')""",
-        (batch, band),
+                     'low', 'low', '[]', '[]', '[]',
+                     ?)""",
+        (batch, band, json.dumps({
+            "evaluation_evidence": {"candidate": {"source_scope": "private_verified"}}
+        } if private_verified else {})),
     ).lastrowid
     assert evaluation is not None
     connection.commit()
@@ -109,12 +123,12 @@ def test_hot_transition_recovery_supersede_and_payload(tmp_path: Path) -> None:
         assert connection.execute("SELECT rating FROM advertisements").fetchone() == (92,)
         connection.execute("UPDATE advertisements SET eligibility_status = 'filtered_commercial'")
         connection.commit()
-        assert queue.list_pending_telegram() == []
+        assert len(queue.list_pending_telegram()) == 1
     finally:
         connection.close()
 
 
-def test_first_hot_creates_intents_but_filtered_seller_does_not(tmp_path: Path) -> None:
+def test_first_hot_creates_intents_ignoring_automatic_commercial_gate(tmp_path: Path) -> None:
     connection = initialize_database(tmp_path / "first-hot.sqlite3")
     try:
         _listing(connection)
@@ -122,12 +136,12 @@ def test_first_hot_creates_intents_but_filtered_seller_does_not(tmp_path: Path) 
         repository = SQLiteDealEvaluationRepository(connection)
         connection.execute("UPDATE advertisements SET eligibility_status = 'filtered_commercial'")
         connection.commit()
-        assert not repository.reconcile_hot_notifications(NOW)
-        assert connection.execute("SELECT COUNT(*) FROM notifications").fetchone() == (0,)
+        assert repository.reconcile_hot_notifications(NOW)
+        assert connection.execute("SELECT COUNT(*) FROM notifications").fetchone() == (2,)
 
         connection.execute("UPDATE advertisements SET eligibility_status = 'eligible'")
         connection.commit()
-        assert repository.reconcile_hot_notifications(NOW)
+        assert not repository.reconcile_hot_notifications(NOW)
         assert not repository.reconcile_hot_notifications(NOW)
         assert connection.execute(
             "SELECT channel, deal_evaluation_id FROM notifications ORDER BY channel"

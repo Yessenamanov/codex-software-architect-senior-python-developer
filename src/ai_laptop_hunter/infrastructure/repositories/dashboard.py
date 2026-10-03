@@ -5,6 +5,12 @@ from __future__ import annotations
 import sqlite3
 from dataclasses import dataclass
 
+from ai_laptop_hunter.infrastructure.repositories.private_scope import CURRENT_SELLER_ALLOWED_SQL
+
+_CURRENT_SELLER_FROM = """FROM advertisements AS a
+    LEFT JOIN market_summaries AS m ON m.listing_id = a.listing_id
+    LEFT JOIN sellers AS s ON s.internal_id = a.seller_id"""
+
 
 @dataclass(frozen=True, slots=True)
 class DashboardStatistics:
@@ -32,13 +38,11 @@ class SQLiteDashboardRepository:
             listings_total=_count(self._connection, "SELECT COUNT(*) FROM advertisements"),
             listings_eligible=_count(
                 self._connection,
-                "SELECT COUNT(*) FROM advertisements WHERE eligibility_status IN "
-                "('eligible', 'unknown_seller')",
+                f"SELECT COUNT(*) {_CURRENT_SELLER_FROM} WHERE {CURRENT_SELLER_ALLOWED_SQL}",
             ),
             listings_filtered=_count(
                 self._connection,
-                "SELECT COUNT(*) FROM advertisements WHERE eligibility_status IN "
-                "('filtered_blacklist', 'filtered_commercial')",
+                f"SELECT COUNT(*) {_CURRENT_SELLER_FROM} WHERE NOT ({CURRENT_SELLER_ALLOWED_SQL})",
             ),
             sellers_total=_count(self._connection, "SELECT COUNT(*) FROM sellers"),
             sellers_blacklisted=_count(
@@ -56,8 +60,10 @@ class SQLiteDashboardRepository:
                 self._connection,
                 "SELECT COUNT(*) FROM notifications n "
                 "JOIN advertisements a ON a.listing_id = n.listing_id "
-                "WHERE n.status = 'pending' AND a.eligibility_status IN "
-                "('eligible', 'unknown_seller')",
+                "LEFT JOIN market_summaries m ON m.listing_id = a.listing_id "
+                "LEFT JOIN sellers s ON s.internal_id = a.seller_id "
+                f"WHERE n.status = 'pending' AND n.superseded_at IS NULL "
+                f"AND {CURRENT_SELLER_ALLOWED_SQL}",
             ),
             deals_total=_count(self._connection, "SELECT COUNT(*) FROM deals"),
             deals_closed_sold=_count(

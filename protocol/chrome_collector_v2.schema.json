@@ -1,388 +1,1650 @@
 {
-  "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://cookie-fresh.local/protocol/chrome-collector-v2.schema.json",
-  "title": "Cookie Fresh Chrome collector protocol",
-  "oneOf": [
-    { "$ref": "#/$defs/hello" },
-    { "$ref": "#/$defs/helloAck" },
-    { "$ref": "#/$defs/ping" },
-    { "$ref": "#/$defs/pong" },
-    { "$ref": "#/$defs/runRequested" },
-    { "$ref": "#/$defs/cancelRun" },
-    { "$ref": "#/$defs/runStarted" },
-    { "$ref": "#/$defs/listingSummary" },
-    { "$ref": "#/$defs/summaryAck" },
-    { "$ref": "#/$defs/summaryPhaseComplete" },
-    { "$ref": "#/$defs/detailPlan" },
-    { "$ref": "#/$defs/listingDetail" },
-    { "$ref": "#/$defs/listingAccepted" },
-    { "$ref": "#/$defs/runProgress" },
-    { "$ref": "#/$defs/runCompleted" },
-    { "$ref": "#/$defs/runFailed" },
-    { "$ref": "#/$defs/runCancelled" }
-  ],
   "$defs": {
-    "base": {
-      "type": "object",
-      "required": ["type", "protocol_version", "request_id"],
+    "CancelRunMessage": {
+      "additionalProperties": false,
       "properties": {
-        "type": { "type": "string" },
-        "protocol_version": { "const": "2.0" },
-        "request_id": { "type": "string", "minLength": 1, "maxLength": 128 }
-      }
+        "protocol_version": {
+          "const": "2.1",
+          "title": "Protocol Version",
+          "type": "string"
+        },
+        "request_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Request Id",
+          "type": "string"
+        },
+        "run_id": {
+          "maxLength": 64,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9._-]+$",
+          "title": "Run Id",
+          "type": "string"
+        },
+        "type": {
+          "const": "cancel_run",
+          "default": "cancel_run",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "protocol_version",
+        "request_id",
+        "run_id"
+      ],
+      "title": "CancelRunMessage",
+      "type": "object"
     },
-    "runBase": {
-      "allOf": [
-        { "$ref": "#/$defs/base" },
-        {
-          "type": "object",
-          "required": ["run_id"],
-          "properties": {
-            "run_id": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 64,
-              "pattern": "^[A-Za-z0-9._-]+$"
+    "DetailAttemptStartedMessage": {
+      "additionalProperties": false,
+      "properties": {
+        "protocol_version": {
+          "const": "2.1",
+          "title": "Protocol Version",
+          "type": "string"
+        },
+        "request_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Request Id",
+          "type": "string"
+        },
+        "run_id": {
+          "maxLength": 64,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9._-]+$",
+          "title": "Run Id",
+          "type": "string"
+        },
+        "type": {
+          "const": "detail_attempt_started",
+          "title": "Type",
+          "type": "string"
+        },
+        "listing_id": {
+          "maxLength": 64,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9]+$",
+          "title": "Listing Id",
+          "type": "string"
+        },
+        "attempt_number": {
+          "maximum": 3,
+          "minimum": 1,
+          "title": "Attempt Number",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "type",
+        "protocol_version",
+        "request_id",
+        "run_id",
+        "listing_id",
+        "attempt_number"
+      ],
+      "title": "DetailAttemptStartedMessage",
+      "type": "object"
+    },
+    "DetailPlanMessage": {
+      "additionalProperties": false,
+      "properties": {
+        "protocol_version": {
+          "const": "2.1",
+          "title": "Protocol Version",
+          "type": "string"
+        },
+        "request_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Request Id",
+          "type": "string"
+        },
+        "run_id": {
+          "maxLength": 64,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9._-]+$",
+          "title": "Run Id",
+          "type": "string"
+        },
+        "type": {
+          "const": "detail_plan",
+          "default": "detail_plan",
+          "title": "Type",
+          "type": "string"
+        },
+        "reply_to": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Reply To",
+          "type": "string"
+        },
+        "listing_ids": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 202,
+          "title": "Listing Ids",
+          "type": "array"
+        },
+        "target_processed_count": {
+          "maximum": 100,
+          "minimum": 1,
+          "title": "Target Processed Count",
+          "type": "integer"
+        },
+        "max_detail_attempts": {
+          "maximum": 202,
+          "minimum": 1,
+          "title": "Max Detail Attempts",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "type",
+        "protocol_version",
+        "request_id",
+        "run_id",
+        "reply_to",
+        "listing_ids",
+        "target_processed_count",
+        "max_detail_attempts"
+      ],
+      "title": "DetailPlanMessage",
+      "type": "object"
+    },
+    "DetailSkippedAckMessage": {
+      "additionalProperties": false,
+      "properties": {
+        "protocol_version": {
+          "const": "2.1",
+          "title": "Protocol Version",
+          "type": "string"
+        },
+        "request_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Request Id",
+          "type": "string"
+        },
+        "run_id": {
+          "maxLength": 64,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9._-]+$",
+          "title": "Run Id",
+          "type": "string"
+        },
+        "type": {
+          "const": "detail_skipped_ack",
+          "default": "detail_skipped_ack",
+          "title": "Type",
+          "type": "string"
+        },
+        "reply_to": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Reply To",
+          "type": "string"
+        },
+        "listing_id": {
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Listing Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "protocol_version",
+        "request_id",
+        "run_id",
+        "reply_to",
+        "listing_id"
+      ],
+      "title": "DetailSkippedAckMessage",
+      "type": "object"
+    },
+    "DetailSkippedMessage": {
+      "additionalProperties": false,
+      "properties": {
+        "protocol_version": {
+          "const": "2.1",
+          "title": "Protocol Version",
+          "type": "string"
+        },
+        "request_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Request Id",
+          "type": "string"
+        },
+        "run_id": {
+          "maxLength": 64,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9._-]+$",
+          "title": "Run Id",
+          "type": "string"
+        },
+        "type": {
+          "const": "detail_skipped",
+          "title": "Type",
+          "type": "string"
+        },
+        "listing_id": {
+          "maxLength": 64,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9]+$",
+          "title": "Listing Id",
+          "type": "string"
+        },
+        "reason": {
+          "enum": [
+            "listing_removed",
+            "navigation_unavailable"
+          ],
+          "title": "Reason",
+          "type": "string"
+        },
+        "navigation_attempt_count": {
+          "maximum": 3,
+          "minimum": 1,
+          "title": "Navigation Attempt Count",
+          "type": "integer"
+        },
+        "result_code": {
+          "enum": [
+            "listing_removed",
+            "navigation_timeout",
+            "navigation_error",
+            "tab_closed",
+            "content_script_unavailable"
+          ],
+          "title": "Result Code",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "protocol_version",
+        "request_id",
+        "run_id",
+        "listing_id",
+        "reason",
+        "navigation_attempt_count",
+        "result_code"
+      ],
+      "title": "DetailSkippedMessage",
+      "type": "object"
+    },
+    "HelloAckMessage": {
+      "additionalProperties": false,
+      "properties": {
+        "protocol_version": {
+          "const": "2.1",
+          "title": "Protocol Version",
+          "type": "string"
+        },
+        "request_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Request Id",
+          "type": "string"
+        },
+        "type": {
+          "const": "hello_ack",
+          "title": "Type",
+          "type": "string"
+        },
+        "server_version": {
+          "maxLength": 32,
+          "minLength": 1,
+          "title": "Server Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "protocol_version",
+        "request_id",
+        "server_version"
+      ],
+      "title": "HelloAckMessage",
+      "type": "object"
+    },
+    "HelloMessage": {
+      "additionalProperties": false,
+      "properties": {
+        "protocol_version": {
+          "const": "2.1",
+          "title": "Protocol Version",
+          "type": "string"
+        },
+        "request_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Request Id",
+          "type": "string"
+        },
+        "type": {
+          "const": "hello",
+          "title": "Type",
+          "type": "string"
+        },
+        "extension_id": {
+          "pattern": "^[a-p]{32}$",
+          "title": "Extension Id",
+          "type": "string"
+        },
+        "client_version": {
+          "const": "0.2.4",
+          "title": "Client Version",
+          "type": "string"
+        },
+        "collector_contract_version": {
+          "const": "summary-detail-plan-v2",
+          "title": "Collector Contract Version",
+          "type": "string"
+        },
+        "client_build_id": {
+          "const": "cookie-fresh-collector-0.2.4-plan-v2",
+          "title": "Client Build Id",
+          "type": "string"
+        },
+        "capabilities": {
+          "items": {
+            "enum": [
+              "multi_page_discovery",
+              "ordered_detail_plan",
+              "private_scope_verified",
+              "separate_budgets",
+              "skippable_detail",
+              "summary_phase"
+            ]
+          },
+          "title": "Capabilities",
+          "type": "array",
+          "minItems": 6,
+          "maxItems": 6,
+          "uniqueItems": true
+        },
+        "token": {
+          "format": "password",
+          "maxLength": 256,
+          "minLength": 32,
+          "title": "Token",
+          "type": "string",
+          "writeOnly": true
+        }
+      },
+      "required": [
+        "type",
+        "protocol_version",
+        "request_id",
+        "extension_id",
+        "client_version",
+        "collector_contract_version",
+        "client_build_id",
+        "capabilities",
+        "token"
+      ],
+      "title": "HelloMessage",
+      "type": "object"
+    },
+    "ListingAcceptedMessage": {
+      "additionalProperties": false,
+      "properties": {
+        "protocol_version": {
+          "const": "2.1",
+          "title": "Protocol Version",
+          "type": "string"
+        },
+        "request_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Request Id",
+          "type": "string"
+        },
+        "run_id": {
+          "maxLength": 64,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9._-]+$",
+          "title": "Run Id",
+          "type": "string"
+        },
+        "type": {
+          "const": "listing_accepted",
+          "default": "listing_accepted",
+          "title": "Type",
+          "type": "string"
+        },
+        "reply_to": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Reply To",
+          "type": "string"
+        },
+        "listing_id": {
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Listing Id",
+          "type": "string"
+        },
+        "is_new_listing": {
+          "title": "Is New Listing",
+          "type": "boolean"
+        },
+        "created_snapshot": {
+          "title": "Created Snapshot",
+          "type": "boolean"
+        },
+        "price_changed": {
+          "title": "Price Changed",
+          "type": "boolean"
+        },
+        "counts_toward_limit": {
+          "title": "Counts Toward Limit",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "type",
+        "protocol_version",
+        "request_id",
+        "run_id",
+        "reply_to",
+        "listing_id",
+        "is_new_listing",
+        "created_snapshot",
+        "price_changed",
+        "counts_toward_limit"
+      ],
+      "title": "ListingAcceptedMessage",
+      "type": "object"
+    },
+    "ListingDetailMessage": {
+      "additionalProperties": false,
+      "properties": {
+        "protocol_version": {
+          "const": "2.1",
+          "title": "Protocol Version",
+          "type": "string"
+        },
+        "request_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Request Id",
+          "type": "string"
+        },
+        "run_id": {
+          "maxLength": 64,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9._-]+$",
+          "title": "Run Id",
+          "type": "string"
+        },
+        "type": {
+          "const": "listing_detail",
+          "title": "Type",
+          "type": "string"
+        },
+        "parser_contract_version": {
+          "const": "olx.kz-2026-10-03.1",
+          "title": "Parser Contract Version",
+          "type": "string"
+        },
+        "observed_at": {
+          "format": "date-time",
+          "title": "Observed At",
+          "type": "string"
+        },
+        "listing": {
+          "$ref": "#/$defs/ListingDetailPayload"
+        },
+        "navigation_attempt_count": {
+          "default": 1,
+          "maximum": 3,
+          "minimum": 1,
+          "title": "Navigation Attempt Count",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "type",
+        "protocol_version",
+        "request_id",
+        "run_id",
+        "parser_contract_version",
+        "observed_at",
+        "listing"
+      ],
+      "title": "ListingDetailMessage",
+      "type": "object"
+    },
+    "ListingDetailPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "listing_id": {
+          "maxLength": 64,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9]+$",
+          "title": "Listing Id",
+          "type": "string"
+        },
+        "listing_url": {
+          "maxLength": 2048,
+          "minLength": 1,
+          "title": "Listing Url",
+          "type": "string",
+          "pattern": "^https://www\\.olx\\.kz(?:\\:443)?/d/obyavlenie/[^?#]+\\.html$"
+        },
+        "title": {
+          "maxLength": 512,
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        },
+        "price_text": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "type": "string"
+            },
+            {
+              "type": "null"
             }
-          }
+          ],
+          "default": null,
+          "title": "Price Text"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "maxLength": 20000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "published_at_text": {
+          "anyOf": [
+            {
+              "maxLength": 512,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Published At Text"
+        },
+        "photo_urls": {
+          "items": {
+            "type": "string",
+            "pattern": "^https://(?:[A-Za-z0-9-]+\\.)*apollo\\.olxcdn\\.com/"
+          },
+          "maxItems": 50,
+          "title": "Photo Urls",
+          "type": "array"
+        },
+        "seller_display_name": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Seller Display Name"
+        },
+        "seller_account_type": {
+          "default": "unknown",
+          "enum": [
+            "private",
+            "unknown",
+            "business"
+          ],
+          "title": "Seller Account Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "listing_id",
+        "listing_url",
+        "title",
+        "photo_urls"
+      ],
+      "title": "ListingDetailPayload",
+      "type": "object"
+    },
+    "ListingSummaryMessage": {
+      "additionalProperties": false,
+      "properties": {
+        "protocol_version": {
+          "const": "2.1",
+          "title": "Protocol Version",
+          "type": "string"
+        },
+        "request_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Request Id",
+          "type": "string"
+        },
+        "run_id": {
+          "maxLength": 64,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9._-]+$",
+          "title": "Run Id",
+          "type": "string"
+        },
+        "type": {
+          "const": "listing_summary",
+          "title": "Type",
+          "type": "string"
+        },
+        "search_id": {
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Search Id",
+          "type": "string"
+        },
+        "parser_contract_version": {
+          "const": "olx.kz-2026-10-03.1",
+          "title": "Parser Contract Version",
+          "type": "string"
+        },
+        "observed_at": {
+          "format": "date-time",
+          "title": "Observed At",
+          "type": "string"
+        },
+        "listing": {
+          "$ref": "#/$defs/ListingSummaryPayload"
+        }
+      },
+      "required": [
+        "type",
+        "protocol_version",
+        "request_id",
+        "run_id",
+        "search_id",
+        "parser_contract_version",
+        "observed_at",
+        "listing"
+      ],
+      "title": "ListingSummaryMessage",
+      "type": "object"
+    },
+    "ListingSummaryPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "listing_id": {
+          "maxLength": 64,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9]+$",
+          "title": "Listing Id",
+          "type": "string"
+        },
+        "listing_url": {
+          "maxLength": 2048,
+          "minLength": 1,
+          "title": "Listing Url",
+          "type": "string",
+          "pattern": "^https://www\\.olx\\.kz(?:\\:443)?/d/obyavlenie/[^?#]+\\.html$"
+        },
+        "title": {
+          "maxLength": 512,
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        },
+        "price_text": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Price Text"
+        },
+        "location_date_text": {
+          "anyOf": [
+            {
+              "maxLength": 512,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Location Date Text"
+        },
+        "preview_image_url": {
+          "anyOf": [
+            {
+              "maxLength": 2048,
+              "type": "string",
+              "pattern": "^https://(?:[A-Za-z0-9-]+\\.)*apollo\\.olxcdn\\.com/"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Preview Image Url"
+        }
+      },
+      "required": [
+        "listing_id",
+        "listing_url",
+        "title"
+      ],
+      "title": "ListingSummaryPayload",
+      "type": "object"
+    },
+    "PingMessage": {
+      "additionalProperties": false,
+      "properties": {
+        "protocol_version": {
+          "const": "2.1",
+          "title": "Protocol Version",
+          "type": "string"
+        },
+        "request_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Request Id",
+          "type": "string"
+        },
+        "type": {
+          "const": "ping",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "protocol_version",
+        "request_id"
+      ],
+      "title": "PingMessage",
+      "type": "object"
+    },
+    "PongMessage": {
+      "additionalProperties": false,
+      "properties": {
+        "protocol_version": {
+          "const": "2.1",
+          "title": "Protocol Version",
+          "type": "string"
+        },
+        "request_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Request Id",
+          "type": "string"
+        },
+        "type": {
+          "const": "pong",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "protocol_version",
+        "request_id"
+      ],
+      "title": "PongMessage",
+      "type": "object"
+    },
+    "RunCancelledMessage": {
+      "additionalProperties": false,
+      "properties": {
+        "protocol_version": {
+          "const": "2.1",
+          "title": "Protocol Version",
+          "type": "string"
+        },
+        "request_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Request Id",
+          "type": "string"
+        },
+        "run_id": {
+          "maxLength": 64,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9._-]+$",
+          "title": "Run Id",
+          "type": "string"
+        },
+        "type": {
+          "const": "run_cancelled",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "protocol_version",
+        "request_id",
+        "run_id"
+      ],
+      "title": "RunCancelledMessage",
+      "type": "object"
+    },
+    "RunCompletedMessage": {
+      "additionalProperties": false,
+      "properties": {
+        "protocol_version": {
+          "const": "2.1",
+          "title": "Protocol Version",
+          "type": "string"
+        },
+        "request_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Request Id",
+          "type": "string"
+        },
+        "run_id": {
+          "maxLength": 64,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9._-]+$",
+          "title": "Run Id",
+          "type": "string"
+        },
+        "search_pages_scanned": {
+          "minimum": 0,
+          "title": "Search Pages Scanned",
+          "type": "integer"
+        },
+        "summaries_discovered": {
+          "minimum": 0,
+          "title": "Summaries Discovered",
+          "type": "integer"
+        },
+        "candidate_count": {
+          "minimum": 0,
+          "title": "Candidate Count",
+          "type": "integer"
+        },
+        "planned_count": {
+          "minimum": 0,
+          "title": "Planned Count",
+          "type": "integer"
+        },
+        "detail_attempt_count": {
+          "minimum": 0,
+          "title": "Detail Attempt Count",
+          "type": "integer"
+        },
+        "detail_accepted_count": {
+          "minimum": 0,
+          "title": "Detail Accepted Count",
+          "type": "integer"
+        },
+        "detail_skipped_count": {
+          "minimum": 0,
+          "title": "Detail Skipped Count",
+          "type": "integer"
+        },
+        "processed_count": {
+          "minimum": 0,
+          "title": "Processed Count",
+          "type": "integer"
+        },
+        "target_processed_count": {
+          "maximum": 100,
+          "minimum": 1,
+          "title": "Target Processed Count",
+          "type": "integer"
+        },
+        "type": {
+          "const": "run_completed",
+          "title": "Type",
+          "type": "string"
+        },
+        "exhaustion_reason": {
+          "enum": [
+            "target_reached",
+            "results_exhausted",
+            "request_budget_exhausted",
+            "time_budget_reached"
+          ],
+          "title": "Exhaustion Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "protocol_version",
+        "request_id",
+        "run_id",
+        "search_pages_scanned",
+        "summaries_discovered",
+        "candidate_count",
+        "planned_count",
+        "detail_attempt_count",
+        "detail_accepted_count",
+        "detail_skipped_count",
+        "processed_count",
+        "target_processed_count",
+        "exhaustion_reason"
+      ],
+      "title": "RunCompletedMessage",
+      "type": "object"
+    },
+    "RunFailedMessage": {
+      "additionalProperties": false,
+      "properties": {
+        "protocol_version": {
+          "const": "2.1",
+          "title": "Protocol Version",
+          "type": "string"
+        },
+        "request_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Request Id",
+          "type": "string"
+        },
+        "run_id": {
+          "maxLength": 64,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9._-]+$",
+          "title": "Run Id",
+          "type": "string"
+        },
+        "type": {
+          "const": "run_failed",
+          "title": "Type",
+          "type": "string"
+        },
+        "error_code": {
+          "enum": [
+            "desktop_unavailable",
+            "authentication_failed",
+            "protocol_incompatible",
+            "navigation_timeout",
+            "navigation_error",
+            "tab_closed",
+            "content_script_unavailable",
+            "extension_unavailable",
+            "access_denied",
+            "captcha_required",
+            "login_required",
+            "selector_contract_changed",
+            "listing_identity_mismatch",
+            "malformed_response",
+            "payload_rejected",
+            "run_cancelled",
+            "private_scope_unverified",
+            "seller_scope_mismatch"
+          ],
+          "title": "Error Code",
+          "type": "string"
+        },
+        "detail": {
+          "maxLength": 512,
+          "minLength": 1,
+          "title": "Detail",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "protocol_version",
+        "request_id",
+        "run_id",
+        "error_code",
+        "detail"
+      ],
+      "title": "RunFailedMessage",
+      "type": "object"
+    },
+    "RunProgressMessage": {
+      "additionalProperties": false,
+      "properties": {
+        "protocol_version": {
+          "const": "2.1",
+          "title": "Protocol Version",
+          "type": "string"
+        },
+        "request_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Request Id",
+          "type": "string"
+        },
+        "run_id": {
+          "maxLength": 64,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9._-]+$",
+          "title": "Run Id",
+          "type": "string"
+        },
+        "search_pages_scanned": {
+          "minimum": 0,
+          "title": "Search Pages Scanned",
+          "type": "integer"
+        },
+        "summaries_discovered": {
+          "minimum": 0,
+          "title": "Summaries Discovered",
+          "type": "integer"
+        },
+        "candidate_count": {
+          "minimum": 0,
+          "title": "Candidate Count",
+          "type": "integer"
+        },
+        "planned_count": {
+          "minimum": 0,
+          "title": "Planned Count",
+          "type": "integer"
+        },
+        "detail_attempt_count": {
+          "minimum": 0,
+          "title": "Detail Attempt Count",
+          "type": "integer"
+        },
+        "detail_accepted_count": {
+          "minimum": 0,
+          "title": "Detail Accepted Count",
+          "type": "integer"
+        },
+        "detail_skipped_count": {
+          "minimum": 0,
+          "title": "Detail Skipped Count",
+          "type": "integer"
+        },
+        "processed_count": {
+          "minimum": 0,
+          "title": "Processed Count",
+          "type": "integer"
+        },
+        "target_processed_count": {
+          "maximum": 100,
+          "minimum": 1,
+          "title": "Target Processed Count",
+          "type": "integer"
+        },
+        "type": {
+          "const": "run_progress",
+          "title": "Type",
+          "type": "string"
+        },
+        "phase": {
+          "enum": [
+            "summary",
+            "detail",
+            "ingestion"
+          ],
+          "title": "Phase",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "protocol_version",
+        "request_id",
+        "run_id",
+        "search_pages_scanned",
+        "summaries_discovered",
+        "candidate_count",
+        "planned_count",
+        "detail_attempt_count",
+        "detail_accepted_count",
+        "detail_skipped_count",
+        "processed_count",
+        "target_processed_count",
+        "phase"
+      ],
+      "title": "RunProgressMessage",
+      "type": "object"
+    },
+    "RunRequestedMessage": {
+      "additionalProperties": false,
+      "properties": {
+        "protocol_version": {
+          "const": "2.1",
+          "title": "Protocol Version",
+          "type": "string"
+        },
+        "request_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Request Id",
+          "type": "string"
+        },
+        "run_id": {
+          "maxLength": 64,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9._-]+$",
+          "title": "Run Id",
+          "type": "string"
+        },
+        "type": {
+          "const": "run_requested",
+          "default": "run_requested",
+          "title": "Type",
+          "type": "string"
+        },
+        "searches": {
+          "items": {
+            "$ref": "#/$defs/SearchDefinition"
+          },
+          "maxItems": 1,
+          "minItems": 1,
+          "title": "Searches",
+          "type": "array"
+        },
+        "deadline": {
+          "format": "date-time",
+          "title": "Deadline",
+          "type": "string"
+        },
+        "target_processed_count": {
+          "maximum": 100,
+          "minimum": 1,
+          "title": "Target Processed Count",
+          "type": "integer"
+        },
+        "max_detail_attempts": {
+          "maximum": 202,
+          "minimum": 1,
+          "title": "Max Detail Attempts",
+          "type": "integer"
+        },
+        "max_search_pages": {
+          "maximum": 12,
+          "minimum": 1,
+          "title": "Max Search Pages",
+          "type": "integer"
+        },
+        "backfill_start_page": {
+          "maximum": 10000,
+          "minimum": 2,
+          "title": "Backfill Start Page",
+          "type": "integer"
+        },
+        "navigation_timeout_ms": {
+          "maximum": 120000,
+          "minimum": 5000,
+          "title": "Navigation Timeout Ms",
+          "type": "integer"
+        },
+        "inter_detail_delay_ms": {
+          "maximum": 300000,
+          "minimum": 0,
+          "title": "Inter Detail Delay Ms",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "type",
+        "protocol_version",
+        "request_id",
+        "run_id",
+        "searches",
+        "deadline",
+        "target_processed_count",
+        "max_detail_attempts",
+        "max_search_pages",
+        "backfill_start_page",
+        "navigation_timeout_ms",
+        "inter_detail_delay_ms"
+      ],
+      "title": "RunRequestedMessage",
+      "type": "object"
+    },
+    "RunStartedMessage": {
+      "additionalProperties": false,
+      "properties": {
+        "protocol_version": {
+          "const": "2.1",
+          "title": "Protocol Version",
+          "type": "string"
+        },
+        "request_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Request Id",
+          "type": "string"
+        },
+        "run_id": {
+          "maxLength": 64,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9._-]+$",
+          "title": "Run Id",
+          "type": "string"
+        },
+        "type": {
+          "const": "run_started",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "protocol_version",
+        "request_id",
+        "run_id"
+      ],
+      "title": "RunStartedMessage",
+      "type": "object"
+    },
+    "SearchDefinition": {
+      "additionalProperties": false,
+      "properties": {
+        "search_id": {
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Search Id",
+          "type": "string"
+        },
+        "url": {
+          "maxLength": 2048,
+          "minLength": 1,
+          "title": "Url",
+          "type": "string",
+          "pattern": "^https://www\\.olx\\.kz(?::443)?/[^#]*[?&](?:search\\[private_business\\]|search%5[Bb]private_business%5[Dd])=private(?:&|$)"
+        }
+      },
+      "required": [
+        "search_id",
+        "url"
+      ],
+      "title": "SearchDefinition",
+      "type": "object"
+    },
+    "SearchPageCompleteMessage": {
+      "additionalProperties": false,
+      "properties": {
+        "protocol_version": {
+          "const": "2.1",
+          "title": "Protocol Version",
+          "type": "string"
+        },
+        "request_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Request Id",
+          "type": "string"
+        },
+        "run_id": {
+          "maxLength": 64,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9._-]+$",
+          "title": "Run Id",
+          "type": "string"
+        },
+        "type": {
+          "const": "search_page_complete",
+          "title": "Type",
+          "type": "string"
+        },
+        "page_number": {
+          "maximum": 10000,
+          "minimum": 1,
+          "title": "Page Number",
+          "type": "integer"
+        },
+        "discovered_count": {
+          "minimum": 0,
+          "title": "Discovered Count",
+          "type": "integer"
+        },
+        "has_next_page": {
+          "title": "Has Next Page",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "type",
+        "protocol_version",
+        "request_id",
+        "run_id",
+        "page_number",
+        "discovered_count",
+        "has_next_page"
+      ],
+      "title": "SearchPageCompleteMessage",
+      "type": "object"
+    },
+    "SearchPageVerifiedMessage": {
+      "additionalProperties": false,
+      "properties": {
+        "protocol_version": {
+          "const": "2.1",
+          "title": "Protocol Version",
+          "type": "string"
+        },
+        "request_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Request Id",
+          "type": "string"
+        },
+        "run_id": {
+          "maxLength": 64,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9._-]+$",
+          "title": "Run Id",
+          "type": "string"
+        },
+        "type": {
+          "const": "search_page_verified",
+          "title": "Type",
+          "type": "string"
+        },
+        "search_id": {
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Search Id",
+          "type": "string"
+        },
+        "page_number": {
+          "maximum": 10000,
+          "minimum": 1,
+          "title": "Page Number",
+          "type": "integer"
+        },
+        "page_url": {
+          "maxLength": 2048,
+          "minLength": 1,
+          "title": "Page Url",
+          "type": "string"
+        },
+        "private_active": {
+          "const": true,
+          "title": "Private Active",
+          "type": "boolean"
+        },
+        "business_active": {
+          "const": false,
+          "title": "Business Active",
+          "type": "boolean"
+        },
+        "all_active": {
+          "const": false,
+          "title": "All Active",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "type",
+        "protocol_version",
+        "request_id",
+        "run_id",
+        "search_id",
+        "page_number",
+        "page_url",
+        "private_active",
+        "business_active",
+        "all_active"
+      ],
+      "title": "SearchPageVerifiedMessage",
+      "type": "object"
+    },
+    "SellerScopeMismatchMessage": {
+      "additionalProperties": false,
+      "properties": {
+        "protocol_version": {
+          "const": "2.1",
+          "title": "Protocol Version",
+          "type": "string"
+        },
+        "request_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Request Id",
+          "type": "string"
+        },
+        "run_id": {
+          "maxLength": 64,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9._-]+$",
+          "title": "Run Id",
+          "type": "string"
+        },
+        "type": {
+          "const": "seller_scope_mismatch",
+          "title": "Type",
+          "type": "string"
+        },
+        "listing_id": {
+          "maxLength": 64,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9]+$",
+          "title": "Listing Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "protocol_version",
+        "request_id",
+        "run_id",
+        "listing_id"
+      ],
+      "title": "SellerScopeMismatchMessage",
+      "type": "object"
+    },
+    "SummaryAckMessage": {
+      "additionalProperties": false,
+      "properties": {
+        "protocol_version": {
+          "const": "2.1",
+          "title": "Protocol Version",
+          "type": "string"
+        },
+        "request_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Request Id",
+          "type": "string"
+        },
+        "run_id": {
+          "maxLength": 64,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9._-]+$",
+          "title": "Run Id",
+          "type": "string"
+        },
+        "type": {
+          "const": "summary_ack",
+          "default": "summary_ack",
+          "title": "Type",
+          "type": "string"
+        },
+        "reply_to": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Reply To",
+          "type": "string"
+        },
+        "listing_id": {
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Listing Id",
+          "type": "string"
+        },
+        "candidate_count": {
+          "minimum": 0,
+          "title": "Candidate Count",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "type",
+        "protocol_version",
+        "request_id",
+        "run_id",
+        "reply_to",
+        "listing_id",
+        "candidate_count"
+      ],
+      "title": "SummaryAckMessage",
+      "type": "object"
+    },
+    "SummaryPhaseCompleteMessage": {
+      "additionalProperties": false,
+      "properties": {
+        "protocol_version": {
+          "const": "2.1",
+          "title": "Protocol Version",
+          "type": "string"
+        },
+        "request_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Request Id",
+          "type": "string"
+        },
+        "run_id": {
+          "maxLength": 64,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9._-]+$",
+          "title": "Run Id",
+          "type": "string"
+        },
+        "type": {
+          "const": "summary_phase_complete",
+          "title": "Type",
+          "type": "string"
+        },
+        "discovered_count": {
+          "minimum": 0,
+          "title": "Discovered Count",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "type",
+        "protocol_version",
+        "request_id",
+        "run_id",
+        "discovered_count"
+      ],
+      "title": "SummaryPhaseCompleteMessage",
+      "type": "object"
+    }
+  },
+  "anyOf": [
+    {
+      "discriminator": {
+        "mapping": {
+          "detail_attempt_started": "#/$defs/DetailAttemptStartedMessage",
+          "detail_skipped": "#/$defs/DetailSkippedMessage",
+          "hello": "#/$defs/HelloMessage",
+          "listing_detail": "#/$defs/ListingDetailMessage",
+          "listing_summary": "#/$defs/ListingSummaryMessage",
+          "ping": "#/$defs/PingMessage",
+          "run_cancelled": "#/$defs/RunCancelledMessage",
+          "run_completed": "#/$defs/RunCompletedMessage",
+          "run_failed": "#/$defs/RunFailedMessage",
+          "run_progress": "#/$defs/RunProgressMessage",
+          "run_started": "#/$defs/RunStartedMessage",
+          "search_page_complete": "#/$defs/SearchPageCompleteMessage",
+          "search_page_verified": "#/$defs/SearchPageVerifiedMessage",
+          "seller_scope_mismatch": "#/$defs/SellerScopeMismatchMessage",
+          "summary_phase_complete": "#/$defs/SummaryPhaseCompleteMessage"
+        },
+        "propertyName": "type"
+      },
+      "oneOf": [
+        {
+          "$ref": "#/$defs/HelloMessage"
+        },
+        {
+          "$ref": "#/$defs/PingMessage"
+        },
+        {
+          "$ref": "#/$defs/RunStartedMessage"
+        },
+        {
+          "$ref": "#/$defs/ListingSummaryMessage"
+        },
+        {
+          "$ref": "#/$defs/SearchPageVerifiedMessage"
+        },
+        {
+          "$ref": "#/$defs/SearchPageCompleteMessage"
+        },
+        {
+          "$ref": "#/$defs/SummaryPhaseCompleteMessage"
+        },
+        {
+          "$ref": "#/$defs/ListingDetailMessage"
+        },
+        {
+          "$ref": "#/$defs/DetailSkippedMessage"
+        },
+        {
+          "$ref": "#/$defs/DetailAttemptStartedMessage"
+        },
+        {
+          "$ref": "#/$defs/SellerScopeMismatchMessage"
+        },
+        {
+          "$ref": "#/$defs/RunProgressMessage"
+        },
+        {
+          "$ref": "#/$defs/RunCompletedMessage"
+        },
+        {
+          "$ref": "#/$defs/RunFailedMessage"
+        },
+        {
+          "$ref": "#/$defs/RunCancelledMessage"
         }
       ]
     },
-    "olxSearchUrl": {
-      "type": "string",
-      "minLength": 1,
-      "maxLength": 2048,
-      "pattern": "^https://www\\.olx\\.kz(?:/|$)"
+    {
+      "$ref": "#/$defs/HelloAckMessage"
     },
-    "olxListingUrl": {
-      "type": "string",
-      "minLength": 1,
-      "maxLength": 2048,
-      "pattern": "^https://www\\.olx\\.kz/d/obyavlenie/[^?#]+\\.html$"
+    {
+      "$ref": "#/$defs/PongMessage"
     },
-    "olxPhotoUrl": {
-      "type": "string",
-      "minLength": 1,
-      "maxLength": 2048,
-      "format": "uri",
-      "pattern": "^https://(?:[A-Za-z0-9-]+\\.)*apollo\\.olxcdn\\.com/"
+    {
+      "$ref": "#/$defs/RunRequestedMessage"
     },
-    "timestamp": { "type": "string", "format": "date-time" },
-    "searchDefinition": {
-      "type": "object",
-      "required": ["search_id", "url"],
-      "properties": {
-        "search_id": { "type": "string", "minLength": 1, "maxLength": 64 },
-        "url": { "$ref": "#/$defs/olxSearchUrl" }
-      },
-      "additionalProperties": false
+    {
+      "$ref": "#/$defs/CancelRunMessage"
     },
-    "listingSummaryPayload": {
-      "type": "object",
-      "required": [
-        "listing_id",
-        "listing_url",
-        "title",
-        "price_text",
-        "location_date_text",
-        "preview_image_url"
-      ],
-      "properties": {
-        "listing_id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[A-Za-z0-9]+$" },
-        "listing_url": { "$ref": "#/$defs/olxListingUrl" },
-        "title": { "type": "string", "minLength": 1, "maxLength": 512 },
-        "price_text": { "type": ["string", "null"], "maxLength": 128 },
-        "location_date_text": { "type": ["string", "null"], "maxLength": 512 },
-        "preview_image_url": {
-          "anyOf": [
-            { "$ref": "#/$defs/olxPhotoUrl" },
-            { "type": "null" }
-          ]
-        }
-      },
-      "additionalProperties": false
+    {
+      "$ref": "#/$defs/SummaryAckMessage"
     },
-    "listingDetailPayload": {
-      "type": "object",
-      "required": [
-        "listing_id",
-        "listing_url",
-        "title",
-        "price_text",
-        "description",
-        "published_at_text",
-        "photo_urls"
-      ],
-      "properties": {
-        "listing_id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[A-Za-z0-9]+$" },
-        "listing_url": { "$ref": "#/$defs/olxListingUrl" },
-        "title": { "type": "string", "minLength": 1, "maxLength": 512 },
-        "price_text": { "type": ["string", "null"], "maxLength": 128 },
-        "description": { "type": ["string", "null"], "maxLength": 20000 },
-        "published_at_text": { "type": ["string", "null"], "maxLength": 512 },
-        "photo_urls": {
-          "type": "array",
-          "maxItems": 50,
-          "items": { "$ref": "#/$defs/olxPhotoUrl" }
-        }
-      },
-      "additionalProperties": false
+    {
+      "$ref": "#/$defs/DetailPlanMessage"
     },
-    "hello": {
-      "allOf": [
-        { "$ref": "#/$defs/base" },
-        {
-          "type": "object",
-          "required": ["extension_id", "client_version", "collector_contract_version", "client_build_id", "capabilities", "token"],
-          "properties": {
-            "type": { "const": "hello" },
-            "extension_id": { "type": "string", "pattern": "^[a-p]{32}$" },
-            "client_version": { "const": "0.2.3" },
-            "collector_contract_version": { "const": "summary-detail-plan-v1" },
-            "client_build_id": { "const": "cookie-fresh-collector-0.2.3-plan-v1" },
-            "capabilities": {
-              "type": "array", "minItems": 3, "maxItems": 3, "uniqueItems": true,
-              "items": { "enum": ["summary_phase", "ordered_detail_plan", "strict_detail_plan"] }
-            },
-            "token": { "type": "string", "minLength": 32, "maxLength": 256 }
-          }
-        }
-      ],
-      "unevaluatedProperties": false
+    {
+      "$ref": "#/$defs/ListingAcceptedMessage"
     },
-    "helloAck": {
-      "allOf": [
-        { "$ref": "#/$defs/base" },
-        {
-          "type": "object",
-          "required": ["server_version"],
-          "properties": {
-            "type": { "const": "hello_ack" },
-            "server_version": { "type": "string", "minLength": 1, "maxLength": 32 }
-          }
-        }
-      ],
-      "unevaluatedProperties": false
-    },
-    "ping": {
-      "allOf": [
-        { "$ref": "#/$defs/base" },
-        { "type": "object", "properties": { "type": { "const": "ping" } } }
-      ],
-      "unevaluatedProperties": false
-    },
-    "pong": {
-      "allOf": [
-        { "$ref": "#/$defs/base" },
-        { "type": "object", "properties": { "type": { "const": "pong" } } }
-      ],
-      "unevaluatedProperties": false
-    },
-    "runRequested": {
-      "allOf": [
-        { "$ref": "#/$defs/runBase" },
-        {
-          "type": "object",
-          "required": ["searches", "deadline", "max_detail_pages", "navigation_timeout_ms", "minimum_delay_ms"],
-          "properties": {
-            "type": { "const": "run_requested" },
-            "searches": {
-              "type": "array",
-              "minItems": 1,
-              "maxItems": 1,
-              "items": { "$ref": "#/$defs/searchDefinition" }
-            },
-            "deadline": { "$ref": "#/$defs/timestamp" },
-            "max_detail_pages": { "type": "integer", "minimum": 1, "maximum": 200 },
-            "navigation_timeout_ms": { "type": "integer", "minimum": 5000, "maximum": 120000 },
-            "minimum_delay_ms": { "type": "integer", "minimum": 0, "maximum": 300000 }
-          }
-        }
-      ],
-      "unevaluatedProperties": false
-    },
-    "cancelRun": {
-      "allOf": [
-        { "$ref": "#/$defs/runBase" },
-        { "type": "object", "properties": { "type": { "const": "cancel_run" } } }
-      ],
-      "unevaluatedProperties": false
-    },
-    "runStarted": {
-      "allOf": [
-        { "$ref": "#/$defs/runBase" },
-        { "type": "object", "properties": { "type": { "const": "run_started" } } }
-      ],
-      "unevaluatedProperties": false
-    },
-    "listingSummary": {
-      "allOf": [
-        { "$ref": "#/$defs/runBase" },
-        {
-          "type": "object",
-          "required": ["search_id", "parser_contract_version", "observed_at", "listing"],
-          "properties": {
-            "type": { "const": "listing_summary" },
-            "search_id": { "type": "string", "minLength": 1, "maxLength": 64 },
-            "parser_contract_version": { "const": "olx.kz-2026-09-08.1" },
-            "observed_at": { "$ref": "#/$defs/timestamp" },
-            "listing": { "$ref": "#/$defs/listingSummaryPayload" }
-          }
-        }
-      ],
-      "unevaluatedProperties": false
-    },
-    "summaryAck": {
-      "allOf": [
-        { "$ref": "#/$defs/runBase" },
-        {
-          "type": "object",
-          "required": ["reply_to", "listing_id"],
-          "properties": {
-            "type": { "const": "summary_ack" },
-            "reply_to": { "type": "string", "minLength": 1, "maxLength": 128 },
-            "listing_id": { "type": "string", "minLength": 1, "maxLength": 64 }
-          }
-        }
-      ],
-      "unevaluatedProperties": false
-    },
-    "summaryPhaseComplete": {
-      "allOf": [
-        { "$ref": "#/$defs/runBase" },
-        { "type": "object", "required": ["discovered_count"], "properties": {
-          "type": { "const": "summary_phase_complete" },
-          "discovered_count": { "type": "integer", "minimum": 0 }
-        } }
-      ],
-      "unevaluatedProperties": false
-    },
-    "detailPlan": {
-      "allOf": [
-        { "$ref": "#/$defs/runBase" },
-        { "type": "object", "required": ["reply_to", "listing_ids", "detail_budget"], "properties": {
-          "type": { "const": "detail_plan" },
-          "reply_to": { "type": "string", "minLength": 1, "maxLength": 128 },
-          "listing_ids": { "type": "array", "maxItems": 200, "uniqueItems": true,
-            "items": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[A-Za-z0-9]+$" } },
-          "detail_budget": { "type": "integer", "minimum": 1, "maximum": 200 }
-        } }
-      ],
-      "unevaluatedProperties": false
-    },
-    "listingDetail": {
-      "allOf": [
-        { "$ref": "#/$defs/runBase" },
-        {
-          "type": "object",
-          "required": ["parser_contract_version", "observed_at", "listing"],
-          "properties": {
-            "type": { "const": "listing_detail" },
-            "parser_contract_version": { "const": "olx.kz-2026-09-08.1" },
-            "observed_at": { "$ref": "#/$defs/timestamp" },
-            "listing": { "$ref": "#/$defs/listingDetailPayload" }
-          }
-        }
-      ],
-      "unevaluatedProperties": false
-    },
-    "listingAccepted": {
-      "allOf": [
-        { "$ref": "#/$defs/runBase" },
-        {
-          "type": "object",
-          "required": ["reply_to", "listing_id", "is_new_listing", "created_snapshot", "price_changed", "counts_toward_limit"],
-          "properties": {
-            "type": { "const": "listing_accepted" },
-            "reply_to": { "type": "string", "minLength": 1, "maxLength": 128 },
-            "listing_id": { "type": "string", "minLength": 1, "maxLength": 64 },
-            "is_new_listing": { "type": "boolean" },
-            "created_snapshot": { "type": "boolean" },
-            "price_changed": { "type": "boolean" },
-            "counts_toward_limit": { "type": "boolean" }
-          }
-        }
-      ],
-      "unevaluatedProperties": false
-    },
-    "runProgress": {
-      "allOf": [
-        { "$ref": "#/$defs/runBase" },
-        {
-          "type": "object",
-          "required": ["phase", "discovered_count", "planned_count", "detail_count", "processed_count", "detail_budget"],
-          "properties": {
-            "type": { "const": "run_progress" },
-            "phase": { "enum": ["summary", "detail", "ingestion"] },
-            "discovered_count": { "type": "integer", "minimum": 0 },
-            "planned_count": { "type": "integer", "minimum": 0 },
-            "detail_count": { "type": "integer", "minimum": 0 },
-            "processed_count": { "type": "integer", "minimum": 0 },
-            "detail_budget": { "type": "integer", "minimum": 1, "maximum": 200 }
-          }
-        }
-      ],
-      "unevaluatedProperties": false
-    },
-    "runCompleted": {
-      "allOf": [
-        { "$ref": "#/$defs/runBase" },
-        {
-          "type": "object",
-          "required": ["discovered_count", "planned_count", "detail_count", "processed_count", "detail_budget", "exhaustion_reason"],
-          "properties": {
-            "type": { "const": "run_completed" },
-            "discovered_count": { "type": "integer", "minimum": 0 },
-            "planned_count": { "type": "integer", "minimum": 0 },
-            "detail_count": { "type": "integer", "minimum": 0 },
-            "processed_count": { "type": "integer", "minimum": 0 },
-            "detail_budget": { "type": "integer", "minimum": 1, "maximum": 200 },
-            "exhaustion_reason": { "enum": ["target_reached", "results_exhausted", "request_budget_exhausted"] }
-          }
-        }
-      ],
-      "unevaluatedProperties": false
-    },
-    "runFailed": {
-      "allOf": [
-        { "$ref": "#/$defs/runBase" },
-        {
-          "type": "object",
-          "required": ["error_code", "detail"],
-          "properties": {
-            "type": { "const": "run_failed" },
-            "error_code": {
-              "enum": [
-                "desktop_unavailable",
-                "authentication_failed",
-                "protocol_incompatible",
-                "navigation_timeout",
-                "navigation_error",
-                "tab_closed",
-                "content_script_unavailable",
-                "extension_unavailable",
-                "access_denied",
-                "captcha_required",
-                "login_required",
-                "selector_contract_changed",
-                "listing_identity_mismatch",
-                "malformed_response",
-                "payload_rejected",
-                "run_cancelled"
-              ]
-            },
-            "detail": { "type": "string", "minLength": 1, "maxLength": 512 }
-          }
-        }
-      ],
-      "unevaluatedProperties": false
-    },
-    "runCancelled": {
-      "allOf": [
-        { "$ref": "#/$defs/runBase" },
-        { "type": "object", "properties": { "type": { "const": "run_cancelled" } } }
-      ],
-      "unevaluatedProperties": false
+    {
+      "$ref": "#/$defs/DetailSkippedAckMessage"
     }
-  }
+  ],
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cookie-fresh.local/protocol/chrome-collector-v2.schema.json",
+  "title": "Cookie Fresh Chrome collector protocol 2.1"
 }

@@ -104,23 +104,24 @@ def test_dashboard_constructs_all_tabs_offscreen(tmp_path: Path) -> None:
     try:
         tabs = window.findChild(QTabWidget)
         assert tabs is not None
-        assert tabs.count() == 16
+        assert tabs.count() == 14
         assert tabs.tabText(0) == "Обзор"
         assert tabs.tabText(1) == "Начало работы"
         assert tabs.tabText(2) == "Выгодные"
         assert tabs.tabText(3) == "Перспективные"
         assert tabs.tabText(5) == "Мои оценки"
-        assert tabs.tabText(6) == "Персонализация"
-        assert tabs.tabText(7) == "История цен"
-        assert tabs.tabText(11) == "Настройки"
-        assert tabs.tabText(12) == "Сбор OLX"
-        collector_page = tabs.widget(12)
+        assert "Персонализация" not in [tabs.tabText(i) for i in range(tabs.count())]
+        assert "Оценка сделки" not in [tabs.tabText(i) for i in range(tabs.count())]
+        assert tabs.tabText(6) == "История цен"
+        assert tabs.tabText(9) == "Настройки"
+        assert tabs.tabText(10) == "Сбор OLX"
+        collector_page = tabs.widget(10)
         assert collector_page is not None
         assert collector_page.findChild(QScrollArea, "collectorScroll") is not None
         assert collector_page.findChild(QWidget, "collectorContent") is not None
         assert "QWidget#collectorContent" in application.styleSheet()
-        assert tabs.tabText(14) == "Конфиденциальность"
-        assert window.windowTitle() == "Cookie Fresh 0.2.2"
+        assert tabs.tabText(12) == "Конфиденциальность"
+        assert window.windowTitle() == "Cookie Fresh 0.2.3"
         visible_labels = "\n".join(label.text() for label in window.findChildren(QLabel))
         for forbidden in ("AI Laptop Hunter", "HUMAN", "Безопасный режим сбора OLX"):
             assert forbidden not in visible_labels
@@ -133,10 +134,10 @@ def test_dashboard_constructs_all_tabs_offscreen(tmp_path: Path) -> None:
         page_title = window.findChild(QLabel, "pageTitle")
         assert page_title is not None
         assert page_title.text() == "Начало работы"
-        navigation.setCurrentRow(10)
-        assert tabs.currentIndex() == 10
+        navigation.setCurrentRow(8)
+        assert tabs.currentIndex() == 8
         assert page_title.text() == "Сделки"
-        backup_page = tabs.widget(13)
+        backup_page = tabs.widget(11)
         assert backup_page is not None
         backup_buttons = {button.text() for button in backup_page.findChildren(QPushButton)}
         assert backup_buttons == {
@@ -145,7 +146,7 @@ def test_dashboard_constructs_all_tabs_offscreen(tmp_path: Path) -> None:
         window.resize(800, 600)
         window.show()
         application.processEvents()
-        for index in (6, 9, 10, 11, 12, 13, 14):
+        for index in (7, 8, 9, 10, 11, 12):
             tabs.setCurrentIndex(index)
             application.processEvents()
             page = tabs.widget(index)
@@ -161,9 +162,7 @@ def test_dashboard_constructs_all_tabs_offscreen(tmp_path: Path) -> None:
             navigation.setCurrentRow(index)
             application.processEvents()
             assert tabs.currentIndex() == index
-        navigation.setCurrentRow(6)
-        selection = window.findChild(QLabel, "personalizationSelection")
-        assert selection is not None and "повреждены" in selection.text()
+        assert window.findChild(QLabel, "personalizationSelection") is None
         assert window.grab().save(str(tmp_path / "stage10-dashboard.png"))
         hidden_events: list[bool] = []
         window.hidden_to_tray.connect(lambda: hidden_events.append(True))
@@ -175,3 +174,34 @@ def test_dashboard_constructs_all_tabs_offscreen(tmp_path: Path) -> None:
     finally:
         window.close()
         connection.close()
+
+
+def test_evaluation_refresh_bridge_runs_receiver_on_qt_thread() -> None:
+    from threading import Thread
+
+    from PySide6.QtCore import QObject, Qt, QThread, Slot
+    from PySide6.QtTest import QTest
+
+    from ai_laptop_hunter.presentation.main import _EvaluationRefreshBridge
+
+    application = QApplication.instance() or QApplication([])
+    threads: list[QThread] = []
+
+    class Receiver(QObject):
+        @Slot()
+        def refreshed(self) -> None:
+            threads.append(QThread.currentThread())
+
+    bridge = _EvaluationRefreshBridge()
+    receiver = Receiver()
+    bridge.refreshed.connect(receiver.refreshed, Qt.ConnectionType.QueuedConnection)
+    worker = Thread(target=bridge.refreshed.emit)
+    worker.start()
+    worker.join(2)
+    assert not worker.is_alive()
+    for _ in range(100):
+        application.processEvents()
+        if threads:
+            break
+        QTest.qWait(1)
+    assert threads == [application.thread()]

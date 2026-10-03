@@ -35,7 +35,9 @@ def test_collector_panel_renders_bounded_detail_progress(tmp_path: Path) -> None
         total=10,
         detail_count=3,
         planned_count=10,
-        processed_count=0,
+        processed_count=3,
+        target_processed_count=10,
+        search_pages_scanned=2,
     )
     panel = CollectorPanel(runtime)
     try:
@@ -44,7 +46,7 @@ def test_collector_panel_renders_bounded_detail_progress(tmp_path: Path) -> None
         assert progress.minimum() == 0
         assert progress.maximum() == 10
         assert progress.value() == 3
-        assert progress.format() == "Прочитано карточек: 3 из 10"
+        assert progress.format() == "Обработано новых/изменённых: 3 из 10"
         run = next(
             button
             for button in panel.findChildren(QPushButton)
@@ -76,15 +78,18 @@ def test_collector_panel_final_success_distinguishes_read_and_changed(
         detail_count=10,
         planned_count=10,
         processed_count=changed,
+        target_processed_count=10,
         exhaustion_reason="target_reached",
     )
     panel = CollectorPanel(runtime)
     try:
-        assert panel._progress.value() == 10
-        assert panel._progress.format() == "Прочитано карточек: 10 из 10"
+        assert panel._progress.value() == changed
+        assert panel._progress.format() == f"Обработано новых/изменённых: {changed} из 10"
         result = panel.findChild(QLabel, "collectorRunResult")
         assert result is not None
-        assert result.text() == f"Новых/изменённых: {changed} · Сбор завершён: цель достигнута"
+        assert result.text() == (
+            f"Обработано новых/изменённых: {changed} из 10 · Сбор завершён: цель достигнута"
+        )
         application.processEvents()
     finally:
         panel.close()
@@ -95,6 +100,7 @@ def test_collector_panel_final_success_distinguishes_read_and_changed(
     [
         ("succeeded", "results_exhausted", "доступные результаты исчерпаны"),
         ("succeeded", "request_budget_exhausted", "достигнут лимит запросов"),
+        ("succeeded", "time_budget_reached", "продолжим в следующем запуске"),
         ("failed", None, "Сбор завершился ошибкой"),
         ("cancelled", None, "Сбор отменён"),
     ],
@@ -112,14 +118,17 @@ def test_collector_panel_preserves_partial_reads_and_terminal_outcome(
         detail_count=3,
         planned_count=10,
         processed_count=1,
+        target_processed_count=10,
+        search_pages_scanned=4,
         exhaustion_reason=reason,
     )
     panel = CollectorPanel(runtime)
     try:
-        assert panel._progress.value() == 3
+        assert panel._progress.value() == 1
         assert panel._progress.maximum() == 10
-        assert panel._progress.format() == "Прочитано карточек: 3 из 10"
-        assert "Новых/изменённых: 1" in panel._run_result.text()
+        assert panel._progress.format() == "Обработано новых/изменённых: 1 из 10"
+        assert panel._pages_scanned.text() == "Просмотрено страниц выдачи: 4"
+        assert "Обработано новых/изменённых: 1 из 10" in panel._run_result.text()
         assert outcome in panel._run_result.text()
         application.processEvents()
     finally:
@@ -139,12 +148,14 @@ def test_collector_panel_read_progress_keeps_semantics_across_phases(tmp_path: P
                 total=10,
                 detail_count=read,
                 planned_count=10,
-                processed_count=0,
+                processed_count=read - 1,
+                target_processed_count=10,
             )
             panel.refresh()
-            assert panel._progress.value() == read
-            assert panel._progress.format() == f"Прочитано карточек: {read} из 10"
-            assert panel._run_result.text() == "Новых/изменённых: 0"
+            assert panel._progress.value() == read - 1
+            expected = f"Обработано новых/изменённых: {read - 1} из 10"
+            assert panel._progress.format() == expected
+            assert panel._run_result.text() == expected
         application.processEvents()
     finally:
         panel.close()
@@ -297,6 +308,35 @@ def test_collector_panel_hides_technical_error_and_unknown_state(tmp_path: Path)
         assert "unknown_state" not in panel._status.text()
         assert "Collector run city is missing" not in panel._error.text()
         assert "Причина:" in panel._error.text()
+        application.processEvents()
+    finally:
+        panel.shutdown()
+        panel.close()
+
+
+def test_collector_target_and_delay_controls_use_new_user_semantics(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    application = QApplication.instance() or QApplication([])
+    service = LocalSettingsService(Path("config/default.toml"), tmp_path / "local.toml", tmp_path)
+    runtime = ChromeCollectorRuntime(load_settings(Path("config/default.toml")), tmp_path)
+    panel = CollectorPanel(runtime, settings_service=service)
+    try:
+        assert (panel._maximum_details.minimum(), panel._maximum_details.maximum()) == (10, 100)
+        assert (panel._minimum_delay.minimum(), panel._minimum_delay.maximum()) == (3, 300)
+        assert panel._minimum_delay.value() == 3
+        panel._maximum_details.setValue(50)
+        assert panel._maximum_details.value() == 50
+        monkeypatch.setattr(QMessageBox, "information", lambda *_args, **_kwargs: None)
+        save = panel.findChild(QPushButton, "saveCollectorParameters")
+        assert save is not None
+        save.click()
+        assert service.current_automation().max_detail_pages == 50
+        assert service.current_automation().minimum_delay_seconds == 3
+        assert service.current_automation().enabled
+        labels = " ".join(label.text() for label in panel.findChildren(QLabel))
+        assert "Новых/изменённых за запуск" in labels
+        assert "Пауза между объявлениями" in labels
         application.processEvents()
     finally:
         panel.shutdown()

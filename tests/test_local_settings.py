@@ -82,11 +82,11 @@ def test_automation_can_be_enabled_and_disabled_without_approval(
     local.write_text("[desktop]\nshow_minimize_notification = false\n", encoding="utf-8")
     service = LocalSettingsService(Path("config/default.toml"), local, tmp_path)
 
-    enabled = service.save_automation(AutomationPreferences(True, 7, 20, 60))
+    enabled = service.save_automation(AutomationPreferences(True, 50, 20, 60))
 
     assert enabled.enabled is True
     assert "olx_approval" not in local.read_text(encoding="utf-8")
-    assert enabled.max_detail_pages == 7
+    assert enabled.max_detail_pages == 50
     assert enabled.minimum_delay_seconds == 20
     assert enabled.source_evidence_days == 60
     loaded = load_settings(Path("config/default.toml"), local, tmp_path)
@@ -96,7 +96,7 @@ def test_automation_can_be_enabled_and_disabled_without_approval(
     assert loaded.retention.enabled is True
     assert "show_minimize_notification = false" in local.read_text(encoding="utf-8")
 
-    disabled = service.save_automation(AutomationPreferences(False, 7, 20, 60))
+    disabled = service.save_automation(AutomationPreferences(False, 50, 20, 60))
 
     assert disabled.enabled is False
     loaded = load_settings(Path("config/default.toml"), local, tmp_path)
@@ -215,3 +215,44 @@ def test_personalization_replace_failure_preserves_original(
     replace_file.assert_called_once()
     assert local.read_bytes() == before
     assert not local.with_suffix(".candidate.toml").exists()
+
+
+def test_city_aliases_are_saved_canonically_in_owner_order(tmp_path: Path) -> None:
+
+    local = tmp_path / "local.toml"
+
+    service = LocalSettingsService(Path("config/default.toml"), local, tmp_path)
+
+    saved = service.save_search(
+        SearchPreferences(
+            15, 90, 10, ("Алмата", "алма-ата", "Аксу, Павлодарская область", "Астана")
+        )
+    )
+
+    assert saved.cities == ("Алматы", "Аксу", "Астана")
+
+    assert load_settings(Path("config/default.toml"), local, tmp_path).search.cities == saved.cities
+
+    before = local.read_bytes()
+
+    with pytest.raises(ConfigurationError, match="Madeup"):
+        service.save_search(SearchPreferences(15, 90, 10, ("Madeup",)))
+
+    assert local.read_bytes() == before
+
+
+def test_legacy_delay_is_preserved_but_normal_delay_is_separate(tmp_path: Path) -> None:
+
+    local = tmp_path / "local.toml"
+
+    local.write_text("[chrome_collector]\nminimum_delay_ms = 10000\n", encoding="utf-8")
+
+    service = LocalSettingsService(Path("config/default.toml"), local, tmp_path)
+
+    assert service.current_automation().minimum_delay_seconds == 3
+
+    service.save_automation(AutomationPreferences(True, 50, 3, 90))
+
+    assert "minimum_delay_ms = 10000" in local.read_text(encoding="utf-8")
+
+    assert "inter_detail_delay_ms = 3000" in local.read_text(encoding="utf-8")

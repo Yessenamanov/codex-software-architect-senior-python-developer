@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from contextlib import suppress
 from datetime import UTC, datetime, timedelta
 
 from ai_laptop_hunter.application.collector_run import (
@@ -46,10 +47,11 @@ class ChromeCollectorRunService:
         self,
         searches: tuple[SearchDefinition, ...],
         *,
-        run_timeout_seconds: int = 300,
+        run_timeout_seconds: int = 1800,
         max_detail_pages: int = 10,
         navigation_timeout_ms: int = 30_000,
-        minimum_delay_ms: int = 2_000,
+        minimum_delay_ms: int = 3_000,
+        backfill_start_page: int = 2,
     ) -> CollectorRunSnapshot:
         if run_timeout_seconds <= 0:
             raise ValueError("Collection run timeout must be positive")
@@ -63,6 +65,7 @@ class ChromeCollectorRunService:
                 max_detail_pages=max_detail_pages,
                 navigation_timeout_ms=navigation_timeout_ms,
                 minimum_delay_ms=minimum_delay_ms,
+                backfill_start_page=backfill_start_page,
             )
             try:
                 await self._server.send(request)
@@ -77,10 +80,12 @@ class ChromeCollectorRunService:
                         self._coordinator.abort_active("desktop_unavailable", detail)
                         raise ConnectionError(detail)
                     if loop.time() >= deadline:
-                        await self._cancel_after_timeout()
-                        detail = "Chrome collection run exceeded its deadline"
-                        self._coordinator.abort_active("navigation_timeout", detail)
-                        raise TimeoutError(detail)
+                        cancel_request = self._coordinator.create_cancel_request()
+                        completed = self._coordinator.complete_time_budget()
+                        # Completed work survives best-effort timeout cancellation.
+                        with suppress(ConnectionError):
+                            await self._server.send(cancel_request)
+                        return completed
                     await asyncio.sleep(0.05)
             except asyncio.CancelledError:
                 self._coordinator.cancel_active()

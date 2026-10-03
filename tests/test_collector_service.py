@@ -1,6 +1,7 @@
 import asyncio
 import json
 import socket
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -18,6 +19,8 @@ from ai_laptop_hunter.infrastructure.collector.protocol import (
     RunCompletedMessage,
     RunStartedMessage,
     SearchDefinition,
+    SearchPageCompleteMessage,
+    SearchPageVerifiedMessage,
     ServerMessage,
     SummaryPhaseCompleteMessage,
 )
@@ -47,7 +50,10 @@ async def _exercise_three_runs(tmp_path: Path, port: int) -> None:
     store = PairingTokenStore(tmp_path / "pairing.json")
     connection = initialize_database(tmp_path / "application.sqlite3")
     repository = SQLiteListingRepository(connection)
-    coordinator = CollectorRunCoordinator(repository, IngestOlxListing(repository))
+    coordinator = CollectorRunCoordinator(
+        repository, IngestOlxListing(repository),
+        clock=lambda: datetime(2026, 9, 7, 9, 30, tzinfo=UTC),
+    )
 
     async def handle(message: ClientMessage) -> ServerMessage | None:
         return coordinator.handle(message)
@@ -74,15 +80,15 @@ async def _exercise_three_runs(tmp_path: Path, port: int) -> None:
                 json.dumps(
                     {
                         "type": "hello",
-                        "protocol_version": "2.0",
+                        "protocol_version": "2.1",
                         "request_id": "hello-one",
                         "extension_id": extension_id,
-                        "client_version": "0.2.3",
-                        "collector_contract_version": "summary-detail-plan-v1",
-                        "client_build_id": "cookie-fresh-collector-0.2.3-plan-v1",
+                        "client_version": "0.2.4",
+                        "collector_contract_version": "summary-detail-plan-v2",
+                        "client_build_id": "cookie-fresh-collector-0.2.4-plan-v2",
                         "capabilities": [
-                            "summary_phase", "ordered_detail_plan", "strict_detail_plan"
-                        ],
+                            "summary_phase", "ordered_detail_plan", "multi_page_discovery",
+                         "skippable_detail", "private_scope_verified", "separate_budgets"],
                         "token": store.load_or_create().get_secret_value(),
                     }
                 )
@@ -97,7 +103,7 @@ async def _exercise_three_runs(tmp_path: Path, port: int) -> None:
                     (
                         SearchDefinition(
                             search_id="notebooks",
-                            url="https://www.olx.kz/list/q-notebook/",
+                            url="https://www.olx.kz/list/q-notebook/?search%5Bprivate_business%5D=private",
                         ),
                     ),
                     run_timeout_seconds=5,
@@ -119,10 +125,13 @@ async def _exercise_three_runs(tmp_path: Path, port: int) -> None:
 async def _exercise_disconnect_recovery(tmp_path: Path) -> None:
     connection = initialize_database(tmp_path / "disconnect.sqlite3")
     repository = SQLiteListingRepository(connection)
-    coordinator = CollectorRunCoordinator(repository, IngestOlxListing(repository))
+    coordinator = CollectorRunCoordinator(
+        repository, IngestOlxListing(repository),
+        clock=lambda: datetime(2026, 9, 7, 9, 30, tzinfo=UTC),
+    )
     server = _FakeServer()
     service = ChromeCollectorRunService(server, coordinator)  # type: ignore[arg-type]
-    searches = (SearchDefinition(search_id="notebooks", url="https://www.olx.kz/list/"),)
+    searches = (SearchDefinition(search_id="notebooks", url="https://www.olx.kz/list/?search%5Bprivate_business%5D=private"),)
 
     first = asyncio.create_task(
         service.run_once(searches, run_timeout_seconds=5, max_detail_pages=1)
@@ -157,6 +166,18 @@ async def _exercise_disconnect_recovery(tmp_path: Path) -> None:
             run_id=second_request.run_id,
         )
     )
+    coordinator.handle(SearchPageVerifiedMessage(
+        type="search_page_verified", protocol_version=PROTOCOL_VERSION,
+        request_id="second-page", run_id=second_request.run_id,
+        search_id="notebooks", page_number=1,
+        page_url="https://www.olx.kz/list/?search%5Bprivate_business%5D=private",
+        private_active=True, business_active=False, all_active=False,
+    ))
+    coordinator.handle(SearchPageCompleteMessage(
+        type="search_page_complete", protocol_version=PROTOCOL_VERSION,
+        request_id="second-page-complete", run_id=second_request.run_id,
+        page_number=1, discovered_count=0, has_next_page=False,
+    ))
     coordinator.handle(
         SummaryPhaseCompleteMessage(
             type="summary_phase_complete", protocol_version=PROTOCOL_VERSION,
@@ -169,13 +190,15 @@ async def _exercise_disconnect_recovery(tmp_path: Path) -> None:
             protocol_version=PROTOCOL_VERSION,
             request_id="second-completed",
             run_id=second_request.run_id,
-            discovered_count=0,
+            summaries_discovered=0,
             planned_count=0,
-            detail_count=0,
+            detail_accepted_count=0,
             processed_count=0,
-            detail_budget=1,
+            target_processed_count=1,
             exhaustion_reason="results_exhausted",
-        )
+            search_pages_scanned=1, candidate_count=0,
+        detail_attempt_count=0, detail_skipped_count=0,
+    )
     )
     assert (await second).state == "completed"
     connection.close()
@@ -185,8 +208,13 @@ async def _simulate_extension_run(websocket: Any, index: int, price: str) -> int
     request = json.loads(await websocket.recv())
     assert request["type"] == "run_requested"
     run_id = request["run_id"]
-    target = int(request["max_detail_pages"])
+    target = int(request["target_processed_count"])
     await _send(websocket, "run_started", f"started-{index}", run_id)
+    await _send(
+        websocket, "search_page_verified", f"verified-{index}", run_id,
+        search_id="notebooks", page_number=1, page_url=request["searches"][0]["url"],
+        private_active=True, business_active=False, all_active=False,
+    )
     listing = {
         "listing_id": "fixture1",
         "listing_url": "https://www.olx.kz/d/obyavlenie/example-IDfixture1.html",
@@ -201,23 +229,31 @@ async def _simulate_extension_run(websocket: Any, index: int, price: str) -> int
         f"summary-{index}",
         run_id,
         search_id="notebooks",
-        parser_contract_version="olx.kz-2026-09-08.1",
+        parser_contract_version="olx.kz-2026-10-03.1",
         observed_at="2026-09-07T09:30:00Z",
         listing=listing,
     )
     acknowledgement = json.loads(await websocket.recv())
     assert acknowledgement["type"] == "summary_ack"
+    await _send(
+        websocket, "search_page_complete", f"page-complete-{index}", run_id,
+        page_number=1, discovered_count=1, has_next_page=False,
+    )
     await _send(websocket, "summary_phase_complete", f"phase-{index}", run_id, discovered_count=1)
     plan = json.loads(await websocket.recv())
     assert plan["type"] == "detail_plan"
     detail_count = len(plan["listing_ids"])
     if detail_count:
         await _send(
+            websocket, "detail_attempt_started", f"attempt-{index}", run_id,
+            listing_id=listing["listing_id"], attempt_number=1,
+        )
+        await _send(
             websocket,
             "listing_detail",
             f"detail-{index}",
             run_id,
-            parser_contract_version="olx.kz-2026-09-08.1",
+            parser_contract_version="olx.kz-2026-10-03.1",
             observed_at="2026-09-07T09:30:00Z",
             listing={
                 "listing_id": listing["listing_id"],
@@ -239,11 +275,11 @@ async def _simulate_extension_run(websocket: Any, index: int, price: str) -> int
         "run_completed",
         f"completed-{index}",
         run_id,
-        discovered_count=1,
-        planned_count=detail_count,
-        detail_count=detail_count,
-        processed_count=processed_count,
-        detail_budget=target,
+        search_pages_scanned=1, summaries_discovered=1,
+        candidate_count=detail_count, planned_count=detail_count,
+        detail_attempt_count=detail_count, detail_accepted_count=detail_count,
+        detail_skipped_count=0, processed_count=processed_count,
+        target_processed_count=target,
         exhaustion_reason=("target_reached" if detail_count == target else "results_exhausted"),
     )
     return detail_count
@@ -260,7 +296,7 @@ async def _send(
         json.dumps(
             {
                 "type": message_type,
-                "protocol_version": "2.0",
+                "protocol_version": "2.1",
                 "request_id": request_id,
                 "run_id": run_id,
                 **fields,
@@ -292,3 +328,49 @@ class _FakeServer:
         if not self.connected:
             raise ConnectionError("not connected")
         self.sent.append(message)
+
+
+def test_overall_time_budget_preserves_successful_prefix_as_partial_completion(
+    tmp_path: Path,
+) -> None:
+    asyncio.run(_exercise_partial_completion(tmp_path))
+
+
+async def _exercise_partial_completion(tmp_path: Path) -> None:
+    from test_collector_run import _attempt, _deliver_detail, _detail, _page, _plan, _summary
+
+    connection = initialize_database(tmp_path / "service-partial.sqlite3")
+    repository = SQLiteListingRepository(connection)
+    coordinator = CollectorRunCoordinator(
+        repository, IngestOlxListing(repository),
+        clock=lambda: datetime(2026, 9, 7, 9, 30, tzinfo=UTC),
+    )
+    server = _FakeServer()
+    service = ChromeCollectorRunService(server, coordinator)  # type: ignore[arg-type]
+    searches = (SearchDefinition(
+        search_id="notebooks", url="https://www.olx.kz/list/q-notebook/?search[private_business]=private",
+    ),)
+    try:
+        task = asyncio.create_task(service.run_once(
+            searches, run_timeout_seconds=1, max_detail_pages=2,
+        ))
+        await _wait_until(lambda: len(server.sent) == 1)
+        run_id = server.sent[0].run_id
+        coordinator.handle(RunStartedMessage(
+            type="run_started", protocol_version=PROTOCOL_VERSION,
+            request_id="partial-started", run_id=run_id,
+        ))
+        coordinator.handle(_page(run_id, 1))
+        for listing_id in ("fixture1", "fixture2"):
+            coordinator.handle(_summary(run_id, "100000 тг.", listing_id))
+        _plan(coordinator, run_id, 2)
+        _deliver_detail(coordinator, _detail(run_id, "100000 тг."))
+        _attempt(coordinator, run_id, "fixture2")
+        result = await task
+        assert result.state == "completed" and result.exhaustion_reason == "time_budget_reached"
+        assert result.processed_count == result.detail_accepted_count == 1
+        assert result.detail_attempt_count == 2 and result.detail_skipped_count == 0
+        assert server.sent[-1].type == "cancel_run"
+        assert connection.execute("SELECT COUNT(*) FROM advertisements").fetchone() == (1,)
+    finally:
+        connection.close()

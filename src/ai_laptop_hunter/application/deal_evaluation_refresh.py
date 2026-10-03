@@ -34,7 +34,7 @@ from ai_laptop_hunter.infrastructure.static_knowledge.deal_policy_json import lo
 from ai_laptop_hunter.infrastructure.static_knowledge.hardware_json import load_hardware_catalog
 
 LOGGER = logging.getLogger(__name__)
-EVALUATOR_VERSION = "stage7a.1.0.0"
+EVALUATOR_VERSION = "private-source.1.0.0"
 
 
 class RefreshDealEvaluations:
@@ -191,6 +191,7 @@ def _evaluation_evidence(
             "summary_catalog_version": source.summary_catalog_version,
             "summary_knowledge_version": source.summary_knowledge_version,
             "summary_evidence_quality": source.summary_evidence_quality,
+            "source_scope": source.source_scope,
         },
         "condition": {
             "signals": candidate.condition_signals,
@@ -212,7 +213,9 @@ def _evaluation_evidence(
             "seller_type": seller.seller_type,
             "commercial_score": seller.commercial_score,
             "commercial_confidence": seller.commercial_confidence,
-            "confidence_threshold": seller_confidence_threshold,
+            "confidence_threshold": (
+                None if source.source_scope == "private_verified" else seller_confidence_threshold
+            ),
         },
         "market_estimate": (
             None if candidate.quick_sale_estimate is None else asdict(candidate.quick_sale_estimate)
@@ -246,6 +249,8 @@ def _current_condition(source: EvaluationInput) -> ConditionProjection:
 
 
 def _current_seller_risk(source: EvaluationInput, threshold: float | None) -> SellerRiskProjection:
+    if source.source_scope == "private_verified":
+        return SellerRiskProjection("low", "private_verified", None, None, None)
     if threshold is None:
         return SellerRiskProjection(
             "unknown",

@@ -87,7 +87,14 @@ class TelegramDeliveryRuntime:
     def credentials_changed(self) -> None:
         """Wake delivery and retry terminal Telegram failures after verified setup."""
         self._credentials_changed.set()
+        self._replace_snapshot(state="ready", configured=True)
         self._wake_requested.set()
+
+    def report_test_result(self, state: str) -> None:
+        """Reflect a direct user test without touching durable notification intents."""
+        if state not in {"ready", "retrying", "reconnect_required"}:
+            raise ValueError("Unsupported Telegram test state")
+        self._replace_snapshot(state=state, configured=True)
 
     def stop(self, timeout: float = 20) -> None:
         self._stop_requested.set()
@@ -133,6 +140,9 @@ class TelegramDeliveryRuntime:
                 return
             if credentials_changed:
                 repository.retry_failed_telegram()
+            elif self.snapshot().state == "reconnect_required" or repository.has_failed_telegram():
+                self._replace_snapshot(state="reconnect_required", configured=True)
+                return
             summary = TelegramNotificationDispatcher(
                 repository,
                 self._client,
@@ -140,7 +150,8 @@ class TelegramDeliveryRuntime:
                 batch_limit=self._batch_limit,
             ).deliver_pending()
             current = self.snapshot()
-            state = "retrying" if summary.deferred else "ready"
+            state = ("reconnect_required" if summary.failed else
+                     "retrying" if summary.deferred else "ready")
             error = "Telegram rejected one or more queued notifications" if summary.failed else None
             self._replace_snapshot(
                 state=state,

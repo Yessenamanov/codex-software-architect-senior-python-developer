@@ -1,9 +1,9 @@
 import type { ListingDetailRecord, ListingSummaryRecord } from "./olx_extractor.js";
 
-export const PROTOCOL_VERSION = "2.0" as const;
-export const COLLECTOR_CONTRACT_VERSION = "summary-detail-plan-v1" as const;
-export const COLLECTOR_BUILD_ID = "cookie-fresh-collector-0.2.3-plan-v1" as const;
-export const COLLECTOR_CAPABILITIES = ["summary_phase", "ordered_detail_plan", "strict_detail_plan"] as const;
+export const PROTOCOL_VERSION = "2.1" as const;
+export const COLLECTOR_CONTRACT_VERSION = "summary-detail-plan-v2" as const;
+export const COLLECTOR_BUILD_ID = "cookie-fresh-collector-0.2.4-plan-v2" as const;
+export const COLLECTOR_CAPABILITIES = ["summary_phase", "ordered_detail_plan", "multi_page_discovery", "skippable_detail", "private_scope_verified", "separate_budgets"] as const;
 export const SERVER_URL = "ws://127.0.0.1:17654" as const;
 
 export type CollectorErrorCode =
@@ -23,12 +23,15 @@ export type CollectorErrorCode =
   | "listing_identity_mismatch"
   | "malformed_response"
   | "payload_rejected"
-  | "run_cancelled";
+  | "run_cancelled"
+  | "private_scope_unverified"
+  | "seller_scope_mismatch";
 
 export type ExhaustionReason =
   | "target_reached"
   | "results_exhausted"
-  | "request_budget_exhausted";
+  | "request_budget_exhausted"
+  | "time_budget_reached";
 
 interface Message {
   protocol_version: typeof PROTOCOL_VERSION;
@@ -42,7 +45,7 @@ interface RunMessage extends Message {
 export interface HelloMessage extends Message {
   type: "hello";
   extension_id: string;
-  client_version: "0.2.3";
+  client_version: "0.2.4";
   collector_contract_version: typeof COLLECTOR_CONTRACT_VERSION;
   client_build_id: typeof COLLECTOR_BUILD_ID;
   capabilities: string[];
@@ -71,9 +74,12 @@ export interface RunRequestedMessage extends RunMessage {
   type: "run_requested";
   searches: SearchDefinition[];
   deadline: string;
-  max_detail_pages: number;
+  target_processed_count: number;
+  max_detail_attempts: number;
+  max_search_pages: number;
+  backfill_start_page: number;
   navigation_timeout_ms: number;
-  minimum_delay_ms: number;
+  inter_detail_delay_ms: number;
 }
 
 export interface CancelRunMessage extends RunMessage {
@@ -84,13 +90,15 @@ export interface SummaryAckMessage extends RunMessage {
   type: "summary_ack";
   reply_to: string;
   listing_id: string;
+  candidate_count: number;
 }
 
 export interface DetailPlanMessage extends RunMessage {
   type: "detail_plan";
   reply_to: string;
   listing_ids: string[];
-  detail_budget: number;
+  target_processed_count: number;
+  max_detail_attempts: number;
 }
 
 export interface ListingAcceptedMessage extends RunMessage {
@@ -110,7 +118,50 @@ export type ServerMessage =
   | CancelRunMessage
   | SummaryAckMessage
   | DetailPlanMessage
-  | ListingAcceptedMessage;
+  | ListingAcceptedMessage
+  | DetailSkippedAckMessage;
+
+export interface DetailSkippedAckMessage extends RunMessage {
+  type: "detail_skipped_ack";
+  reply_to: string;
+  listing_id: string;
+}
+
+export interface DetailSkippedMessage extends RunMessage {
+  type: "detail_skipped";
+  listing_id: string;
+  reason: "listing_removed" | "navigation_unavailable";
+  result_code: "listing_removed" | "navigation_timeout" | "navigation_error" | "tab_closed" | "content_script_unavailable";
+  navigation_attempt_count: number;
+}
+
+export interface DetailAttemptStartedMessage extends RunMessage {
+  type: "detail_attempt_started";
+  listing_id: string;
+  attempt_number: number;
+}
+
+export interface SellerScopeMismatchMessage extends RunMessage {
+  type: "seller_scope_mismatch";
+  listing_id: string;
+}
+
+export interface SearchPageVerifiedMessage extends RunMessage {
+  type: "search_page_verified";
+  search_id: string;
+  page_number: number;
+  page_url: string;
+  private_active: true;
+  business_active: false;
+  all_active: false;
+}
+
+export interface SearchPageCompleteMessage extends RunMessage {
+  type: "search_page_complete";
+  page_number: number;
+  discovered_count: number;
+  has_next_page: boolean;
+}
 
 export interface RunStartedMessage extends RunMessage {
   type: "run_started";
@@ -134,25 +185,28 @@ export interface ListingDetailMessage extends RunMessage {
   parser_contract_version: string;
   observed_at: string;
   listing: Omit<ListingDetailRecord, "kind" | "parser_contract_version" | "observed_at">;
+  navigation_attempt_count: number;
 }
 
-export interface RunProgressMessage extends RunMessage {
+export interface RunCounters extends RunMessage {
+  search_pages_scanned: number;
+  summaries_discovered: number;
+  candidate_count: number;
+  planned_count: number;
+  detail_attempt_count: number;
+  detail_accepted_count: number;
+  detail_skipped_count: number;
+  processed_count: number;
+  target_processed_count: number;
+}
+
+export interface RunProgressMessage extends RunCounters {
   type: "run_progress";
   phase: "summary" | "detail" | "ingestion";
-  discovered_count: number;
-  planned_count: number;
-  detail_count: number;
-  processed_count: number;
-  detail_budget: number;
 }
 
-export interface RunCompletedMessage extends RunMessage {
+export interface RunCompletedMessage extends RunCounters {
   type: "run_completed";
-  discovered_count: number;
-  planned_count: number;
-  detail_count: number;
-  processed_count: number;
-  detail_budget: number;
   exhaustion_reason: ExhaustionReason;
 }
 
@@ -171,6 +225,11 @@ export type ClientRunMessage =
   | ListingSummaryMessage
   | SummaryPhaseCompleteMessage
   | ListingDetailMessage
+  | DetailSkippedMessage
+  | DetailAttemptStartedMessage
+  | SellerScopeMismatchMessage
+  | SearchPageVerifiedMessage
+  | SearchPageCompleteMessage
   | RunProgressMessage
   | RunCompletedMessage
   | RunFailedMessage
@@ -188,7 +247,7 @@ export function buildHello(
   if (token.length < 32) {
     throw new Error("Pairing token is too short");
   }
-  if (clientVersion !== "0.2.3") {
+  if (clientVersion !== "0.2.4") {
     throw new Error("Incompatible collector client version");
   }
   return {
@@ -235,16 +294,25 @@ export function parseServerMessage(raw: string): ServerMessage {
         "run_id",
         "reply_to",
         "listing_id",
+        "candidate_count",
       );
       requireRunId(message);
       requireBoundedString(message, "reply_to", 128);
       requireBoundedString(message, "listing_id", 64);
+      boundedInteger(message, "candidate_count", 0, 10_000);
       return message as unknown as SummaryAckMessage;
-    case "detail_plan":
-      requireOnlyKeys(message, "type", "protocol_version", "request_id", "run_id", "reply_to", "listing_ids", "detail_budget");
+    case "detail_skipped_ack":
+      requireOnlyKeys(message, "type", "protocol_version", "request_id", "run_id", "reply_to", "listing_id");
       requireRunId(message);
       requireBoundedString(message, "reply_to", 128);
-      const detailBudget = boundedInteger(message, "detail_budget", 1, 200);
+      requireBoundedString(message, "listing_id", 64);
+      return message as unknown as DetailSkippedAckMessage;
+    case "detail_plan":
+      requireOnlyKeys(message, "type", "protocol_version", "request_id", "run_id", "reply_to", "listing_ids", "target_processed_count", "max_detail_attempts");
+      requireRunId(message);
+      requireBoundedString(message, "reply_to", 128);
+      const detailBudget = boundedInteger(message, "max_detail_attempts", 1, 202);
+      boundedInteger(message, "target_processed_count", 1, 100);
       if (!Array.isArray(message.listing_ids) || message.listing_ids.length > detailBudget) {
         throw new Error("Invalid collector detail plan");
       }
@@ -295,9 +363,12 @@ function parseRunRequested(message: Record<string, unknown>): RunRequestedMessag
     "run_id",
     "searches",
     "deadline",
-    "max_detail_pages",
+    "target_processed_count",
+    "max_detail_attempts",
+    "max_search_pages",
+    "backfill_start_page",
     "navigation_timeout_ms",
-    "minimum_delay_ms",
+    "inter_detail_delay_ms",
   );
   requireRunId(message);
   const rawDeadline = requireString(message, "deadline");
@@ -320,10 +391,17 @@ function parseRunRequested(message: Record<string, unknown>): RunRequestedMessag
     if (url.protocol !== "https:" || url.hostname !== "www.olx.kz" || url.username || url.password) {
       throw new Error("Invalid OLX search origin");
     }
+    if (url.searchParams.getAll("search[private_business]").join(",") !== "private") {
+      throw new Error("OLX private search scope is required");
+    }
   }
-  boundedInteger(message, "max_detail_pages", 1, 200);
+  const target = boundedInteger(message, "target_processed_count", 1, 100);
+  const attempts = boundedInteger(message, "max_detail_attempts", 1, 202);
+  if (attempts < target) throw new Error("Detail attempt budget is below processed target");
+  boundedInteger(message, "max_search_pages", 1, 12);
+  boundedInteger(message, "backfill_start_page", 2, 10_000);
   boundedInteger(message, "navigation_timeout_ms", 5_000, 120_000);
-  boundedInteger(message, "minimum_delay_ms", 0, 300_000);
+  boundedInteger(message, "inter_detail_delay_ms", 0, 300_000);
   return message as unknown as RunRequestedMessage;
 }
 

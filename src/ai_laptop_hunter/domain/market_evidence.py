@@ -8,6 +8,7 @@ from typing import Literal
 
 EvidenceQuality = Literal["exact_summary", "partial_summary", "detail_confirmed", "ambiguous"]
 SourceKind = Literal["active_asking_price", "eligible_user_closed_sold_deal"]
+SourceScope = Literal["legacy_unverified", "private_verified"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -65,3 +66,4 @@ class SummaryMarketObservation:
     search_maximum_price_minor: int | None
     search_bounds_known: bool
     bounded_newest_first: bool
+    source_scope: SourceScope = "legacy_unverified"

@@ -412,12 +412,12 @@ def test_frozen_economics_market_hardware_condition_seller_extracted(
     assert features.condition_conflicts == ("weak_battery",)
     assert features.condition_confidence == evidence["condition"]["confidence"]
     assert (features.seller_type, features.commercial_score, features.commercial_confidence) == (
-        "private",
-        15,
-        0.95,
+        None,
+        None,
+        None,
     )
     assert features.seller_risk == evidence["seller"]["risk"]
-    assert features.city_key == "экибастуз" and features.summary_evidence_quality == "exact_summary"
+    assert features.city_key == "ekibastuz" and features.summary_evidence_quality == "exact_summary"
 
 
 def test_explicit_unknowns_do_not_become_zero_or_imputed(database: sqlite3.Connection) -> None:
@@ -432,6 +432,7 @@ def test_explicit_unknowns_do_not_become_zero_or_imputed(database: sqlite3.Conne
     ):
         output[name] = None
     evidence["candidate"]["asking_price_minor"] = None
+    evidence["candidate"]["source_scope"] = "legacy_unverified"
     evidence["market_estimate"] = None
     evidence["candidate"]["hardware"] = dict.fromkeys(asdict(HARDWARE))
     evidence["seller"].update(

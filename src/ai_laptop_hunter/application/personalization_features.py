@@ -66,6 +66,15 @@ def extract_personalization_features(
     hardware = _mapping(candidate, "hardware")
     condition = _mapping(evidence, "condition")
     seller = _mapping(evidence, "seller")
+    private_verified = candidate.get("source_scope") == "private_verified"
+    if private_verified and (
+        seller.get("risk") != "low"
+        or seller.get("risk_source") != "private_verified"
+        or any(seller.get(key) is not None for key in (
+            "seller_type", "commercial_score", "commercial_confidence"
+        ))
+    ):
+        raise InvalidPersonalizationEvidence("nonneutral_private_seller_evidence")
     market_value = _value(evidence, "market_estimate")
     market = None if market_value is None else _mapping(evidence, "market_estimate")
     if candidate.get("economic_currency_code") != "KZT" or candidate.get("price_unit") != "minor":

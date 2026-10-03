@@ -13,7 +13,9 @@ export type BrowserCollectionErrorCode =
   | "listing_removed"
   | "selector_contract_changed"
   | "listing_identity_mismatch"
-  | "malformed_response";
+  | "malformed_response"
+  | "private_scope_unverified"
+  | "seller_scope_mismatch";
 
 export class BrowserCollectionError extends Error {
   constructor(
@@ -36,6 +38,7 @@ interface ExtractionResponse {
   extraction?: PageExtraction;
   code?: BrowserCollectionErrorCode;
   detail?: string;
+  dom_pending?: boolean;
 }
 
 interface ReadyResponse {
@@ -135,7 +138,9 @@ async function waitForListingDom(
       lastError = new BrowserCollectionError(
         response.code ?? "selector_contract_changed", response.detail ?? "OLX extraction failed",
       );
-      if (lastError.code !== "selector_contract_changed") throw lastError;
+      const pendingPrivateControls = lastError.code === "private_scope_unverified"
+        && response.dom_pending === true;
+      if (lastError.code !== "selector_contract_changed" && !pendingPrivateControls) throw lastError;
       empty = undefined;
       emptySamples = 0;
       emptySince = undefined;

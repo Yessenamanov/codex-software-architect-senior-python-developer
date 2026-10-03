@@ -3,8 +3,26 @@
     "source_host": "www.olx.kz",
     "captured_at": "2026-09-07",
     "sanitized": true,
-    "removed": ["seller identity", "seller profile", "phone", "location", "real listing ID", "real photos"],
-    "observed_selectors": ["offer_title", "ad-price-container", "ad_description", "ad-posted-at", "ad-photo", "swiper-image"]
+    "removed": [
+      "seller identity",
+      "seller profile",
+      "phone",
+      "location",
+      "real listing ID",
+      "real photos"
+    ],
+    "observed_selectors": [
+      "offer_title",
+      "ad-price-container",
+      "ad_description",
+      "ad-posted-at",
+      "ad-photo",
+      "swiper-image",
+      "ad-parameters-container",
+      "user-profile-user-name"
+    ],
+    "seller_contract_captured_at": "2026-10-03",
+    "seller_contract_evidence": "Verified ad-parameters p account type and user-profile-user-name; display name replaced by neutral fixture text."
   },
   "page": {
     "url": "https://www.olx.kz/d/obyavlenie/example-notebook-one-IDfixture1.html",
@@ -12,14 +30,55 @@
     "body_text": "Example Notebook One description",
     "text": "",
     "selectors": {
-      "[data-testid=\"offer_title\"]": [{ "text": "Example Notebook One" }],
-      "[data-testid=\"ad-price-container\"]": [{ "text": "175 000 KZT" }],
-      "[data-testid=\"ad_description\"]": [{ "text": "ОПИСАНИЕ Intel Core i5, 16 GB RAM, 512 GB SSD." }],
-      "[data-testid=\"ad-posted-at\"]": [{ "text": "Published 7 September 2026" }],
+      "[data-testid=\"offer_title\"]": [
+        {
+          "text": "Example Notebook One"
+        }
+      ],
+      "[data-testid=\"ad-price-container\"]": [
+        {
+          "text": "175 000 KZT"
+        }
+      ],
+      "[data-testid=\"ad_description\"]": [
+        {
+          "text": "ОПИСАНИЕ Intel Core i5, 16 GB RAM, 512 GB SSD."
+        }
+      ],
+      "[data-testid=\"ad-posted-at\"]": [
+        {
+          "text": "Published 7 September 2026"
+        }
+      ],
       "[data-testid=\"ad-photo\"] img": [
-        { "attributes": { "src": "https://fixture.apollo.olxcdn.com/notebook-one-1.jpg" } },
-        { "attributes": { "src": "https://fixture.apollo.olxcdn.com/notebook-one-2.jpg" } },
-        { "attributes": { "src": "https://fixture.apollo.olxcdn.com/notebook-one-2.jpg" } }
+        {
+          "attributes": {
+            "src": "https://fixture.apollo.olxcdn.com/notebook-one-1.jpg"
+          }
+        },
+        {
+          "attributes": {
+            "src": "https://fixture.apollo.olxcdn.com/notebook-one-2.jpg"
+          }
+        },
+        {
+          "attributes": {
+            "src": "https://fixture.apollo.olxcdn.com/notebook-one-2.jpg"
+          }
+        }
+      ],
+      "[data-testid=\"ad-parameters-container\"] p": [
+        {
+          "text": "Частное лицо"
+        },
+        {
+          "text": "Б/у"
+        }
+      ],
+      "[data-testid=\"user-profile-user-name\"]": [
+        {
+          "text": "Example Seller"
+        }
       ]
     }
   }

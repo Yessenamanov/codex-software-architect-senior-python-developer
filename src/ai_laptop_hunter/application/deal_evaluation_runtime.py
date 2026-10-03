@@ -37,6 +37,7 @@ class DealEvaluationRuntime:
         seller_confidence_threshold: float | None = None,
         on_notifications_created: Callable[[], None] | None = None,
         application_data: Path | None = None,
+        on_evaluations_refreshed: Callable[[], None] | None = None,
     ) -> None:
         self._database_path = database_path
         self._policy_path = policy_path
@@ -44,6 +45,7 @@ class DealEvaluationRuntime:
         self._seller_confidence_threshold = seller_confidence_threshold
         self._on_notifications_created = on_notifications_created
         self._application_data = application_data
+        self._on_evaluations_refreshed = on_evaluations_refreshed
         self._cities = tuple(
             sorted({normalize_city(city) for city in enabled_cities if normalize_city(city)})
         )
@@ -106,14 +108,22 @@ class DealEvaluationRuntime:
                     cities = self._cities
                 try:
                     refresh.execute(enabled_cities=cities, as_of=datetime.now(UTC))
+                except Exception:
+                    LOGGER.exception("Deal evaluation refresh failed; prior history remains valid")
+                    continue
+                if self._on_evaluations_refreshed is not None:
+                    try:
+                        self._on_evaluations_refreshed()
+                    except Exception:
+                        LOGGER.exception("Deal evaluation completion callback failed")
+                try:
                     if (
                         refresh.reconcile_notifications(datetime.now(UTC))
                         and self._on_notifications_created is not None
                     ):
                         self._on_notifications_created()
                 except Exception:
-                    LOGGER.exception("Deal evaluation refresh failed; prior history remains valid")
-                    continue
+                    LOGGER.exception("Deal notification reconciliation failed")
                 # Deterministic persistence/notifications finish first. No shadow result
                 # is returned to refresh, ordering, collection, or notification consumers.
                 if shadow is not None:

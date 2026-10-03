@@ -141,7 +141,7 @@ def test_cancel_while_paused_clears_queued_run(tmp_path: Path) -> None:
     assert not runtime._run_requested.is_set()
 
 
-def test_request_during_active_run_coalesces_one_future_run(tmp_path: Path) -> None:
+def test_request_during_active_run_drops_automatic_triggers(tmp_path: Path) -> None:
     base = load_settings(Path("config/default.toml"), data_root=tmp_path)
     settings = replace(
         base,
@@ -155,7 +155,7 @@ def test_request_during_active_run_coalesces_one_future_run(tmp_path: Path) -> N
     runtime.request_run()
     runtime.request_run()
 
-    assert runtime._run_requested.is_set()
+    assert not runtime._run_requested.is_set()
     assert work.events == []
 
 
@@ -363,6 +363,7 @@ async def _finish_run(
         "max_detail_pages": settings.chrome_collector.max_detail_pages,
         "navigation_timeout_ms": settings.chrome_collector.navigation_timeout_ms,
         "minimum_delay_ms": settings.chrome_collector.minimum_delay_ms,
+        "backfill_start_page": 2,
     }
     return cast(tuple[SearchDefinition, ...], service.run_once.call_args.args[0])
 
@@ -435,7 +436,7 @@ def test_restart_and_pause_resume_cancel_preserve_rotation(tmp_path: Path) -> No
         (("Астана", "Экибастуз", "Павлодар"), "Экибастуз", "Павлодар"),
         (("Экибастуз", "Павлодар", "Астана"), "Павлодар", "Астана"),
         (("Экибастуз", "Астана"), "  ЭКИБАСТУЗ  ", "Астана"),
-        (("  Экибастуз  ",), "ЭКИБАСТУЗ", "  Экибастуз  "),
+        (("  Экибастуз  ",), "ЭКИБАСТУЗ", "Экибастуз"),
         (("Экибастуз", "Астана"), None, "Экибастуз"),
     ],
 )
@@ -513,7 +514,7 @@ def test_settings_changed_during_run_do_not_change_persisted_run_city(tmp_path: 
         await runtime._active_run
         runtime._observe_active_run(cast(ChromeCollectorLoopbackServer, Mock(connected=True)))
         coordinator.update_filters.assert_called_once_with(
-            allowed_cities=settings.search.cities,
+            allowed_cities=("Экибастуз",),
             minimum_price=settings.search.minimum_price,
             maximum_price=settings.search.maximum_price,
         )
@@ -526,11 +527,12 @@ def test_settings_changed_during_run_do_not_change_persisted_run_city(tmp_path: 
             "max_detail_pages": settings.chrome_collector.max_detail_pages,
             "navigation_timeout_ms": settings.chrome_collector.navigation_timeout_ms,
             "minimum_delay_ms": settings.chrome_collector.minimum_delay_ms,
+        "backfill_start_page": 2,
         }
 
     asyncio.run(exercise())
     payload = json.loads((tmp_path / "collector" / "state.json").read_text(encoding="utf-8"))
-    assert payload["last_successful_city"] == "Экибастуз"
+    assert payload["last_successful_city"] == "ekibastuz"
     assert runtime._searches()[0].search_id == "notebooks-astana"
     next_search = asyncio.run(_finish_run(runtime))[0]
     assert next_search.search_id == "notebooks-astana"
@@ -576,7 +578,7 @@ def test_invalid_city_configuration_never_calls_collection_service(
     snapshot = runtime.snapshot()
     assert snapshot.state == "failed"
     assert snapshot.error is not None
-    assert "город" in snapshot.error
+    assert "город" in snapshot.error.lower()
     assert runtime._active_run is None
     assert runtime._active_run_city is None
     service.run_once.assert_not_called()
@@ -594,7 +596,7 @@ def test_zero_cities_fail_immediately_without_connected_chrome(tmp_path: Path) -
     assert snapshot.state == "failed"
     assert snapshot.connected is False
     assert snapshot.error is not None
-    assert "город" in snapshot.error
+    assert "город" in snapshot.error.lower()
     assert not runtime._run_requested.is_set()
     assert work.events == []
 
@@ -632,7 +634,7 @@ def test_state_replace_failure_is_atomic_and_does_not_advance(
     def fail_replace(source: Path, target: Path) -> None:
         assert source == state_path.with_suffix(".tmp")
         assert target == state_path
-        assert json.loads(source.read_text(encoding="utf-8"))["last_successful_city"] == "Павлодар"
+        assert json.loads(source.read_text(encoding="utf-8"))["last_successful_city"] == "pavlodar"
         raise OSError("replace failed")
 
     with monkeypatch.context() as patch:
@@ -676,7 +678,7 @@ def test_supervisor_reports_zero_cities_without_navigation_and_recovers_after_ow
         _wait_for_state(runtime, "failed")
         snapshot = runtime.snapshot()
         assert snapshot.error is not None
-        assert "город" in snapshot.error
+        assert "город" in snapshot.error.lower()
         run_once.assert_not_called()
         runtime.update_search_settings(replace(settings.search, cities=("Павлодар", "Астана")))
         runtime.request_run()
@@ -777,17 +779,18 @@ def test_owner_update_before_run_fixation_never_uses_stale_supervisor_settings(
                 "max_detail_pages": settings.chrome_collector.max_detail_pages,
                 "navigation_timeout_ms": settings.chrome_collector.navigation_timeout_ms,
                 "minimum_delay_ms": settings.chrome_collector.minimum_delay_ms,
+        "backfill_start_page": 2,
             }
         else:
             snapshot = runtime.snapshot()
             assert snapshot.state == "failed"
             assert snapshot.error is not None
-            assert "город" in snapshot.error
+            assert "город" in snapshot.error.lower()
             assert runtime._active_run is None
             assert runtime._active_run_city is None
             run_once.assert_not_called()
             coordinator.update_filters.assert_not_called()
-            assert runtime._last_successful_city == "Павлодар"
+            assert runtime._last_successful_city == "pavlodar"
             assert (tmp_path / "collector" / "state.json").read_bytes() == previous_state
     finally:
         runtime.stop()
@@ -799,3 +802,200 @@ def _unused_tcp_port() -> int:
     with socket.socket() as candidate:
         candidate.bind(("127.0.0.1", 0))
         return int(candidate.getsockname()[1])
+
+
+@pytest.mark.parametrize(("owner_city", "key", "route"), [
+    ("Экибастуз", "ekibastuz", "ekibastuz"),
+    ("Pavlodar", "pavlodar", "pavlodar"),
+    ("Аксу", "aksu", "aksu_5689"),
+    ("Astana", "astana", "astana"),
+    ("Алматы", "almaty", "alma-ata"),
+])
+def test_search_uses_explicit_verified_city_route_and_private_scope(
+    tmp_path: Path, owner_city: str, key: str, route: str,
+) -> None:
+    from urllib.parse import parse_qs, urlsplit
+
+    runtime = ChromeCollectorRuntime(_enabled_settings(tmp_path, (owner_city,)), tmp_path)
+    search = runtime._searches()[0]
+    assert search.search_id == f"notebooks-{key}"
+    assert urlsplit(search.url).path.endswith(f"/noutbuki/{route}/")
+    assert parse_qs(urlsplit(search.url).query)["search[private_business]"] == ["private"]
+
+
+def test_discovery_overlap_is_durable_and_independent_per_city(tmp_path: Path) -> None:
+    from ai_laptop_hunter.infrastructure.repositories.collector_discovery import (
+        SQLiteCollectorDiscoveryRepository,
+    )
+    from ai_laptop_hunter.infrastructure.sqlite import initialize_database
+
+    connection = initialize_database(tmp_path / "discovery.sqlite3")
+    runtime = ChromeCollectorRuntime(
+        _enabled_settings(tmp_path, ("Экибастуз", "Павлодар")), tmp_path
+    )
+    runtime._discovery = SQLiteCollectorDiscoveryRepository(connection)
+
+    async def complete_run(next_page: int, expected_start: int, key: str) -> None:
+        service = Mock(spec=ChromeCollectorRunService)
+        service.run_once = AsyncMock(return_value=CollectorRunSnapshot(
+            "discovery-run", "completed", "detail", 1, 10, "time_budget_reached", None, None,
+            detail_count=1, detail_accepted_count=1, processed_count=1,
+            next_backfill_page=next_page,
+        ))
+        runtime._start_run(service, Mock(spec=CollectorRunCoordinator))
+        assert runtime._active_run is not None
+        await runtime._active_run
+        assert service.run_once.call_args.kwargs["backfill_start_page"] == expected_start
+        assert service.run_once.call_args.args[0][0].search_id == f"notebooks-{key}"
+        runtime._observe_active_run(cast(ChromeCollectorLoopbackServer, Mock(connected=True)))
+        assert runtime.snapshot().state == "succeeded"
+
+    try:
+        asyncio.run(complete_run(7, 2, "ekibastuz"))
+        asyncio.run(complete_run(4, 2, "pavlodar"))
+        asyncio.run(complete_run(9, 6, "ekibastuz"))
+        restored = ChromeCollectorRuntime(
+            _enabled_settings(tmp_path, ("Экибастуз", "Павлодар")), tmp_path,
+        )
+        restored._discovery = SQLiteCollectorDiscoveryRepository(connection)
+        assert restored._searches()[0].search_id == "notebooks-pavlodar"
+        search = restored._searches()[0]
+        assert restored._discovery.start_page("pavlodar", search.url) == 3
+    finally:
+        connection.close()
+
+
+@pytest.mark.parametrize("state", ["failed", "cancelled"])
+def test_automatic_cadence_starts_after_each_terminal_run(
+    tmp_path: Path, state: RunState, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    initial_time = datetime(2026, 10, 3, tzinfo=UTC)
+    from datetime import timedelta
+
+    class Clock:
+        current = initial_time
+
+        @classmethod
+        def now(cls, _tz: object = None) -> datetime:
+            return cls.current
+
+    monkeypatch.setattr("ai_laptop_hunter.application.collector_runtime.datetime", Clock)
+    runtime = ChromeCollectorRuntime(_enabled_settings(tmp_path, ("Экибастуз",)), tmp_path)
+
+    async def finish() -> None:
+        task = asyncio.create_task(asyncio.sleep(0, result=CollectorRunSnapshot(
+            "cadence", state, "detail", 0, 10, None, None, None,
+        )))
+        await task
+        runtime._active_run = task
+        runtime._active_run_city = "Экибастуз"
+        runtime._observe_active_run(cast(ChromeCollectorLoopbackServer, Mock(connected=True)))
+
+    asyncio.run(finish())
+    assert runtime.snapshot().last_success_at is None
+    runtime.request_automatic_run()
+    assert not runtime._run_requested.is_set()
+    Clock.current = initial_time + timedelta(
+        minutes=runtime._current_settings().search.interval_minutes + 1
+    )
+    runtime.request_automatic_run()
+    assert runtime._run_requested.is_set()
+
+
+@pytest.mark.parametrize("legacy_city", ["ЭКИБАСТУЗ", "Ekibastuz", "ekibastuz"])
+def test_legacy_city_alias_rotation_matches_current_canonical_settings(
+    tmp_path: Path, legacy_city: str,
+) -> None:
+    state_path = tmp_path / "collector/state.json"
+    state_path.parent.mkdir()
+    state_path.write_text(json.dumps({
+        "paused": False, "last_success_at": None, "last_successful_city": legacy_city,
+    }), encoding="utf-8")
+    runtime = ChromeCollectorRuntime(
+        _enabled_settings(tmp_path, ("Ekibastuz", "Pavlodar")), tmp_path
+    )
+    assert runtime._searches()[0].search_id == "notebooks-pavlodar"
+    assert _select_city(("Ekibastuz", "Павлодар", "ekibastuz"), legacy_city) == "Павлодар"
+
+
+def test_fixed_run_excludes_another_enabled_city_from_the_detail_plan(tmp_path: Path) -> None:
+    from datetime import timedelta
+
+    from ai_laptop_hunter.application.ingestion import IngestOlxListing
+    from ai_laptop_hunter.infrastructure.collector.protocol import (
+        PROTOCOL_VERSION,
+        DetailPlanMessage,
+        ListingSummaryMessage,
+        ListingSummaryPayload,
+        RunStartedMessage,
+        SearchPageCompleteMessage,
+        SearchPageVerifiedMessage,
+        SummaryPhaseCompleteMessage,
+    )
+    from ai_laptop_hunter.infrastructure.repositories.listings import SQLiteListingRepository
+    from ai_laptop_hunter.infrastructure.sqlite import initialize_database
+
+    settings = _enabled_settings(tmp_path, ("Экибастуз", "Павлодар"))
+    runtime = ChromeCollectorRuntime(settings, tmp_path)
+    connection = initialize_database(tmp_path / "one-city.sqlite3")
+    repository = SQLiteListingRepository(connection)
+    coordinator = CollectorRunCoordinator(repository, IngestOlxListing(repository))
+
+    async def collect(searches: tuple[SearchDefinition, ...], **_budgets: object) -> None:
+        observed_at = datetime.now(UTC)
+        search = searches[0]
+        coordinator.create_run_request(
+            searches, observed_at + timedelta(minutes=10), run_id="one-city",
+            max_detail_pages=10, navigation_timeout_ms=30_000, minimum_delay_ms=3_000,
+        )
+        coordinator.handle(RunStartedMessage(
+            type="run_started", protocol_version=PROTOCOL_VERSION,
+            request_id="one-city-start", run_id="one-city",
+        ))
+        coordinator.handle(SearchPageVerifiedMessage(
+            type="search_page_verified", protocol_version=PROTOCOL_VERSION,
+            request_id="one-city-proof", run_id="one-city", search_id=search.search_id,
+            page_number=1, page_url=search.url,
+            private_active=True, business_active=False, all_active=False,
+        ))
+        for listing_id, city in (("selected", "Экибастуз"), ("otherenabled", "Павлодар")):
+            coordinator.handle(ListingSummaryMessage(
+                type="listing_summary", protocol_version=PROTOCOL_VERSION,
+                request_id=f"one-city-{listing_id}", run_id="one-city",
+                search_id=search.search_id, parser_contract_version="olx.kz-2026-10-03.1",
+                observed_at=observed_at,
+                listing=ListingSummaryPayload(
+                    listing_id=listing_id,
+                    listing_url=f"https://www.olx.kz/d/obyavlenie/example-ID{listing_id}.html",
+                    title="Example notebook", price_text="100000 тг.",
+                    location_date_text=f"{city} - today",
+                ),
+            ))
+        coordinator.handle(SearchPageCompleteMessage(
+            type="search_page_complete", protocol_version=PROTOCOL_VERSION,
+            request_id="one-city-page", run_id="one-city", page_number=1,
+            discovered_count=2, has_next_page=False,
+        ))
+        plan = coordinator.handle(SummaryPhaseCompleteMessage(
+            type="summary_phase_complete", protocol_version=PROTOCOL_VERSION,
+            request_id="one-city-phase", run_id="one-city", discovered_count=2,
+        ))
+        assert isinstance(plan, DetailPlanMessage)
+        assert plan.listing_ids == ("selected",)
+        assert coordinator.snapshot().candidate_count == 1
+        assert coordinator.snapshot().summaries_discovered == 2
+
+    async def exercise() -> None:
+        service = Mock(spec=ChromeCollectorRunService)
+        service.run_once = AsyncMock(side_effect=collect)
+        runtime._start_run(service, coordinator)
+        assert runtime._active_run_city == "Экибастуз"
+        assert runtime._active_run is not None
+        await runtime._active_run
+
+    try:
+        asyncio.run(exercise())
+        assert runtime._current_settings().search.cities == settings.search.cities
+        assert connection.execute("SELECT COUNT(*) FROM advertisements").fetchone() == (0,)
+    finally:
+        connection.close()

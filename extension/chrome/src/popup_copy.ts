@@ -4,14 +4,23 @@ import type { RunControllerStatus } from "./run_controller.js";
 export function runStatusText(status: RunControllerStatus): string {
   switch (status.phase) {
     case "idle": return "Ожидание запуска";
-    case "summary": return "Сбор карточек объявлений";
-    case "detail": return "Проверка объявлений";
+    case "summary": return /^Просмотрено страниц выдачи: \d+$/u.test(status.detail)
+      ? status.detail : "Сбор карточек объявлений";
+    case "detail": return /^Обработано новых\/изменённых: \d+ из \d+$/u.test(status.detail)
+      ? status.detail : "Проверка объявлений";
     case "cancelled": return "Сбор отменён";
     case "completed": return status.detail
       .replace(/\btarget_reached\b/g, "цель достигнута")
       .replace(/\bresults_exhausted\b/g, "доступная выдача исчерпана")
-      .replace(/\brequest_budget_exhausted\b/g, "достигнут защитный лимит запросов");
+      .replace(/\brequest_budget_exhausted\b/g, "достигнут защитный лимит запросов")
+      .replace(/\btime_budget_reached\b/g, "время закончилось, продолжим в следующем запуске");
     case "failed": {
+      if (PRIVATE_SCOPE_FAILURES.has(status.detail)) {
+        return "OLX не подтвердил фильтр «Частные». Сбор остановлен. Повторите сбор позже.";
+      }
+      if (status.detail === "OLX вернул бизнес-продавца в выдаче «Частные»") {
+        return "OLX вернул бизнес-продавца в выдаче «Частные». Сбор остановлен, объявление исключено.";
+      }
       const detail = status.detail.toLowerCase();
       if (/captcha|challenge/.test(detail)) {
         return "OLX просит пройти проверку. Откройте OLX в Chrome и повторите сбор.";
@@ -32,6 +41,12 @@ export function runStatusText(status: RunControllerStatus): string {
     }
   }
 }
+
+const PRIVATE_SCOPE_FAILURES = new Set([
+  "OLX «Частные» не подтверждены — сбор остановлен",
+  "OLX «Частные» или параметры поиска не подтверждены",
+  "Следующая страница OLX изменила параметры поиска",
+]);
 
 const PAIRING_MESSAGES = new Set([
   "Код сопряжения слишком короткий",

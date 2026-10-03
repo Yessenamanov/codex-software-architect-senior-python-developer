@@ -19,6 +19,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from ai_laptop_hunter.domain.errors import ConfigurationError
+from ai_laptop_hunter.domain.geography import resolve_marketplace_city
 from ai_laptop_hunter.infrastructure.repositories.listings import (
     ListingFilters,
     ListingListItem,
@@ -27,8 +29,6 @@ from ai_laptop_hunter.infrastructure.repositories.listings import (
 from ai_laptop_hunter.presentation.display import (
     DEAL_BAND_LABELS,
     deal_band_label,
-    eligibility_label,
-    eligibility_reason,
     format_datetime,
 )
 from ai_laptop_hunter.presentation.table_models import PagedTableModel
@@ -76,23 +76,26 @@ class ListingsPanel(QWidget):
         ):
             self._period.addItem(label, value)
         filters_row.addWidget(self._period)
+        layout.addLayout(filters_row)
+        price_filters = QHBoxLayout()
         self._minimum_price = QLineEdit()
         self._maximum_price = QLineEdit()
         for field, label in ((self._minimum_price, "Цена от"), (self._maximum_price, "Цена до")):
             field.setPlaceholderText(label)
             field.setMaximumWidth(100)
             field.setMaxLength(15)
-            filters_row.addWidget(field)
+            price_filters.addWidget(field)
         self._system = QComboBox()
         self._system.addItem("Оценка системы: все", "all")
         for value, label in DEAL_BAND_LABELS.items():
             self._system.addItem(label, value)
         self._system.addItem("Без текущей оценки", "none")
-        filters_row.addWidget(self._system)
+        price_filters.addWidget(self._system)
         clear = QPushButton("Сбросить фильтры")
         clear.clicked.connect(self._clear_filters)
-        filters_row.addWidget(clear)
-        layout.addLayout(filters_row)
+        price_filters.addWidget(clear)
+        price_filters.addStretch()
+        layout.addLayout(price_filters)
         self._filter_error = QLabel()
         self._filter_error.setWordWrap(True)
         layout.addWidget(self._filter_error)
@@ -102,8 +105,7 @@ class ListingsPanel(QWidget):
                 "Цена",
                 "Город",
                 "Оценка системы",
-                "Статус",
-                "Причина",
+                "Продавец",
                 "Последняя проверка",
             ),
             _render_listing,
@@ -118,8 +120,8 @@ class ListingsPanel(QWidget):
         header.setMinimumSectionSize(90)
         header.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
         header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        header.setSectionResizeMode(5, QHeaderView.ResizeMode.Interactive)
-        self._table.setColumnWidth(5, 220)
+        header.setSectionResizeMode(4, QHeaderView.ResizeMode.Interactive)
+        self._table.setColumnWidth(4, 150)
         self._table.selectionModel().selectionChanged.connect(self._selection_changed)
         layout.addWidget(self._table)
         paging = QHBoxLayout()
@@ -185,10 +187,10 @@ class ListingsPanel(QWidget):
             self._city.clear()
             self._city.addItem("Город: все", None)
             for city in self._repository.available_cities():
-                self._city.addItem(city.capitalize(), city)
+                self._city.addItem(_city_name(city), city)
             # Retain the selected filter even if its data disappeared during refresh.
             if selected is not None and self._city.findData(selected) < 0:
-                self._city.addItem(str(selected), selected)
+                self._city.addItem(_city_name(str(selected)), selected)
             self._city.setCurrentIndex(max(0, self._city.findData(selected)))
 
     def _clear_filters(self) -> None:
@@ -233,10 +235,9 @@ def _render_listing(item: ListingListItem) -> tuple[str, ...]:
     return (
         item.title,
         _money(item.current_price_minor, item.currency_code),
-        item.location_text.capitalize() if item.location_text else "—",
+        _city_name(item.location_text) if item.location_text else "—",
         deal_band_label(item.system_band),
-        eligibility_label(item.eligibility_status),
-        eligibility_reason(item.eligibility_reason),
+        item.seller_display_name or "—",
         format_datetime(item.last_seen_at),
     )
 
@@ -252,3 +253,10 @@ def _price_filter(text: str) -> int | None:
     if not value.isascii() or not value.isdecimal():
         raise ValueError("Price must be a non-negative integer")
     return int(value)
+
+
+def _city_name(value: str) -> str:
+    try:
+        return resolve_marketplace_city(value).display_name
+    except ConfigurationError:
+        return value.capitalize()

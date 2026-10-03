@@ -12,7 +12,7 @@ test("popup presents progress without search/listing IDs or raw English failures
     "OLX просит пройти проверку. Откройте OLX в Chrome и повторите сбор.");
   assert.equal(runStatusText({ runId: "run1", phase: "failed", detail: "Unknown runtime error" }),
     "Сбор остановлен. Проверьте соединение с Cookie Fresh и повторите сбор.");
-  const detail = "Прочитано карточек: 10 из 10. Новых/изменённых: 4. Сбор завершён";
+  const detail = "Обработано новых/изменённых: 37 из 50. Просмотрено страниц выдачи: 4. Сбор завершён";
   assert.equal(runStatusText({ runId: "run1", phase: "completed", detail }), detail);
 });
 
@@ -21,8 +21,9 @@ test("completed popup copy translates every exhaustion code and preserves counte
     target_reached: "цель достигнута",
     results_exhausted: "доступная выдача исчерпана",
     request_budget_exhausted: "достигнут защитный лимит запросов",
+    time_budget_reached: "время закончилось, продолжим в следующем запуске",
   })) {
-    const prefix = "Прочитано карточек: 10 из 10. Новых/изменённых: 4. Сбор завершён: ";
+    const prefix = "Обработано новых/изменённых: 37 из 50. Просмотрено страниц выдачи: 4. Сбор завершён: ";
     assert.equal(runStatusText({ runId: "run1", phase: "completed", detail: prefix + code }),
       prefix + label);
   }
@@ -43,4 +44,24 @@ test("popup errors preserve known pairing guidance and hide native/unknown detai
   ]) {
     assert.equal(popupError(error), expected);
   }
+});
+
+
+test("private scope failure gives source contract guidance without internal codes", () => {
+  const detail = "OLX «Частные» не подтверждены — сбор остановлен";
+  const result = runStatusText({ runId: "run", phase: "failed", detail });
+  assert.match(result, /Частные/);
+  assert.doesNotMatch(result, /private_scope_unverified|соединение/);
+});
+
+
+test("active popup presents only known processed and search-page counters", () => {
+  for (const [phase, detail] of [["summary", "Просмотрено страниц выдачи: 4"],
+      ["detail", "Обработано новых/изменённых: 37 из 50"]]) {
+    assert.equal(runStatusText({ runId: "internal-id", phase, detail }), detail);
+  }
+  const fault = runStatusText({ runId: "id", phase: "failed",
+    detail: "OLX вернул бизнес-продавца в выдаче «Частные»" });
+  assert.match(fault, /объявление исключено/);
+  assert.doesNotMatch(fault, /seller_scope_mismatch/);
 });
