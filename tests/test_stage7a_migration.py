@@ -101,7 +101,7 @@ def test_upgrade_preserves_exact_legacy_data_and_projection(tmp_path: Path) -> N
             for row in range(2):
                 cell = panel._table.item(row, 7)
                 assert cell is not None
-                assert cell.text() == "Legacy / без привязки"
+                assert cell.text() == "Старая оценка — оцените заново"
         finally:
             panel.close()
     finally:

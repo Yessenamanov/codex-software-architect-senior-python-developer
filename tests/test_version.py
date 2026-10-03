@@ -9,5 +9,5 @@ def test_application_version_is_release_compatible() -> None:
 
 
 def test_final_product_candidate_version_matches_runtime_identity() -> None:
-    assert __version__ == "0.2.1"
+    assert __version__ == "0.2.2"
     assert current_build_info().app_version == __version__
