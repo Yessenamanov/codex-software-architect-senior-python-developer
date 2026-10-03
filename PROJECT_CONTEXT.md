@@ -31,94 +31,106 @@ Never publish an inference, hypothesis, stale memory, or historical document as 
 - **Main/CTO:** ChatGPT.
 - **Implementation executor:** Codex.
 - **WIP:** 1 material outcome at a time.
-- Main/CTO owns discovery, decisions, task scoping, verification, release continuity, and final `LIVE VERIFIED` status.
-- Codex reports are not accepted as proof by themselves.
-- No commit, push, deploy, production-data deletion, or external-system mutation without explicit owner authorization.
-- Prefer minimal, reversible, evidence-based changes.
-- Do not add architecture, services, frameworks, databases, analytics, documents, or process merely because they are available.
-- Work/agents/JEV/Figma/Canva/plugins are optional and used only when they materially improve the current outcome.
-- Graphify is standard LOCAL architecture/navigation tooling, applied selectively under section 18.
-
----
+- Main/CTO owns product/architecture decisions, task scoping, independent review, release continuity,
+  and final `LIVE VERIFIED` status.
+- Codex reports are evidence inputs, not acceptance by themselves.
+- No commit, push, merge, deploy, release, production-data deletion, or external-system mutation
+  without explicit owner authorization.
+- Prefer minimal, reversible, evidence-based implementation.
+- During development use focused verification first. Broad/full gates are reserved for justified
+  release-critical/migration/protocol/shared-core boundaries and should not be repeated without a
+  concrete reason that prior broad evidence became untrustworthy.
+- Sub-agents are optional: use them only when genuinely separable work or independent high-risk review
+  materially improves speed/quality enough to justify cost. Overall WIP remains one outcome.
+- Do not add architecture, services, frameworks, databases, analytics, documents, tools, or process
+  merely because they are available.
+- `Codex Executor` is the preferred execution-discipline skill when installed. Graphify is optional
+  navigation/impact tooling, not a prerequisite for project continuation.
 
 ## 2. Repository and current Git state
 
-**FACT — owner-specified starting state for the 2026-10-03 rebrand corrective**
+**FACT — current accepted Cookie Fresh 0.2.3 product source**
 
 Repository:
 
 `Yessenamanov/codex-software-architect-senior-python-developer`
 
-Active branch:
+Active development branch:
 
 `fix/live-chrome-pairing-2026-09-15`
 
-Cookie Fresh rebrand starting HEAD; previous collector corrective CTO accepted, committed and pushed:
+Accepted/committed/pushed Cookie Fresh 0.2.3 product source:
 
-`34d46ba4c20916d1d12c25641c6f4b1f2d8a8112`
+`4168d8a0f598a63fbba086d0c2e2d9e4e57309af`
 
-Stage 7C: `ACCEPTED / CLOSED`.
+Parent:
 
-Stage 7C accepted source:
+`51fcb501081c3e112cb85fb57d05df73ff9741eb`
 
-`d9593d7993b21de060be419248e591e87be6b799`
+Accepted source commit message:
 
-CI/tooling optimization: `ACCEPTED / CLOSED`; final accepted source
-`659bd620312ab4d6c917dc267e13032b61707132`. Development-branch automatic
-Actions are `DISABLED / VERIFIED`.
+`feat: add private-only scalable collector for Cookie Fresh 0.2.3`
 
-Stage 7D: `ACCEPTED / CLOSED`; accepted source
-`7216ee9dbc4432cb7e7d843c77d2569e1fe7050f`. Stage 7: `CLOSED`.
-Stage 8A: `ACCEPTED / CLOSED`; accepted source
-`504b53be7c9e9dcbcfe7a89e19c1141dad6c86a8` — durable shadow personalization.
-Stage 8B: `ACCEPTED / CLOSED`; accepted source
-`7e65760696627583ed18167998d3e5f33f6eeaf0` — safe opt-in within-band opportunity ranking.
-Stage 8: `CLOSED`. Selection alone never activates ranking.
-Stage 9: `ACCEPTED / CLOSED`; accepted source
-`4562613874c36d94b20a48f54e2d69ee57abbd0d` — explicit manual retraining,
-candidate comparison and model health.
-Stage 10 source/release gate from `560209ae674479c2be7c48544388cddf305f9e92`
-passed automated release verification (owner-supplied acceptance evidence).
-Historical installed Computer Use QA of AI Laptop Hunter 0.2.0 found no BLOCKER/MAJOR
-crash or data-loss issue, but found the bounded correctives recorded in section 22.
-Final acceptance: `PENDING` corrective review and new installed verification.
+The accepted source commit contains the reviewed 106-file 0.2.3 corrective. Later documentation-only
+continuation commits may advance the branch HEAD without changing the accepted application source.
+Do not build/release a new application merely because documentation moved.
 
-Before each Codex task:
-- verify exact branch;
-- verify exact HEAD;
-- verify tracked working tree is clean;
+Current application identities:
+- desktop `0.2.3`;
+- Chrome extension/client `0.2.4`;
+- protocol `2.1`;
+- contract `summary-detail-plan-v2`;
+- collector build `cookie-fresh-collector-0.2.4-plan-v2`;
+- parser `olx.kz-2026-10-03.1`.
+
+Stages 1–10 and personalization Stages 7–9 remain historically accepted/closed as documented below.
+The current release outcome is Cookie Fresh 0.2.3, not a reopening of those stages.
+
+Before every Codex task:
+- verify repository, branch and actual HEAD;
+- inspect `git status` and relevant diff;
+- preserve unrelated/untracked/ignored work;
 - do not assume `main` is needed;
-- do not create/use a worktree unless there is a concrete reason.
+- do not create/use a worktree without a concrete reason;
+- distinguish the accepted application-source SHA from later docs-only commits.
 
-Known local residue from earlier work:
-- old untracked directories matching `stage4b-*` may exist;
-- do not delete them blindly;
-- when relevant, inspect once and confirm they are temporary before deleting or ignoring them;
-- do not mix that cleanup into unrelated business logic.
+### Continuation on another Windows computer
 
----
+The next session/install may occur on a different computer than the previous work PC.
+Do not assume local paths, credentials, loaded Chrome extension state, runtime SQLite contents,
+or untracked files from the previous machine.
+
+For a fresh developer environment use `docs/FRESH_WINDOWS_HANDOFF.md` plus repository instructions.
+For an ordinary application install use the verified GitHub release artifact for the exact accepted
+product-source SHA. Personal runtime state/history is not stored in GitHub; restore it separately only
+from an authorized private backup when the owner actually wants continuity of that data.
+
+Known old local residue such as `stage4b-*` is machine-local history, not a repository requirement.
+Do not delete or recreate it merely because historical docs mention it.
 
 ## 3. CI / package evidence
 
-**FACT — verified 2026-09-30**
+**FACT — current Cookie Fresh 0.2.3 release gate**
 
-GitHub Actions run:
+One manual release workflow was dispatched for the accepted product-source SHA:
 
-`36672551543`
+- workflow: `Build Windows Installer to Release`;
+- run ID: `37122216720`;
+- exact head SHA: `4168d8a0f598a63fbba086d0c2e2d9e4e57309af`;
+- event: `workflow_dispatch`.
 
-All required jobs succeeded:
-- `Chrome extension / Node 22` — SUCCESS
-- `Windows / Python 3.12` — SUCCESS
-- `Package Windows application` — SUCCESS
+At the time of this documentation sync the run was still in progress. Verify GitHub before treating
+the installer/release as available or successful. The workflow result, release asset checksum,
+installation/upgrade, packaged extension pairing, private-only collection, and live notification path
+must not be invented from source/local-test evidence.
 
-Therefore:
-- Stage 5 corrective source is CI-green;
-- current package build gate is green;
-- do not run additional GitHub Actions without a concrete reason.
+Prior accepted 0.2.2 release gate `37109864592` succeeded and was installed on the previous work PC.
+That historical installed state does not prove 0.2.3 and must not be assumed to exist on another computer.
 
-CI success does **not** prove visible live Windows+Chrome acceptance.
+Development-branch automatic Actions remain disabled/limited as previously accepted. Do not dispatch
+extra workflows without a concrete release/verification reason.
 
----
+CI/build success is not equivalent to installed/live acceptance.
 
 ## 4. Product goal
 
@@ -973,41 +985,39 @@ Do not infer these from repository defaults or old screenshots.
 
 ## 22. One next outcome
 
-**WIP = 1 — Cookie Fresh product identity and complete Russian presentation pass.**
+**WIP = 1 — finish Cookie Fresh 0.2.3 release and installed/live acceptance.**
 
-Owner decisions (2026-10-03):
-- Current product name is **Cookie Fresh**; desktop candidate version is **0.2.2**.
-- The supplied cookie / teal radar / tiny laptop PNG is the approved visual source.
-  Compact PNG/ICO assets are derived from its app-icon mark; the brand board is not UI art.
-- Normal desktop and extension text uses clear Russian. The ratings page is **Мои оценки**;
-  HUMAN, legacy, artifact, shadow, eligibility and raw reason codes stay internal.
-- Display bands are `hot` → **Выгодное**, `potential` → **Перспективное**,
-  `ordinary` → **Обычное**, `bad` → **Невыгодное**. Persisted enum values stay unchanged.
-- Persisted UTC/ISO timestamps display in the machine's local timezone as
-  `DD.MM.YYYY HH:MM` or date-only `DD.MM.YYYY`; ordering/storage are unchanged.
-- Remove the misleading **Безопасный режим сбора OLX** Overview card.
-- The OLX approval/reference/date gate was already removed in the accepted corrective;
-  do not reintroduce it. Legacy `[olx_approval]` is compatibility-only and ignored.
-- Extension is **Cookie Fresh Collector**, version/client **0.2.3**, build
-  `cookie-fresh-collector-0.2.3-plan-v1`; protocol **2.0** and
-  `summary-detail-plan-v1` remain unchanged. Pairing token, manifest key and
-  stable extension ID `khfkkndegceoimingfldmaiheakgdhcc` are preserved.
-- Installer identity remains `{5E32976D-A559-4B32-89EF-D5235C6B36D7}`.
-  Current executable is `Cookie Fresh.exe`; installer output is
-  `cookie-fresh-setup-0.2.2-windows-x64.exe`. Existing installation location is reused.
-- Fresh runtime data uses `%LOCALAPPDATA%\Cookie Fresh`. An existing
-  `%LOCALAPPDATA%\AI Laptop Hunter` root is reused in place to retain DB, configuration,
-  pairing and personalization. No rebrand data migration, overwrite or deletion.
-- Python `ai_laptop_hunter`, its SQLite filename and existing Windows credential identifiers
-  remain legacy internal/compatibility identifiers; they are not the current product name.
-- DealPolicy, economics, seller semantics, HUMAN persistence, dataset/model/ranking math,
-  city rotation, notifications and collector traffic/protocol/hydration remain unchanged.
+Current durable state:
+- source review: `ACCEPTED`;
+- source commit/push: `4168d8a0f598a63fbba086d0c2e2d9e4e57309af`;
+- final Windows release workflow: run `37122216720` on that exact SHA;
+- release workflow outcome: verify live in GitHub; do not infer it from this document;
+- installed 0.2.3 acceptance: `PENDING` until performed on the machine actually used next;
+- live OLX private-only 0.2.3 collection: `PENDING`;
+- live real Hot -> Telegram delivery: `PENDING`.
 
-This task authorizes source/assets/docs and local verification only: **no commit, push,
-GitHub Actions, release workflow, installer publication or live OLX run**. Installed and
-live acceptance of Cookie Fresh remain pending the later combined Windows release gate.
-Verification results must come from actual checks; previous historical gates do not prove
-this candidate. Final patch is exported against the starting SHA for CTO review.
+Do not reopen the accepted 0.2.3 architecture while finishing this outcome unless new runtime evidence
+shows a blocker/regression. If the release gate is green, use the published installer from the exact
+accepted source SHA, install/upgrade, pair/load the packaged Chrome extension, and perform bounded
+acceptance of the changed user paths.
+
+Minimum post-install acceptance focus:
+- Cookie Fresh reports desktop 0.2.3 and packaged Chrome client 0.2.4;
+- existing data is preserved when an authorized prior data root/backup is present;
+- collection opens verified `Частные / Жеке` only and does not steal active-tab focus;
+- supported city routing works, especially Алматы -> `alma-ata` and Аксу -> `aksu_5689`;
+- multi-page collection can move past known unchanged summaries and report processed target truthfully;
+- Listings seller presentation no longer exposes automatic seller-gate noise;
+- Мои оценки enables only exact current labelable evaluations and refreshes correctly;
+- Telegram settings show the truthful connected/retry/reconnect state; do not fabricate a Hot event merely
+  to force a live notification if no genuine qualifying listing exists;
+- no destructive runtime reset.
+
+Deferred and explicitly outside this WIP unless separately authorized:
+- transient Paddle/PaddleOCR console flashes caused by `where nvcc` / `where ccache`;
+- future decision-card UI;
+- broad personalization redesign;
+- nationwide city catalog.
 
 ### Historical Stage 10 and collector corrective evidence
 
@@ -1177,14 +1187,17 @@ Stage 7D disk artifacts and explicit lifecycle selection are accepted and reused
 
 ## 2026-10-03 — Cookie Fresh 0.2.3 private collector corrective (current implementation)
 
-**FACT — implemented source; local verification and review evidence are reported separately.**
-This current section supersedes earlier candidate versions and mixed collector semantics.
-Required branch remains `fix/live-chrome-pairing-2026-09-15`; original base and unchanged
-HEAD: `51fcb501081c3e112cb85fb57d05df73ff9741eb`. No commit, push, Actions, release,
-installer publication, production-data reset or live Telegram send is authorized.
+**FACT — source accepted, committed and pushed; release/installed acceptance tracked separately.**
+This section supersedes earlier candidate versions and mixed collector semantics.
+Accepted product-source commit:
+`4168d8a0f598a63fbba086d0c2e2d9e4e57309af`
+(parent `51fcb501081c3e112cb85fb57d05df73ff9741eb`) on
+`fix/live-chrome-pairing-2026-09-15`.
 Desktop `0.2.3`, extension `0.2.4`, protocol `2.1`, contract `summary-detail-plan-v2`,
 build `cookie-fresh-collector-0.2.4-plan-v2`, parser `olx.kz-2026-10-03.1`.
 Manifest public key, stable extension ID, pairing storage/security and loopback origin remain.
+The manually dispatched final release gate is run `37122216720` on the exact product-source SHA;
+verify its final GitHub result before installation. Installed/live 0.2.3 acceptance remains separate.
 
 Live Phase 0 in the Codex in-app Chromium browser verified OLX private selection through
 `search[private_business]=private` plus exact `button[data-is-active]` controls: RU Частные=true,

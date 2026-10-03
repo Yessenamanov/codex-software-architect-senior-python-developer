@@ -4,60 +4,74 @@ These instructions are for any Codex session continuing the project, especially 
 
 ## Read first
 
-1. Read `PROJECT_CONTEXT.md` first; it is the canonical owner decisions and current outcome.
-   Then read `docs/CURRENT_STATE.md` for the continuation snapshot.
-2. Read `README.md`, `TODO.md`, `CHANGELOG.md`, `docs/architecture.md`,
-   `docs/LOGIC_AUDIT_2026-09-28.md`, `docs/DEAL_RANKING_ALGORITHM_V1_DRAFT.md`,
-   `docs/COOKIE_FRESH_KNOWLEDGE_V1_EXPANDED_DRAFT.md`, and
-   `docs/RATING_TRAINING_HANDOFF.md` before changing deal/collector code.
-3. Read `docs/SRS.md` as the preserved historical baseline; its Playwright/parser/rating details
-   are superseded where current documents explicitly say so.
-4. Inspect `git status`, recent commits, and the full test suite. Preserve unrelated user changes.
+1. Read `PROJECT_CONTEXT.md` first. It is the canonical owner decisions, current product truth,
+   accepted source/release state, and next outcome. `docs/CURRENT_STATE.md` is secondary
+   continuation evidence and may lag behind `PROJECT_CONTEXT.md`.
+2. Before changing collector, deal evaluation, notifications, ratings, or personalization,
+   read only the relevant supporting documents for that boundary. Do not bulk-read every
+   historical handoff/spec merely as ritual.
+3. `docs/SRS.md` is a preserved historical baseline. Current code and the explicit current
+   sections of `PROJECT_CONTEXT.md` supersede stale Playwright/parser/rating details.
+4. Inspect `git status`, recent commits, and relevant existing diffs before editing.
+   Preserve unrelated user changes. Do not run the full test suite as a preflight ritual.
 
 ## Non-negotiable project rules
 
-- Work as the project's long-term technical owner. The user defines product goals and
-  product choices; make routine architecture, implementation, testing, security, and
-  operational decisions independently and carry each approved stage to a working result.
-- Diagnose root causes before changing code. Reproduce, inspect, fix, test, and check for
-  regressions; do not hide failures by weakening validation or replacing a real integration
-  with a stub.
-- Treat this as a long-lived local Windows product: reliability, explainability, data preservation, and low false-positive rates come before feature count.
-- Do not invent OLX APIs, response fields, HTML, selectors, seller identifiers, or permissions. Preserve verified fixtures and bounded collection limits; the accepted OLX approval/reference gate is removed.
-- Do not use commercial/blacklisted seller listings in OCR, deep analysis, Price Intelligence, Negotiation Intelligence, Deal Scoring, or notifications. Manual whitelist overrides manual blacklist, which overrides automatic classification.
-- Never commit runtime databases, backups, logs, credentials, local configuration, build output, or personal seller/deal data. `.gitignore` is a guardrail, not permission to expose data.
-- Preserve historical data through migrations and eligibility flags; do not delete it to implement filtering.
-- Use the existing architecture and migration system. Add dependencies only when the implemented feature requires them.
-- Use a separate, understandable commit for each completed stage and run relevant quality gates first.
-- Treat collector protocol semantics as versioned API surface. Any breaking schema or semantic
-  change requires a protocol-version bump and explicit stale-client rejection; never repeat the
-  mixed-version `1.0` failure.
-- Do not infer a sale, time-to-sale, or liquidity from disappearance under bounded newest-first
-  search coverage. Store last-seen evidence only until an explicit revalidation/coverage contract
-  exists.
-- Do not automatically pool prices across cities. v1 comparables are same-city; optional cities
-  are separate user-enabled markets.
-- Do not use the three historical seed deals as live market comparables unless that record has
-  sufficient hardware, city, and actual sale-time metadata. They remain calibration evidence.
-- Hardware/defect parsing must be boundary/context aware: no bare numeric GPU aliases, no raw
-  substring hard rejects, and no defect hard reject from a negated phrase.
-- `resources/deal_policy.v1.json` and `resources/hardware_catalog.v1.json` are validated runtime
-  inputs as of Stage 1. Preserve strict loaders, package/build checks and tests whenever they
-  change. A schema version alone is not enough to identify historical evaluation semantics:
-  Stage 4 persistence must also record exact policy/catalog content identity (for example SHA-256).
+- Act as the implementation executor. The owner/Main/CTO defines product goals, product choices,
+  architecture direction, task boundaries, and release authorization. Make routine safe reversible
+  implementation decisions independently inside those boundaries.
+- Diagnose root causes before changing code. Reproduce/inspect, fix, verify, and check likely
+  regressions. Do not hide failures by weakening validation or replacing a real integration with a stub.
+- Treat this as a long-lived local Windows product: reliability, explainability, data preservation,
+  and low false-positive rates come before feature count.
+- Do not invent OLX APIs, response fields, HTML, selectors, seller identifiers, routes, or permissions.
+  Preserve verified RU/KZ fixtures and fail-closed source contracts. Current collector scope is
+  verified OLX `Частные / Жеке`, not mixed `Все объявления`.
+- For verified-private current deal economics, automatic seller commercial score/type/risk heuristics
+  are not a downgrade/rejection signal. Explicit manual whitelist/blacklist remains a separate owner
+  control; preserve its accepted precedence and history.
+- Never commit runtime databases, backups, logs, credentials, local configuration, build output,
+  personal seller/deal data, or private diagnostic copies. `.gitignore` is a guardrail, not permission.
+- Preserve historical data through additive migrations/provenance. Do not delete or mass-rewrite
+  history to implement filtering or compatibility.
+- Use the existing architecture and migration system. Add dependencies only when the implemented
+  feature materially requires them.
+- Commit/push/merge/release only when the current task explicitly authorizes it. Implementation or
+  local verification alone is not publication permission.
+- Treat collector protocol semantics as versioned API surface. Breaking wire/schema/semantic changes
+  require an explicit version/contract bump and stale-client rejection.
+- Do not infer a sale, time-to-sale, or liquidity from disappearance under bounded marketplace coverage.
+- Do not automatically pool prices across cities. Current comparables are same canonical city.
+- Do not use the three historical seed deals as live market comparables unless a record has sufficient
+  hardware, city, and actual sale-time evidence. They remain calibration evidence.
+- Hardware/defect parsing must be boundary/context aware: no bare numeric GPU aliases, raw substring
+  hard rejects, or hard defect from a negated phrase.
+- `resources/deal_policy.v1.json` and `resources/hardware_catalog.v1.json` are validated runtime inputs.
+  Preserve strict loaders, package/build checks, tests, and exact historical content identity when changed.
+- During implementation prefer focused tests/lint/type checks. Use a broad/full local gate once near
+  release-critical handoff when justified; do not use repeated full-suite runs as a debugging loop.
+  After a test-only/fixture-only corrective, rerun focused affected tests unless production/shared
+  integration behavior changed enough to invalidate the prior broad gate.
 
 ## Development tool routing
 
-- Use the Codex Browser/Chrome integration for real-page capture and browser validation.
-  Use Windows Computer Use for native desktop applications, not as the primary browser
-  controller.
-- If Chrome integration is unavailable, diagnose the ChatGPT browser extension and Native
-  Messaging Host first. Do not invent page contracts or silently substitute unverified
-  selectors, fixtures, or another browser profile.
+- Use available browser tooling for bounded current OLX contract verification. Once a volatile contract
+  is verified, capture it in deterministic fixtures/tests instead of repeatedly browsing it.
+- Installed Windows+Chrome acceptance must use the packaged application/extension; an in-app browser
+  observation is source-contract evidence, not installed acceptance.
+- Graphify is optional navigation/impact-analysis tooling, not a prerequisite. Use it only when it
+  materially reduces uncertainty; verify conclusions against source/tests/runtime.
+- Sub-agents may be used when genuinely separable work or independent high-risk review justifies their
+  additional usage cost. Keep overall WIP=1 and do not accept sub-agent reports as proof without checking.
 
 ## Restore and development on a clean computer
 
-Follow `docs/FRESH_WINDOWS_HANDOFF.md`. The repository is sufficient for source, tests, migrations, configuration defaults, seed examples, and documentation. Personal runtime state is restored separately from a private SQLite backup; it must never be fetched from a public repository.
+The next continuation may happen on a different Windows computer. Do not assume paths, local Git state,
+installed extension state, SQLite contents, or credentials from the previous work PC exist.
+
+For development, follow `docs/FRESH_WINDOWS_HANDOFF.md`. The repository contains source, tests,
+migrations, configuration defaults, seed examples, and documentation. Personal runtime state is restored
+separately from a private SQLite backup; it must never be fetched from GitHub.
 
 After cloning, the supported bootstrap command is:
 
@@ -66,15 +80,19 @@ Set-ExecutionPolicy -Scope Process Bypass
 .\scripts\bootstrap_development.ps1 -WithPackaging
 ```
 
-Run the app with:
+Run the source application with:
 
 ```powershell
 .\.venv\Scripts\python.exe -m ai_laptop_hunter.presentation.main
 ```
 
-Mutable runtime data belongs under `%LOCALAPPDATA%\Cookie Fresh`, not inside the repository.
+For ordinary application installation on a clean machine, use only the installer produced by a verified
+release gate for the exact accepted product-source SHA. Do not treat a docs-only branch commit as a new
+application build.
+
+Mutable runtime data belongs under `%LOCALAPPDATA%\Cookie Fresh`.
 Existing `%LOCALAPPDATA%\AI Laptop Hunter` data is reused in place for upgrade compatibility.
-`ai_laptop_hunter` is the retained internal Python namespace, not the product name.
+`ai_laptop_hunter` remains the internal Python namespace, not the product name.
 
 ## Known business facts
 
@@ -86,16 +104,46 @@ These are calibration seeds and historical evidence, not permanent market-price 
 
 ## Current OLX collection direction
 
-The dedicated Google Chrome Manifest V3 extension, authenticated loopback, bounded collector,
-restart recovery, offline acceptance and OCR handoff are implemented. Read
-`docs/CHROME_EXTENSION_SPEC.md` and `docs/RATING_TRAINING_HANDOFF.md` before changing them.
-The OLX approval/reference/date gate was removed in the accepted 2026-10-02 corrective;
-fresh defaults enable collection after loading and pairing the packaged extension.
-Respect existing explicit disable settings. Do not infer private installed state from defaults.
-Stage 5 visible acceptance and Stages 6–9 are accepted/closed. Current candidate: desktop
-0.2.2, Cookie Fresh Collector 0.2.3, protocol 2.0, contract summary-detail-plan-v1,
-build cookie-fresh-collector-0.2.3-plan-v1. Current work is the rebrand/Russian presentation
-corrective; no commit/push/Actions/release/live OLX is authorized by this source task.
-Bootstrap deal intelligence works independently of labels. Preserve one search page, 10-card
-limit, delay/concurrency, inactive-tab hydration, city rotation and deterministic/ML boundaries.
-Do not fabricate page fields, seller identities, permissions, model quality or approved limits.
+Accepted product source for Cookie Fresh 0.2.3 is commit
+`4168d8a0f598a63fbba086d0c2e2d9e4e57309af`
+(parent `51fcb501081c3e112cb85fb57d05df73ff9741eb`) on
+`fix/live-chrome-pairing-2026-09-15`.
+
+Current atomic identities:
+- desktop: `0.2.3`;
+- Chrome extension/client: `0.2.4`;
+- protocol: `2.1`;
+- collector contract: `summary-detail-plan-v2`;
+- build: `cookie-fresh-collector-0.2.4-plan-v2`;
+- parser: `olx.kz-2026-10-03.1`.
+
+Current collector contract:
+- search only verified OLX `Частные / Жеке`;
+- prove both `search[private_business]=private` and exact selected-state controls on every page;
+- support verified RU/KZ OLX renderings and canonical KZ/RU listing URLs;
+- canonical supported city keys/routes are:
+  `ekibastuz/ekibastuz`, `pavlodar/pavlodar`, `aksu/aksu_5689`,
+  `astana/astana`, `almaty/alma-ata`;
+- aliases Алматы / Алма-Ата / Алмата are one canonical city;
+- unsupported cities fail before navigation; do not invent slugs or nationwide fallback;
+- each run scans fresh page 1, then bounded durable per-city backfill with overlap/dedupe;
+- user target is 10–100 successfully persisted NEW/CHANGED qualified results;
+- normal inter-detail delay default is 3s, retries use separate 5s/10s backoff;
+- valid removed/bounded-unavailable details may be skipped without terminating the ordered plan;
+- partial time-budget completion preserves accepted work and continuation state;
+- legacy mixed market summaries remain `legacy_unverified`; only proved private pages create
+  `private_verified` current evidence;
+- automated seller commercial heuristics do not block/demote verified-private economics/Hot;
+  explicit manual seller controls remain separate;
+- standalone Персонализация and Оценка сделки are hidden; Мои оценки remains;
+- exact immutable human-rating binding is preserved and stale writes fail transactionally;
+- Telegram notifies durable transitions into Выгодное/Hot with frozen evaluation economics.
+
+The final Windows release workflow for the accepted product source was manually dispatched as
+run `37122216720`. At the time of this continuation-doc sync it was still running. Never infer
+success from this file: verify the GitHub run/release before installing. Installed 0.2.3
+Windows+Chrome/live OLX acceptance remains pending until explicitly verified.
+
+The transient console flashes are a deferred known issue. ProcMon evidence tied them to the
+Paddle/PaddleOCR child checks `where nvcc` and `where ccache`; do not modify subprocess behavior
+unless a later task explicitly authorizes that corrective.
