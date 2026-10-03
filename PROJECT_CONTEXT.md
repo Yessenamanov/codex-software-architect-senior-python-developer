@@ -110,27 +110,38 @@ Do not delete or recreate it merely because historical docs mention it.
 
 ## 3. CI / package evidence
 
-**FACT — current Cookie Fresh 0.2.3 release gate**
+**FACT — Cookie Fresh 0.2.3 final Windows release gate succeeded**
 
-One manual release workflow was dispatched for the accepted product-source SHA:
+Manual release workflow:
 
 - workflow: `Build Windows Installer to Release`;
 - run ID: `37122216720`;
 - exact head SHA: `4168d8a0f598a63fbba086d0c2e2d9e4e57309af`;
-- event: `workflow_dispatch`.
+- event: `workflow_dispatch`;
+- final conclusion: `success`.
 
-At the time of this documentation sync the run was still in progress. Verify GitHub before treating
-the installer/release as available or successful. The workflow result, release asset checksum,
-installation/upgrade, packaged extension pairing, private-only collection, and live notification path
-must not be invented from source/local-test evidence.
+Required jobs all completed successfully:
+- `chrome-extension / Chrome extension / Node 22`;
+- `quality / Windows / Python 3.12`;
+- `Build verified Windows installer`.
+
+Published prerelease:
+`windows-test-4168d8a0f598a63fbba086d0c2e2d9e4e57309af`
+
+Installer:
+`cookie-fresh-setup-0.2.3-windows-x64.exe`
+
+Installer SHA-256:
+`4fe94ac39e5fed8e68cac8b383d13366ac39d23cc96910b387b2e7d7cf5f1560`
+
+The release gate proves remote quality/Chrome/build/installer lifecycle checks for the exact accepted
+product-source SHA. It does **not** prove installed/live 0.2.3 behavior on the next computer.
 
 Prior accepted 0.2.2 release gate `37109864592` succeeded and was installed on the previous work PC.
-That historical installed state does not prove 0.2.3 and must not be assumed to exist on another computer.
+That historical installed state must not be assumed to exist on another computer.
 
 Development-branch automatic Actions remain disabled/limited as previously accepted. Do not dispatch
 extra workflows without a concrete release/verification reason.
-
-CI/build success is not equivalent to installed/live acceptance.
 
 ## 4. Product goal
 
@@ -990,8 +1001,9 @@ Do not infer these from repository defaults or old screenshots.
 Current durable state:
 - source review: `ACCEPTED`;
 - source commit/push: `4168d8a0f598a63fbba086d0c2e2d9e4e57309af`;
-- final Windows release workflow: run `37122216720` on that exact SHA;
-- release workflow outcome: verify live in GitHub; do not infer it from this document;
+- final Windows release workflow: run `37122216720` on that exact SHA — `SUCCESS`;
+- published prerelease tag: `windows-test-4168d8a0f598a63fbba086d0c2e2d9e4e57309af`;
+- installer SHA-256: `4fe94ac39e5fed8e68cac8b383d13366ac39d23cc96910b387b2e7d7cf5f1560`;
 - installed 0.2.3 acceptance: `PENDING` until performed on the machine actually used next;
 - live OLX private-only 0.2.3 collection: `PENDING`;
 - live real Hot -> Telegram delivery: `PENDING`.
@@ -1196,8 +1208,9 @@ Accepted product-source commit:
 Desktop `0.2.3`, extension `0.2.4`, protocol `2.1`, contract `summary-detail-plan-v2`,
 build `cookie-fresh-collector-0.2.4-plan-v2`, parser `olx.kz-2026-10-03.1`.
 Manifest public key, stable extension ID, pairing storage/security and loopback origin remain.
-The manually dispatched final release gate is run `37122216720` on the exact product-source SHA;
-verify its final GitHub result before installation. Installed/live 0.2.3 acceptance remains separate.
+The manually dispatched final release gate run `37122216720` completed successfully on the exact
+product-source SHA and published the verified prerelease installer. Installed/live 0.2.3 acceptance
+remains a separate next-machine step.
 
 Live Phase 0 in the Codex in-app Chromium browser verified OLX private selection through
 `search[private_business]=private` plus exact `button[data-is-active]` controls: RU Частные=true,

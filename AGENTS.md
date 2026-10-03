@@ -139,10 +139,17 @@ Current collector contract:
 - exact immutable human-rating binding is preserved and stale writes fail transactionally;
 - Telegram notifies durable transitions into Выгодное/Hot with frozen evaluation economics.
 
-The final Windows release workflow for the accepted product source was manually dispatched as
-run `37122216720`. At the time of this continuation-doc sync it was still running. Never infer
-success from this file: verify the GitHub run/release before installing. Installed 0.2.3
-Windows+Chrome/live OLX acceptance remains pending until explicitly verified.
+The final Windows release workflow for the accepted product source completed successfully:
+run `37122216720`, exact head
+`4168d8a0f598a63fbba086d0c2e2d9e4e57309af`.
+Published prerelease tag:
+`windows-test-4168d8a0f598a63fbba086d0c2e2d9e4e57309af`.
+Installer:
+`cookie-fresh-setup-0.2.3-windows-x64.exe`;
+SHA-256:
+`4fe94ac39e5fed8e68cac8b383d13366ac39d23cc96910b387b2e7d7cf5f1560`.
+This proves the remote release gate/build/lifecycle smoke, not installed live behavior.
+Installed 0.2.3 Windows+Chrome/private OLX acceptance remains pending until explicitly verified.
 
 The transient console flashes are a deferred known issue. ProcMon evidence tied them to the
 Paddle/PaddleOCR child checks `where nvcc` and `where ccache`; do not modify subprocess behavior
