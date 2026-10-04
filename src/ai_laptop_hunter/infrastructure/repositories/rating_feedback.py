@@ -71,8 +71,8 @@ class RatingFeedbackProgress:
         return self.eligible_total
 
 
-# Read and write inspect the same source projection in one SQLite statement. Global batch
-# membership is intentionally conservative: even an identical newer batch requires UI reload.
+# Read and write inspect the same source projection in one SQLite statement. A batch
+# for another city (or an empty/failed batch) cannot supersede this listing's evaluation.
 _CURRENT_SOURCE_JOINS = """
     LEFT JOIN listing_snapshots AS snapshot
       ON snapshot.id = a.current_snapshot_id
@@ -85,7 +85,7 @@ _CURRENT_SOURCE_JOINS = """
     )
 """
 _CURRENT_SOURCE_COLUMNS = f"""
-    e.batch_id = (SELECT MAX(id) FROM deal_evaluation_batches)
+    e.id = (SELECT MAX(id) FROM deal_evaluations WHERE listing_id = a.listing_id)
       AND e.snapshot_id = snapshot.id
       AND e.market_run_id = m.last_run_id
       AND m.source_scope = 'private_verified'
@@ -342,7 +342,7 @@ def _fresh_evidence(evidence: dict[str, object], current: tuple[object, ...]) ->
     """Prove target source equivalence, without recalculating deal/market/condition policy.
 
     This does not fingerprint the mutable comparable pool or current settings/assets.
-    Those changes are represented only once a new global evaluation batch is persisted.
+    Those changes are represented once a new evaluation for this listing is persisted.
     """
     if current[0] != 1:
         return False

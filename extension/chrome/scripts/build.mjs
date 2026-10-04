@@ -1,6 +1,6 @@
 import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { spawnSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import path from "node:path";
 import { build } from "esbuild";
 
@@ -21,6 +21,12 @@ if (result.status !== 0) {
   process.exit(result.status ?? 1);
 }
 await cp(path.join(root, "static"), output, { recursive: true });
+const { CLIENT_VERSION } = await import(pathToFileURL(path.join(output, "protocol.js")).href);
+const manifest = JSON.parse(await readFile(path.join(output, "manifest.json"), "utf8"));
+const packageInfo = JSON.parse(await readFile(path.join(root, "package.json"), "utf8"));
+if (manifest.version !== CLIENT_VERSION || packageInfo.version !== CLIENT_VERSION) {
+  throw new Error("Chrome manifest/package versions must match protocol CLIENT_VERSION");
+}
 const bundledContentScript = await build({
   entryPoints: ["cookie-fresh-content-script"],
   outfile: "content_script.js",

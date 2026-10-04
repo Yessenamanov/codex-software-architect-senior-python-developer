@@ -1,6 +1,7 @@
 import type { ListingDetailRecord, ListingSummaryRecord } from "./olx_extractor.js";
 
 export const PROTOCOL_VERSION = "2.1" as const;
+export const CLIENT_VERSION = "0.2.4" as const;
 export const COLLECTOR_CONTRACT_VERSION = "summary-detail-plan-v2" as const;
 export const COLLECTOR_BUILD_ID = "cookie-fresh-collector-0.2.4-plan-v2" as const;
 export const COLLECTOR_CAPABILITIES = ["summary_phase", "ordered_detail_plan", "multi_page_discovery", "skippable_detail", "private_scope_verified", "separate_budgets"] as const;
@@ -45,7 +46,7 @@ interface RunMessage extends Message {
 export interface HelloMessage extends Message {
   type: "hello";
   extension_id: string;
-  client_version: "0.2.4";
+  client_version: typeof CLIENT_VERSION;
   collector_contract_version: typeof COLLECTOR_CONTRACT_VERSION;
   client_build_id: typeof COLLECTOR_BUILD_ID;
   capabilities: string[];
@@ -247,7 +248,7 @@ export function buildHello(
   if (token.length < 32) {
     throw new Error("Pairing token is too short");
   }
-  if (clientVersion !== "0.2.4") {
+  if (clientVersion !== CLIENT_VERSION) {
     throw new Error("Incompatible collector client version");
   }
   return {

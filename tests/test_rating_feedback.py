@@ -242,7 +242,7 @@ def test_changed_source_disables_row_and_rejects_stale_click(
         connection.close()
 
 
-@pytest.mark.parametrize("newer_batch", ["same_source", "changed_source", "omitted", "ineligible"])
+@pytest.mark.parametrize("newer_batch", ["same_source", "changed_source", "ineligible"])
 def test_new_batch_rejects_displayed_evaluation_without_substitution(
     tmp_path: Path, newer_batch: str
 ) -> None:
@@ -258,9 +258,6 @@ def test_new_batch_rejects_displayed_evaluation_without_substitution(
             assert _service(connection).execute(
                 enabled_cities=("Экибастуз",), as_of=NOW + timedelta(minutes=1)
             )
-        elif newer_batch == "omitted":
-            # A successful refresh with a different scope produces a durable empty batch.
-            assert _service(connection).execute(enabled_cities=("Алматы",), as_of=NOW)
         else:
             _append_test_evaluation(connection, "bad", eligible=int(newer_batch != "ineligible"))
         with pytest.raises(ValueError, match="stale"):
@@ -269,6 +266,103 @@ def test_new_batch_rejects_displayed_evaluation_without_substitution(
         assert not connection.in_transaction
         current = next(i for i in repository.list_candidates() if i.listing_id == "target")
         assert current.can_label == (newer_batch in {"same_source", "changed_source"})
+    finally:
+        connection.close()
+
+
+@pytest.mark.parametrize("other_city_has_candidate", [False, True])
+def test_unrelated_city_batch_preserves_binding_after_restart(
+    tmp_path: Path, other_city_has_candidate: bool,
+) -> None:
+    database_path = tmp_path / "unrelated-city.sqlite3"
+    connection = initialize_database(database_path)
+    try:
+        displayed_id = _prepare(connection)
+        if other_city_has_candidate:
+            _insert(connection, "other-city", price=90000, city="almaty", detail=True)
+        assert _service(connection).execute(enabled_cities=("Алматы",), as_of=NOW)
+        latest_batch_id = connection.execute(
+            "SELECT MAX(id) FROM deal_evaluation_batches"
+        ).fetchone()[0]
+        assert connection.execute(
+            "SELECT COUNT(*) FROM deal_evaluations WHERE batch_id = ?", (latest_batch_id,)
+        ).fetchone() == (int(other_city_has_candidate),)
+        current = next(
+            item for item in SQLiteRatingFeedbackRepository(connection).list_candidates()
+            if item.listing_id == "target"
+        )
+        assert current.can_label and current.deal_evaluation_id == displayed_id
+    finally:
+        connection.close()
+    restarted = initialize_database(database_path)
+    try:
+        repository = SQLiteRatingFeedbackRepository(restarted)
+        current = next(item for item in repository.list_candidates() if item.listing_id == "target")
+        assert current.can_label and current.deal_evaluation_id == displayed_id
+        for label in (ListingLabel.HOT, ListingLabel.POTENTIAL):
+            repository.record("target", displayed_id, label, LabelReason.PRICE)
+        assert restarted.execute(
+            "SELECT label, deal_evaluation_id FROM listing_label_events ORDER BY id"
+        ).fetchall() == [("hot", displayed_id), ("potential", displayed_id)]
+    finally:
+        restarted.close()
+
+
+@pytest.mark.parametrize("failure", ["persistence", "candidate"])
+def test_failed_evaluation_preserves_current_binding(tmp_path: Path, failure: str) -> None:
+    connection = initialize_database(tmp_path / "failed-refresh.sqlite3")
+    try:
+        displayed_id = _prepare(connection)
+        batch_count = connection.execute("SELECT COUNT(*) FROM deal_evaluation_batches").fetchone()
+        if failure == "persistence":
+            with patch.object(
+                SQLiteDealEvaluationRepository, "append_batch",
+                side_effect=PersistenceError("failed"),
+            ), pytest.raises(PersistenceError, match="failed"):
+                _service(connection).execute(enabled_cities=("Алматы",), as_of=NOW)
+            assert connection.execute(
+                "SELECT COUNT(*) FROM deal_evaluation_batches"
+            ).fetchone() == batch_count
+        else:
+            # A skipped candidate may leave a durable empty same-city batch; it does
+            # not itself prove that this listing's prior evaluation was superseded.
+            with patch(
+                "ai_laptop_hunter.application.deal_evaluation_refresh.evaluate_deal_batch",
+                side_effect=[ValueError("input failed"), ()],
+            ):
+                assert _service(connection).execute(enabled_cities=("Экибастуз",), as_of=NOW)
+            assert connection.execute(
+                "SELECT COUNT(*) FROM deal_evaluations WHERE batch_id = "
+                "(SELECT MAX(id) FROM deal_evaluation_batches)"
+            ).fetchone() == (0,)
+        repository = SQLiteRatingFeedbackRepository(connection)
+        current = next(item for item in repository.list_candidates() if item.listing_id == "target")
+        assert current.can_label and current.deal_evaluation_id == displayed_id
+        repository.record("target", displayed_id, ListingLabel.HOT, LabelReason.PRICE)
+    finally:
+        connection.close()
+
+
+def test_relevant_comparable_reevaluation_supersedes_exact_displayed_binding(
+    tmp_path: Path,
+) -> None:
+    connection = initialize_database(tmp_path / "market-reevaluation.sqlite3")
+    try:
+        displayed_id = _prepare(connection)
+        connection.execute(
+            "UPDATE market_summaries SET asking_price_minor = asking_price_minor + 50000 "
+            "WHERE listing_id LIKE 'comparable-%'"
+        )
+        connection.commit()
+        assert _service(connection).execute(enabled_cities=("Экибастуз",), as_of=NOW)
+        repository = SQLiteRatingFeedbackRepository(connection)
+        with pytest.raises(ValueError, match="stale"):
+            repository.record("target", displayed_id, ListingLabel.HOT, LabelReason.PRICE)
+        assert connection.execute("SELECT COUNT(*) FROM listing_label_events").fetchone() == (0,)
+        current = next(item for item in repository.list_candidates() if item.listing_id == "target")
+        assert current.can_label and current.deal_evaluation_id != displayed_id
+        assert current.deal_evaluation_id is not None
+        repository.record("target", current.deal_evaluation_id, ListingLabel.HOT, LabelReason.PRICE)
     finally:
         connection.close()
 
@@ -726,13 +820,13 @@ def test_progress_counts_only_rows_that_can_really_be_labelled(tmp_path: Path) -
         progress = repository.progress(items)
         assert progress.labelable_total == sum(item.can_label for item in items) == 1
         assert progress.updating_total == len(items) - 1
-        # Mirrors installed 0.2.2: an empty latest batch after a city-scope change.
+        # An unrelated empty city batch must preserve the exact current evaluation.
         assert _service(connection).execute(enabled_cities=("Алматы",), as_of=NOW)
         items = repository.list_candidates()
         progress = repository.progress(items)
         assert any(item.system_band is not None for item in items)
-        assert progress.labelable_total == 0
-        assert progress.updating_total == len(items)
+        assert progress.labelable_total == 1
+        assert progress.updating_total == len(items) - 1
     finally:
         connection.close()
 
@@ -852,6 +946,17 @@ def test_qt_completion_refreshes_visible_panel_and_next_hidden_activation(tmp_pa
         selected = panel._selected()
         assert selected is not None and selected.deal_evaluation_id == newer_id
         assert all(button.isEnabled() for button in panel._label_buttons)
+        # Completion of another city's empty batch must not turn a selected current
+        # evaluation back into a permanently disabled "updating" row.
+        assert _service(connection).execute(enabled_cities=("Алматы",), as_of=NOW)
+        worker = Thread(target=bridge.refreshed.emit)
+        worker.start()
+        worker.join()
+        app.processEvents()
+        selected = panel._selected()
+        assert selected is not None and selected.deal_evaluation_id == newer_id
+        assert all(button.isEnabled() for button in panel._label_buttons)
+        assert "Можно оценить: 1" in panel._progress_text.text()
     finally:
         panel.close()
         connection.close()

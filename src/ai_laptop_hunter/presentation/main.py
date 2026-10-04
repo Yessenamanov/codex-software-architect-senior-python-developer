@@ -394,21 +394,28 @@ def _smoke_ocr(
     image_path: Path,
     settings: ApplicationSettings,
 ) -> int:
-    """Exercise the packaged OCR runtime without opening the desktop window."""
+    """Exercise repeated OCR through the real worker, including orderly shutdown."""
     from ai_laptop_hunter.application.analysis_worker import _prepare_private_ocr_runtime
-    from ai_laptop_hunter.infrastructure.ocr.paddle import create_local_paddle_ocr
+    from ai_laptop_hunter.infrastructure.ocr.process import PaddleOcrProcessClient
 
+    client: PaddleOcrProcessClient | None = None
     try:
         _prepare_private_ocr_runtime(application_data / "ocr-runtime")
-        document = create_local_paddle_ocr(
+        client = PaddleOcrProcessClient(
             language=settings.analysis_worker.ocr_language,
             device=settings.analysis_worker.ocr_device,
             model_root=model_root,
-        ).recognize((image_path,))
+            timeout_seconds=90,
+        )
+        document = client.recognize((image_path,))
+        repeated = client.recognize((image_path,))
     except Exception:
         logging.getLogger(__name__).exception("Packaged OCR smoke test failed")
         return 5
-    return 0 if document.lines else 6
+    finally:
+        if client is not None:
+            client.close()
+    return 0 if document.lines and document.text == repeated.text else 6
 
 
 if __name__ == "__main__":

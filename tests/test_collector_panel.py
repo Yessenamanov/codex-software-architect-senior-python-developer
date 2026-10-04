@@ -1,6 +1,11 @@
 from __future__ import annotations
 
+import asyncio
+import json
 import os
+import socket
+import time
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -22,6 +27,76 @@ from ai_laptop_hunter.application.collector_runtime import ChromeCollectorRuntim
 from ai_laptop_hunter.application.local_settings import LocalSettingsService
 from ai_laptop_hunter.config.loader import load_settings
 from ai_laptop_hunter.presentation.collector_panel import CollectorPanel
+
+
+def test_authenticated_chrome_enables_check_now_and_reconnects_after_runtime_restart(
+    tmp_path: Path,
+) -> None:
+    application = QApplication.instance() or QApplication([])
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        port = listener.getsockname()[1]
+    base = load_settings(Path("config/default.toml"), data_root=tmp_path)
+    settings = replace(
+        base,
+        olx=replace(base.olx, enabled=True),
+        chrome_collector=replace(
+            base.chrome_collector, enabled=True, port=port, allowed_extension_ids=("a" * 32,),
+        ),
+    )
+    initial = ChromeCollectorRuntime(settings, tmp_path)
+    token = initial.pairing_code()
+
+    async def verify(runtime: ChromeCollectorRuntime, panel: CollectorPanel) -> None:
+        from websockets.asyncio.client import connect
+        from websockets.typing import Origin
+
+        deadline = time.monotonic() + 5
+        while runtime.snapshot().state != "waiting" and time.monotonic() < deadline:
+            await asyncio.sleep(0.02)
+        assert runtime.snapshot().state == "waiting", runtime.snapshot()
+        panel.refresh()
+        assert not panel._run.isEnabled()
+        async with connect(
+            f"ws://127.0.0.1:{port}", origin=Origin(f"chrome-extension://{'a' * 32}"),
+        ) as websocket:
+            await websocket.send(json.dumps({
+                "type": "hello", "protocol_version": "2.1", "request_id": "panel-hello",
+                "extension_id": "a" * 32, "client_version": "0.2.4",
+                "collector_contract_version": "summary-detail-plan-v2",
+                "client_build_id": "cookie-fresh-collector-0.2.4-plan-v2",
+                "capabilities": ["summary_phase", "ordered_detail_plan", "multi_page_discovery",
+                                 "skippable_detail", "private_scope_verified", "separate_budgets"],
+                "token": token,
+            }))
+            assert json.loads(await websocket.recv())["type"] == "hello_ack"
+            deadline = time.monotonic() + 5
+            while not runtime.snapshot().connected and time.monotonic() < deadline:
+                await asyncio.sleep(0.02)
+            assert runtime.snapshot().connected
+            assert runtime.snapshot().state == "ready"
+            application.processEvents()
+            panel.refresh()
+            assert panel._run.isEnabled()
+            assert "Chrome подключён" in panel._status.text()
+
+        deadline = time.monotonic() + 5
+        while runtime.snapshot().connected and time.monotonic() < deadline:
+            await asyncio.sleep(0.02)
+        assert not runtime.snapshot().connected
+        panel.refresh()
+        assert not panel._run.isEnabled()
+
+    for runtime in (initial, ChromeCollectorRuntime(settings, tmp_path)):
+        assert runtime.pairing_code() == token
+        panel = CollectorPanel(runtime)
+        runtime.start()
+        try:
+            asyncio.run(verify(runtime, panel))
+        finally:
+            panel.shutdown()
+            panel.close()
+            runtime.stop()
 
 
 def test_collector_panel_renders_bounded_detail_progress(tmp_path: Path) -> None:

@@ -1281,3 +1281,49 @@ alpha/resize generation produces clean PNG/ICO/extension icons with transparent 
 Console flash is deferred/untouched. Owner evidence points to Paddle/PaddleOCR `where nvcc`
 and `where ccache` startup subprocesses; no new live verification or console workaround is
 included. The future decision card is excluded.
+
+## 2026-10-04 — A1 technical corrective (verified locally; pending installed acceptance)
+
+This section supersedes the preceding ratings freshness and deferred-console statements
+for the current working-tree implementation, without changing historical acceptance.
+Starting HEAD is `bd436e6a41f6ce0337a2923d019481641393ec8a` on
+`fix/live-chrome-pairing-2026-09-15`; desktop/extension/protocol identities remain
+`0.2.3` / `0.2.4` / `2.1`, with the accepted collector contract/build/parser unchanged.
+
+The Chrome service worker incorrectly supplied runtime client `0.2.3` to a handshake
+requiring `0.2.4`. It now consumes shared `CLIENT_VERSION`; build fails on disagreement
+with manifest/package versions. Explicit incompatibility remains terminal, malformed or
+transient replies retry, and superseded sockets cannot change current authentication state.
+Stored pairing, origin/token checks and stable extension identity remain intact.
+
+Ratings freshness now uses the latest immutable evaluation **for that listing**, rather
+than membership in the latest global batch. Other-city and empty/failed batches preserve
+an otherwise current binding. Display/read and transactional write still share snapshot,
+private source, summary, condition and eligibility checks; exact displayed evaluation ID
+is required, stale/mismatched writes fail without appending HUMAN events, and relabels
+append after restart. No UI force-enable or migration is introduced. Comparable/settings
+changes are represented once a new evaluation for the listing is persisted; rating writes
+do not recompute economics or fingerprint the raw comparable pool.
+
+Windows Paddle startup probes `where nvcc` and `where ccache` now receive
+`CREATE_NO_WINDOW` only from `paddle.utils.cpp_extension.extension_utils`, during OCR
+import/engine initialization in the dedicated child. Other commands/callers and non-Windows
+execution pass through unchanged; the temporary `check_output` adapter is restored even
+on failure. Availability, exit status and stdout are preserved; native Windows diagnostics
+may use a different language without an inherited console. The internal packaged smoke
+now recognizes twice through the real worker and closes it on success/failure.
+
+Verification: final focused Python selection passed **93 tests** (ratings/current snapshot,
+collector loopback/runtime/panel, Paddle/process/probe/smoke); touched Python Ruff and strict
+mypy passed (8 files), UTF-8 check and `git diff --check` passed. Existing final Chrome
+result is **104 tests**, typecheck and build passed; no extension changes followed it.
+All six pinned OCR model SHA256 values matched official PaddlePaddle files. Local PyInstaller
+build, distribution check, packaged extension content parity and real packaged OCR smoke
+passed. Native source probes carried flag `0x08000000`; repeated/relaunched real workers
+closed. Two additional packaged runs exited 0 with no surviving observed children or visible
+process-tree windows in periodic sampling. This is local evidence, not continuous ProcMon
+coverage or installed Windows/Chrome/private OLX acceptance.
+
+The diagnostic package records modified working-tree provenance (`verification_only=true`);
+it is not a clean-source release artifact. Full Python suite, Actions, installer and release
+were not performed during A1 local verification. Installed/live acceptance remains unverified.

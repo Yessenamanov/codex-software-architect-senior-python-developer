@@ -1,7 +1,12 @@
 import { ChromeTabCollector } from "./browser_collector.js";
-import { isIncompatibleHandshakeClose, shouldReuseCollectorSocket } from "./connection_policy.js";
+import {
+  isIncompatibleHandshakeClose,
+  isIncompatibleServerProtocol,
+  shouldReuseCollectorSocket,
+} from "./connection_policy.js";
 import {
   buildHello,
+  CLIENT_VERSION,
   parseServerMessage,
   PROTOCOL_VERSION,
   SERVER_URL,
@@ -11,7 +16,6 @@ import { CollectorRunController } from "./run_controller.js";
 import { WebSocketRunTransport } from "./run_transport.js";
 import { runStatusText } from "./popup_copy.js";
 
-const CLIENT_VERSION = "0.2.3";
 const TOKEN_KEY = "pairingToken";
 const KEEPALIVE_MILLISECONDS = 20_000;
 const RECONNECT_ALARM = "collector-reconnect";
@@ -119,11 +123,13 @@ function connect(token: string): void {
   let authenticated = false;
 
   candidate.addEventListener("open", () => {
+    if (socket !== candidate) return;
     candidate.send(
       JSON.stringify(buildHello(chrome.runtime.id, CLIENT_VERSION, token, helloRequestId)),
     );
   });
   candidate.addEventListener("message", (event: MessageEvent<unknown>) => {
+    if (socket !== candidate) return;
     if (typeof event.data !== "string") {
       candidate.close(1003, "text messages required");
       return;
@@ -144,11 +150,11 @@ function connect(token: string): void {
       handleCollectorMessage(message, controller, transport);
     } catch {
       if (socket === candidate) {
-        if (!authenticated) {
+        if (!authenticated && isIncompatibleServerProtocol(event.data)) {
           incompatibleBuild = true;
           void chrome.alarms.clear(RECONNECT_ALARM);
         }
-        setStatus("error", !authenticated
+        setStatus("error", incompatibleBuild
           ? "Версия расширения устарела. Обновите расширение из Cookie Fresh."
           : "Cookie Fresh прислал несовместимый ответ");
       }
@@ -179,7 +185,7 @@ function connect(token: string): void {
       if (runController === controller) {
         runController = undefined;
       }
-      if (!incompatibleBuild && event.code !== 1002 && (event.code !== 1008 || authenticated)) {
+      if (!incompatibleBuild && (event.code !== 1008 || authenticated)) {
         scheduleReconnect();
       }
     }

@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 import { OLX_PARSER_CONTRACT_VERSION } from "../dist/olx_extractor.js";
-import { PROTOCOL_VERSION, buildHello, parseServerMessage } from "../dist/protocol.js";
+import { CLIENT_VERSION, PROTOCOL_VERSION, buildHello, parseServerMessage } from "../dist/protocol.js";
 
 test("buildHello creates a versioned strict envelope", () => {
   const message = buildHello("a".repeat(32), "0.2.4", "x".repeat(32), "request-one");
@@ -42,6 +42,7 @@ test("shared schema versions match the built extension", async () => {
   const hello = buildHello("a".repeat(32), manifest.version, "x".repeat(32), "versions");
   const properties = schema.$defs.HelloMessage.properties;
   assert.equal(packageInfo.version, hello.client_version);
+  assert.equal(CLIENT_VERSION, hello.client_version);
   assert.equal(properties.client_version.const, hello.client_version);
   assert.equal(properties.client_build_id.const, hello.client_build_id);
   assert.equal(properties.collector_contract_version.const, hello.collector_contract_version);

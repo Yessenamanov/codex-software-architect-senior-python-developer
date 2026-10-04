@@ -10,6 +10,7 @@ from typing import Any
 
 from ai_laptop_hunter.domain.errors import ExternalServiceError
 from ai_laptop_hunter.domain.ocr import OcrDocument, OcrLine
+from ai_laptop_hunter.infrastructure.ocr.windows_probes import hidden_paddle_probes
 
 
 class PaddleOcrAdapter:
@@ -56,6 +57,22 @@ def create_local_paddle_ocr(
     cancellation_requested: Callable[[], bool] | None = None,
 ) -> PaddleOcrAdapter:
     """Create one local PaddleOCR 3.x engine inside the dedicated OCR child process."""
+    with hidden_paddle_probes():
+        return _create_local_paddle_ocr(
+            language=language,
+            device=device,
+            model_root=model_root,
+            cancellation_requested=cancellation_requested,
+        )
+
+
+def _create_local_paddle_ocr(
+    *,
+    language: str | None,
+    device: str | None,
+    model_root: Path | None,
+    cancellation_requested: Callable[[], bool] | None,
+) -> PaddleOcrAdapter:
     try:
         paddleocr = import_module("paddleocr")
     except ImportError as error:
