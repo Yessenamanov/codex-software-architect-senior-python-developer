@@ -7,6 +7,11 @@ from datetime import UTC, datetime
 
 from ai_laptop_hunter.domain.errors import PersistenceError
 from ai_laptop_hunter.domain.notifications import NotificationIntent, PendingNotification
+from ai_laptop_hunter.infrastructure.repositories.evaluation_currentness import (
+    CURRENT_EVALUATION_SQL,
+    CURRENT_SOURCE_JOINS,
+    register_currentness_function,
+)
 from ai_laptop_hunter.infrastructure.repositories.private_scope import PRIVATE_SELLER_ALLOWED_SQL
 
 
@@ -15,6 +20,7 @@ class SQLiteNotificationRepository:
 
     def __init__(self, connection: sqlite3.Connection) -> None:
         self._connection = connection
+        register_currentness_function(connection)
 
     def enqueue(self, intent: NotificationIntent) -> bool:
         """Insert a pending notification once; return false for an existing idempotency key."""
@@ -66,7 +72,7 @@ class SQLiteNotificationRepository:
             FROM notifications AS n
             JOIN advertisements AS a ON a.listing_id = n.listing_id
             LEFT JOIN market_summaries AS m ON m.listing_id = a.listing_id
-            LEFT JOIN sellers AS s ON s.internal_id = a.seller_id
+            {CURRENT_SOURCE_JOINS}
             LEFT JOIN deal_evaluations AS e ON e.id = n.deal_evaluation_id
             WHERE n.status = 'pending'
               AND n.superseded_at IS NULL
@@ -77,6 +83,7 @@ class SQLiteNotificationRepository:
               AND (n.notification_type <> 'deal_hot' OR (
                    a.status = 'active' AND e.band = 'hot' AND e.eligible = 1
                    AND m.source_scope = 'private_verified'
+                   AND {CURRENT_EVALUATION_SQL}
                    AND json_extract(e.provenance_json,
                        '$.evaluation_evidence.candidate.source_scope') = 'private_verified'
                    AND EXISTS (SELECT 1 FROM deal_evaluations latest

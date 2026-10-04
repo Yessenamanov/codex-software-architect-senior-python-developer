@@ -2,14 +2,19 @@ import json
 import re
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import get_args
 
 import pytest
 from jsonschema import Draft202012Validator
 from jsonschema.exceptions import ValidationError
+from pydantic import BaseModel
 
 from ai_laptop_hunter.infrastructure.collector.protocol import (
+    COLLECTOR_BUILD_ID,
+    COLLECTOR_CONTRACT_VERSION,
     OLX_PARSER_CONTRACT_VERSION,
     PROTOCOL_VERSION,
+    HelloMessage,
     RunRequestedMessage,
     SearchDefinition,
 )
@@ -76,3 +81,61 @@ def test_protocol_and_parser_versions_are_synchronized_across_languages() -> Non
     detail_contract = schema["$defs"]["ListingDetailMessage"]["properties"]
     assert summary_contract["parser_contract_version"]["const"] == OLX_PARSER_CONTRACT_VERSION
     assert detail_contract["parser_contract_version"]["const"] == OLX_PARSER_CONTRACT_VERSION
+
+
+def test_current_collector_identities_match_every_shipped_contract() -> None:
+    root = Path(__file__).parents[1]
+    schema = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
+    typescript_protocol = (root / "extension/chrome/src/protocol.ts").read_text(
+        encoding="utf-8"
+    )
+    typescript_parser = (root / "extension/chrome/src/olx_extractor.ts").read_text(
+        encoding="utf-8"
+    )
+    package = json.loads((root / "extension/chrome/package.json").read_text(encoding="utf-8"))
+    manifest = json.loads(
+        (root / "extension/chrome/static/manifest.json").read_text(encoding="utf-8")
+    )
+    hello = schema["$defs"]["HelloMessage"]["properties"]
+    client_version = re.search(r'CLIENT_VERSION = "([^\"]+)"', typescript_protocol)
+    contract_version = re.search(
+        r'COLLECTOR_CONTRACT_VERSION = "([^\"]+)"', typescript_protocol
+    )
+    build_id = re.search(r'COLLECTOR_BUILD_ID = "([^\"]+)"', typescript_protocol)
+    parser_version = re.search(
+        r'OLX_PARSER_CONTRACT_VERSION = "([^\"]+)"', typescript_parser
+    )
+
+    assert client_version is not None
+    assert contract_version is not None
+    assert build_id is not None
+    assert parser_version is not None
+    assert package["version"] == manifest["version"] == client_version.group(1) == "0.2.4"
+    assert _literal_value(HelloMessage, "client_version") == hello["client_version"]["const"]
+    assert _literal_value(HelloMessage, "client_version") == client_version.group(1)
+    assert (
+        _literal_value(HelloMessage, "collector_contract_version")
+        == hello["collector_contract_version"]["const"]
+        == COLLECTOR_CONTRACT_VERSION
+        == contract_version.group(1)
+        == "summary-detail-plan-v2"
+    )
+    assert (
+        _literal_value(HelloMessage, "client_build_id")
+        == hello["client_build_id"]["const"]
+        == COLLECTOR_BUILD_ID
+        == build_id.group(1)
+        == "cookie-fresh-collector-0.2.4-plan-v2"
+    )
+    assert parser_version.group(1) == OLX_PARSER_CONTRACT_VERSION == "olx.kz-2026-10-03.1"
+    assert PROTOCOL_VERSION == hello["protocol_version"]["const"] == "2.1"
+    assert (root / "src/ai_laptop_hunter/__about__.py").read_text(
+        encoding="utf-8"
+    ).split("__version__ = ", 1)[1].splitlines()[0] == '"0.2.3"'
+
+
+def _literal_value(model: type[BaseModel], field_name: str) -> str:
+    annotation = model.model_fields[field_name].annotation
+    value = get_args(annotation)[0]
+    assert isinstance(value, str)
+    return value

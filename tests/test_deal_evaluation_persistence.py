@@ -528,16 +528,14 @@ def test_band_queries_and_ui_refresh_are_read_only(tmp_path: Path) -> None:
                ) VALUES ('actual-hot', 'https://www.olx.kz/d/actual-hot', 'Actual Hot',
                          '2026-09-29', '2026-09-29', 'active', 'eligible')"""
         )
+        snapshot_id = connection.execute(
+            """INSERT INTO listing_snapshots (
+                   listing_id, observed_at, content_hash, title, photo_urls_json
+               ) VALUES ('actual-hot', '2026-09-29', 'actual-hot-snapshot', 'Actual Hot', '[]')"""
+        ).lastrowid
         connection.execute(
-            """INSERT INTO deal_evaluations (
-                   batch_id, listing_id, eligible, band, liquidity, liquidity_source,
-                   condition_confidence, condition_risk, seller_risk,
-                   hard_reject_reasons_json, reserve_reasons_json,
-                   unknown_reasons_json, provenance_json
-               ) VALUES (1, 'actual-hot', 1, 'hot', 'fast', 'family_prior',
-                         'high', 'low', 'low', '[]', '[]', '[]',
-                             '{"condition_source":"structured","evaluation_evidence":
-                              {"candidate":{"source_scope":"private_verified"}}}')"""
+            "UPDATE advertisements SET current_snapshot_id=? WHERE listing_id='actual-hot'",
+            (snapshot_id,),
         )
         connection.execute(
             """INSERT INTO market_summaries (
@@ -546,6 +544,49 @@ def test_band_queries_and_ui_refresh_are_read_only(tmp_path: Path) -> None:
                  last_run_id, search_bounds_known, bounded_newest_first, source_scope
                ) VALUES ('actual-hot', 'ekibastuz', '2026-09-29', '2026-09-29', 'hash',
                          'ambiguous', 'test', '1', '1', 'test', 1, 0, 'private_verified')"""
+        )
+        provenance = json.dumps({
+            "condition_source": "structured",
+            "evaluation_evidence": {
+                "schema_version": "1",
+                "candidate": {
+                    "listing_id": "actual-hot", "city_key": "ekibastuz",
+                    "asking_price_minor": None, "currency_code": None,
+                    "economic_currency_code": "KZT", "price_unit": "minor",
+                    "hardware": {
+                        "cpu": None, "gpu": None, "gpu_kind": None, "ram_gb": None,
+                        "ssd_gb": None, "brand": None, "family": None,
+                        "device_class": None, "exact_model_key": None,
+                    },
+                    "eligibility_status": "eligible", "snapshot_id": snapshot_id,
+                    "market_run_id": "test", "is_gaming": None,
+                    "market_dependency_sha256": SQLiteMarketSummaryRepository(
+                        connection
+                    ).semantic_fingerprint("ekibastuz"),
+                    "known_charger_cost_minor": None, "known_extra_costs_minor": 0,
+                    "summary_parser_version": "test", "summary_catalog_version": "1",
+                    "summary_knowledge_version": "1", "summary_evidence_quality": "ambiguous",
+                    "summary_title_sha256": "hash", "source_scope": "private_verified",
+                },
+                "condition": {"analyzer_version": None},
+                "seller": {
+                    "seller_type": None, "commercial_score": None,
+                    "commercial_confidence": None,
+                },
+                "market_estimate": None,
+            },
+        })
+        connection.execute(
+            """INSERT INTO deal_evaluations (
+                   batch_id, listing_id, snapshot_id, market_run_id, eligible, band,
+                   liquidity, liquidity_source,
+                   condition_confidence, condition_risk, seller_risk,
+                   hard_reject_reasons_json, reserve_reasons_json,
+                   unknown_reasons_json, provenance_json
+               ) VALUES (1, 'actual-hot', ?, 'test', 1, 'hot', 'fast', 'family_prior',
+                         'high', 'low', 'low', '[]', '[]', '[]',
+                         ?)""",
+            (snapshot_id, provenance),
         )
         connection.commit()
         assert repository.count_opportunities("hot") == 1  # No numeric rating on this row.
@@ -817,6 +858,7 @@ def test_stage7a_freezes_full_actual_evidence_and_ignores_later_mutable_state(
         assert candidate["eligibility_status"] == "eligible"
         assert (candidate["snapshot_id"], candidate["market_run_id"]) == (snapshot_id, "run-one")
         assert candidate["summary_parser_version"] == "parser-1"
+        assert candidate["summary_title_sha256"] == "title-hash"
         assert evidence["condition"] == {
             "signals": list(condition.signals),
             "confidence": condition.confidence,
@@ -869,6 +911,45 @@ def test_stage7a_freezes_full_actual_evidence_and_ignores_later_mutable_state(
         assert connection.execute(
             "SELECT provenance_json FROM deal_evaluations WHERE id = 1"
         ).fetchone() == (original,)
+    finally:
+        connection.close()
+
+
+def test_market_run_id_is_audit_only_for_evaluation_fingerprint(tmp_path: Path) -> None:
+    connection = initialize_database(tmp_path / "run-id-fingerprint.sqlite3")
+    try:
+        _setup(connection)
+        service = _service(connection)
+        assert service.execute(enabled_cities=("Экибастуз",), as_of=NOW)
+        original_provenance = connection.execute(
+            "SELECT provenance_json FROM deal_evaluations WHERE listing_id = 'target'"
+        ).fetchone()[0]
+        original_evidence = json.loads(original_provenance)["evaluation_evidence"]
+        assert original_evidence["candidate"]["market_run_id"] == "run-one"
+
+        connection.execute(
+            "UPDATE market_summaries SET last_run_id = 'run-two' WHERE listing_id = 'target'"
+        )
+        connection.commit()
+        assert not service.execute(enabled_cities=("Экибастуз",), as_of=NOW + timedelta(minutes=1))
+        assert _batch_count(connection) == 1
+        assert connection.execute(
+            "SELECT provenance_json FROM deal_evaluations WHERE listing_id = 'target'"
+        ).fetchone() == (original_provenance,)
+
+        connection.execute(
+            "UPDATE market_summaries SET ram_gb = 32 WHERE listing_id = 'target'"
+        )
+        connection.commit()
+        assert service.execute(enabled_cities=("Экибастуз",), as_of=NOW + timedelta(minutes=2))
+        assert _batch_count(connection) == 2
+        latest = connection.execute(
+            "SELECT provenance_json FROM deal_evaluations WHERE listing_id = 'target' "
+            "ORDER BY id DESC LIMIT 1"
+        ).fetchone()[0]
+        latest_evidence = json.loads(latest)["evaluation_evidence"]
+        assert latest_evidence["candidate"]["market_run_id"] == "run-two"
+        assert latest_evidence["candidate"]["hardware"]["ram_gb"] == 32
     finally:
         connection.close()
 

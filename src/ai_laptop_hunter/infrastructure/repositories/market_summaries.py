@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import sqlite3
+from dataclasses import asdict
 from datetime import UTC, datetime
 
 from ai_laptop_hunter.domain.errors import PersistenceError
@@ -22,6 +25,11 @@ from ai_laptop_hunter.infrastructure.repositories.private_scope import (
 class SQLiteMarketSummaryRepository:
     def __init__(self, connection: sqlite3.Connection) -> None:
         self._connection = connection
+
+    def semantic_fingerprint(self, city_key: str | None) -> str | None:
+        if not city_key:
+            return None
+        return market_pool_fingerprint(self.comparables_in_city(city_key))
 
     def invalidate_private_scope(self, listing_id: str) -> None:
         """Explicit source mismatch revokes trust without deleting received history."""
@@ -217,3 +225,23 @@ class SQLiteMarketSummaryRepository:
             )
             for row in rows
         )
+
+
+def market_pool_fingerprint(comparables: tuple[MarketComparable, ...]) -> str:
+    """Conservative city identity of the actual estimator inputs, without run IDs.
+
+    Observation time is semantic: changing it can alter relative weights or age exclusion.
+    Wall-clock passage alone is not a persisted source change. Scope and owner controls
+    are represented by pool membership and effective eligibility, respectively.
+    """
+    rows = []
+    for sample in sorted(comparables, key=lambda item: item.listing_id):
+        row = asdict(sample)
+        row["observed_at"] = sample.observed_at.isoformat()
+        rows.append(row)
+    payload = {"schema": "same-city-comparables-v1", "comparables": rows}
+    return hashlib.sha256(
+        json.dumps(payload, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode(
+            "utf-8"
+        )
+    ).hexdigest()

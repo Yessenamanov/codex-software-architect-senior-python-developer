@@ -1328,10 +1328,11 @@ The diagnostic package records modified working-tree provenance (`verification_o
 it is not a clean-source release artifact. Full Python suite, Actions, installer and release
 were not performed during A1 local verification. Installed/live acceptance remains unverified.
 
-## 2026-10-04 — A2 bounded integration hardening (local review; uncommitted)
+## 2026-10-04 — A2 bounded integration hardening (committed and pushed)
 
-Starting HEAD is the accepted and pushed A1 commit `921f83cb8a6dff6a05b4921addbefea2bffe16fe`
-on `fix/live-chrome-pairing-2026-09-15`. Product identities remain desktop `0.2.3`, Chrome
+A2 commit `76f12fcc71c4bb765f2c8c70f139e5005ffb9ffa` follows A1 commit
+`921f83cb8a6dff6a05b4921addbefea2bffe16fe`. A1 and A2 are committed and pushed on
+`fix/live-chrome-pairing-2026-09-15`. Product identities remain desktop `0.2.3`, Chrome
 `0.2.4`, protocol `2.1`, contract `summary-detail-plan-v2`, build
 `cookie-fresh-collector-0.2.4-plan-v2`, parser `olx.kz-2026-10-03.1`.
 
@@ -1339,15 +1340,60 @@ A2 verified Chrome reconnect/pairing, ratings propagation, collector scheduling/
 counters/backfill/private provenance, notification transitions/delivery, and fresh/upgrade
 initialization against focused source and deterministic test evidence. Chrome pairing writes
 are serialized in command order, and stored-pairing reads are ignored while a write is pending
-or after their generation is superseded. Thus stale startup reads cannot supersede a newer
-pairing, and overlapping pair commands cannot leave an older persisted token or replace the
-latest command's connection. Protocol, origin, extension identity, authentication, and pairing
-validation remain unchanged.
+or after their generation is superseded. Protocol, origin, extension identity, authentication,
+and pairing validation remain unchanged.
 
 Focused verification: 248 selected Python integration tests passed; Chrome lifecycle/policy
 selection passed 16 tests and the final Chrome suite passed 107 tests; extension typecheck and
-build passed; `git diff --check` passed. No Python production change was needed, and the full
-Python suite was not run. Fresh/upgrade checks used temporary databases and existing
-migration/runtime-path fixtures; no owner database was used. No live OLX collection, Telegram
-send, installed Windows/Chrome acceptance, installer, Actions, or release was performed. B and
-C remain separate future stages. A2 changes are uncommitted and await CTO review.
+build passed; `git diff --check` passed. The full Python suite was not run. Fresh/upgrade checks
+used temporary databases; no owner database was used. No live OLX collection, Telegram send,
+installed Windows/Chrome acceptance, installer, Actions, or release was performed. Installed/live
+A1/A2 acceptance remains **NOT verified**.
+
+## 2026-10-04 — A2.1 SOL audit corrective (CTO accepted; installed/live acceptance pending)
+
+A2.1 is the active corrective based on local A2 HEAD
+`76f12fcc71c4bb765f2c8c70f139e5005ffb9ffa`; this task does not verify remote publication.
+Its scope is
+collector-summary currentness across ratings, opportunities and Hot delivery; pairing storage
+failure recovery; a cross-layer identity consistency regression test; and this context update.
+Product identities remain desktop `0.2.3`, Chrome `0.2.4`, protocol `2.1`, contract
+`summary-detail-plan-v2`, build `cookie-fresh-collector-0.2.4-plan-v2`, parser
+`olx.kz-2026-10-03.1`.
+
+A2.1 was CTO-reviewed against A2 HEAD 76f12fcc71c4bb765f2c8c70f139e5005ffb9ffa and
+accepted after the final local verification gate. Installed/live acceptance remains unverified.
+A2.1 now shares one semantic currentness predicate across ratings, opportunities and
+Hot notification eligibility, so a collector run ID change alone does not stale unchanged
+source evidence; changed source/evaluation evidence does. Pairing storage rejection now
+reconnects from the last durable token when the failed write is still the latest command, while
+generation checks protect newer pairings. Added end-to-end failed-run/cancellation currentness,
+cross-layer identity consistency, and deterministic pairing-write failure regressions.
+Hot-transition notification identity remains anchored to the first Hot evaluation in a contiguous
+transition, while unsent channel payloads follow the latest semantically current Hot evaluation.
+Collector `market_run_id` stays in persisted evaluation provenance but is excluded from semantic
+input fingerprints.
+
+The final A2.1 corrective also freezes `market_dependency_sha256` from the exact same-city
+`MarketComparable` pool used by `QuickSaleMarketEstimator`. All estimator inputs are covered:
+pool membership/private scope, price/currency, hardware, evidence quality, effective owner
+eligibility, observation time and coverage/search bounds. Ratings, Opportunities and both Hot
+channel readers compare that dependency alongside the target's own semantic evidence. Changed
+comparable evidence persisted before collector failure/cancellation now fails safe until an
+evaluation covers the new pool. Older evidence without the market binding also fails safe;
+successful reevaluation appends new history without modifying old evaluations.
+
+Run ID alone remains audit-only. A later observation timestamp is a distinct economic input
+because the estimator uses relative recency weights and maximum observation age. Changing only
+evaluation wall-clock time does not change persisted source identity; existing estimator refresh
+semantics still account for time-induced output changes. Read SQL never runs the estimator: a
+materialized city fingerprint projection computes each pool digest once per statement, without
+cross-transaction caching. Successful Hot -> Hot recovery updates pending payload economics while
+preserving the original transition key.
+
+Verification: final full Python suite passed (1125 tests); Ruff passed; strict mypy passed for 246
+source files; Chrome build and TypeScript typecheck passed; the full Chrome suite passed (110/110);
+`git diff --check` passed. The new pending Hot -> Hot regression reproduced red before correction
+in both channel readers, and the run-ID-only fingerprint regression reproduced red before correction.
+Installed/live A1/A2 acceptance remains **NOT verified**. No commit, push, Actions, release, installer,
+live OLX or live Telegram work is part of this corrective.

@@ -22,13 +22,16 @@ from ai_laptop_hunter.domain.geography import normalize_city
 from ai_laptop_hunter.domain.quick_sale import QuickSaleEstimate, QuickSaleMarketEstimator
 from ai_laptop_hunter.domain.sellers import SellerEligibility
 from ai_laptop_hunter.infrastructure.repositories.deal_evaluations import (
-    EVALUATION_EVIDENCE_SCHEMA_VERSION,
     EvaluationInput,
     EvaluationVersion,
     SQLiteDealEvaluationRepository,
 )
+from ai_laptop_hunter.infrastructure.repositories.evaluation_currentness import (
+    EVALUATION_EVIDENCE_SCHEMA_VERSION,
+)
 from ai_laptop_hunter.infrastructure.repositories.market_summaries import (
     SQLiteMarketSummaryRepository,
+    market_pool_fingerprint,
 )
 from ai_laptop_hunter.infrastructure.static_knowledge.deal_policy_json import load_deal_policy
 from ai_laptop_hunter.infrastructure.static_knowledge.hardware_json import load_hardware_catalog
@@ -85,6 +88,9 @@ class RefreshDealEvaluations:
             for city in sorted({item.city_key for item in inputs})
         }
         accepted: list[tuple[EvaluationInput, DealCandidate, dict[str, object]]] = []
+        market_fingerprints = {
+            city: market_pool_fingerprint(pool) for city, pool in comparable_pools.items()
+        }
         failed_ids: list[str] = []
         fingerprints: list[dict[str, object]] = []
         for source in inputs:
@@ -130,7 +136,8 @@ class RefreshDealEvaluations:
                 "seller_commercial_score": seller.commercial_score,
                 "seller_commercial_confidence": seller.commercial_confidence,
                 "evaluation_evidence": _evaluation_evidence(
-                    source, candidate, condition, seller, self._seller_confidence_threshold
+                    source, candidate, condition, seller, self._seller_confidence_threshold,
+                    market_fingerprints[source.city_key],
                 ),
             }
             accepted.append((source, candidate, provenance))
@@ -169,6 +176,7 @@ def _evaluation_evidence(
     condition: ConditionProjection,
     seller: SellerRiskProjection,
     seller_confidence_threshold: float | None,
+    market_dependency_sha256: str,
 ) -> dict[str, object]:
     """Freeze the actual inputs; never reconstruct features from mutable rows on a click."""
     return {
@@ -184,6 +192,7 @@ def _evaluation_evidence(
             "eligibility_status": candidate.seller_eligibility.value,
             "snapshot_id": source.snapshot_id,
             "market_run_id": source.market_run_id,
+            "market_dependency_sha256": market_dependency_sha256,
             "is_gaming": candidate.is_gaming,
             "known_charger_cost_minor": candidate.known_charger_cost_minor,
             "known_extra_costs_minor": candidate.known_extra_costs_minor,
@@ -191,6 +200,7 @@ def _evaluation_evidence(
             "summary_catalog_version": source.summary_catalog_version,
             "summary_knowledge_version": source.summary_knowledge_version,
             "summary_evidence_quality": source.summary_evidence_quality,
+            "summary_title_sha256": source.summary_title_sha256,
             "source_scope": source.source_scope,
         },
         "condition": {
@@ -226,13 +236,19 @@ def _evaluation_evidence(
 def _fingerprint_value(value: Any) -> Any:
     """Ignore floating arithmetic noise from uniform recency-weight decay, not evidence changes.
 
-    Persist original aggregate values; only hash floats at a stable precision. Time itself
-    is not an input identity, but time-induced sample exclusion/estimate changes still are.
+    Persist original aggregate values; only hash floats at a stable precision. Evaluation
+    wall-clock time is not input identity; observation recency is in the market dependency.
+    Collection run IDs remain audit provenance only. Time-induced
+    sample exclusion/estimate changes still affect the fingerprint through semantic evidence.
     """
     if isinstance(value, float):
         return round(value, 12)
     if isinstance(value, dict):
-        return {key: _fingerprint_value(item) for key, item in value.items()}
+        return {
+            key: _fingerprint_value(item)
+            for key, item in value.items()
+            if key != "market_run_id"
+        }
     if isinstance(value, (tuple, list)):
         return [_fingerprint_value(item) for item in value]
     return value

@@ -19,12 +19,15 @@ from ai_laptop_hunter.infrastructure.personalization_artifacts import (
     PersonalizationArtifactStore,
     PersonalizationStoreError,
 )
+from ai_laptop_hunter.infrastructure.repositories.evaluation_currentness import (
+    CURRENT_EVALUATION_SQL,
+    CURRENT_SOURCE_JOINS,
+    register_currentness_function,
+)
 from ai_laptop_hunter.infrastructure.repositories.private_scope import (
     PRIVATE_SELLER_ALLOWED_SQL,
     PRIVATE_SELLER_ELIGIBILITY_SQL,
 )
-
-EVALUATION_EVIDENCE_SCHEMA_VERSION = "1"
 
 
 @dataclass(frozen=True, slots=True)
@@ -47,6 +50,7 @@ class EvaluationInput:
     summary_knowledge_version: str | None = None
     summary_evidence_quality: str | None = None
     source_scope: str = "legacy_unverified"
+    summary_title_sha256: str | None = None
 
     @property
     def market_candidate(self) -> MarketCandidate:
@@ -105,11 +109,12 @@ _OPPORTUNITY_FROM = f"""
     JOIN deal_evaluation_batches AS b ON b.id = e.batch_id
     JOIN advertisements AS a ON a.listing_id = e.listing_id
     JOIN market_summaries AS m ON m.listing_id = a.listing_id
-    LEFT JOIN sellers AS s ON s.internal_id = a.seller_id
+    {CURRENT_SOURCE_JOINS}
     WHERE e.batch_id = (SELECT MAX(id) FROM deal_evaluation_batches)
       AND e.band = ? AND e.eligible = 1
       AND a.status = 'active'
       AND m.source_scope = 'private_verified'
+      AND {CURRENT_EVALUATION_SQL}
       AND json_extract(e.provenance_json,
           '$.evaluation_evidence.candidate.source_scope') = 'private_verified'
       AND {PRIVATE_SELLER_ALLOWED_SQL}
@@ -160,6 +165,7 @@ class SQLiteDealEvaluationRepository:
         personalized_ranking_enabled: bool = False,
     ) -> None:
         self._connection = connection
+        register_currentness_function(connection)
         self._personalization_store = personalization_store
         self._personalized_ranking_enabled = personalized_ranking_enabled
 
@@ -170,26 +176,6 @@ class SQLiteDealEvaluationRepository:
         timestamp = as_of.astimezone(UTC).isoformat(timespec="seconds")
         created = False
         with self._connection:
-            self._connection.execute(
-                f"""UPDATE notifications AS n SET superseded_at = ?
-                   WHERE n.notification_type = 'deal_hot' AND n.status = 'pending'
-                     AND n.superseded_at IS NULL
-                     AND NOT EXISTS (
-                         SELECT 1 FROM deal_evaluations AS e
-                         JOIN advertisements AS a ON a.listing_id = e.listing_id
-                         JOIN market_summaries AS m ON m.listing_id = a.listing_id
-                         LEFT JOIN sellers AS s ON s.internal_id = a.seller_id
-                         WHERE e.listing_id = n.listing_id
-                           AND e.batch_id = (SELECT MAX(id) FROM deal_evaluation_batches)
-                           AND e.band = 'hot' AND e.eligible = 1
-                           AND a.status = 'active'
-                           AND m.source_scope = 'private_verified'
-                           AND json_extract(e.provenance_json,
-                               '$.evaluation_evidence.candidate.source_scope') = 'private_verified'
-                           AND {PRIVATE_SELLER_ALLOWED_SQL}
-                     )""",
-                (timestamp,),
-            )
             current = self._connection.execute(
                 f"""SELECT e.id, e.listing_id, e.snapshot_id, e.band, e.eligible,
                           a.status, {PRIVATE_SELLER_ELIGIBILITY_SQL}, m.source_scope,
@@ -198,8 +184,9 @@ class SQLiteDealEvaluationRepository:
                    FROM deal_evaluations e
                    JOIN advertisements a ON a.listing_id = e.listing_id
                    LEFT JOIN market_summaries m ON m.listing_id = a.listing_id
-                   LEFT JOIN sellers s ON s.internal_id = a.seller_id
-                   WHERE e.batch_id = (SELECT MAX(id) FROM deal_evaluation_batches)"""
+                   {CURRENT_SOURCE_JOINS}
+                   WHERE e.batch_id = (SELECT MAX(id) FROM deal_evaluation_batches)
+                     AND {CURRENT_EVALUATION_SQL}"""
             ).fetchall()
             for (
                 evaluation_id, listing_id, _snapshot_id, band, eligible, status,
@@ -217,7 +204,7 @@ class SQLiteDealEvaluationRepository:
                     self._connection.execute(
                         """UPDATE notifications SET superseded_at = ?
                            WHERE listing_id = ? AND notification_type = 'deal_hot'
-                             AND status = 'pending' AND superseded_at IS NULL""",
+                             AND status IN ('pending', 'failed') AND superseded_at IS NULL""",
                         (timestamp, listing_id),
                     )
                     continue
@@ -230,20 +217,21 @@ class SQLiteDealEvaluationRepository:
                     (listing_id, evaluation_id),
                 ).fetchone()[0]
                 transition = self._connection.execute(
-                    """SELECT id, snapshot_id FROM deal_evaluations
+                    """SELECT id FROM deal_evaluations
                        WHERE listing_id = ? AND id > ? AND id <= ? AND band = 'hot'
                        ORDER BY id LIMIT 1""",
                     (listing_id, prior_non_hot, evaluation_id),
                 ).fetchone()
                 if transition is None:
                     continue
-                transition_id, transition_snapshot_id = transition
+                transition_id = transition[0]
+                transition_key = f"deal_hot:{transition_id}:%"
                 self._connection.execute(
                     """UPDATE notifications SET superseded_at = ?
                        WHERE listing_id = ? AND notification_type = 'deal_hot'
-                         AND status = 'pending' AND superseded_at IS NULL
-                         AND deal_evaluation_id <> ?""",
-                    (timestamp, listing_id, transition_id),
+                         AND status IN ('pending', 'failed') AND superseded_at IS NULL
+                         AND idempotency_key NOT LIKE ?""",
+                    (timestamp, listing_id, transition_key),
                 )
                 for channel in ("windows", "telegram"):
                     cursor = self._connection.execute(
@@ -254,14 +242,24 @@ class SQLiteDealEvaluationRepository:
                            ON CONFLICT(idempotency_key) DO NOTHING""",
                         (
                             listing_id,
-                            transition_snapshot_id,
+                            _snapshot_id,
                             channel,
                             f"deal_hot:{transition_id}:{channel}",
                             timestamp,
-                            transition_id,
+                            evaluation_id,
                         ),
                     )
                     created = created or cursor.rowcount == 1
+                    self._connection.execute(
+                        """UPDATE notifications SET snapshot_id = ?, deal_evaluation_id = ?
+                           WHERE idempotency_key = ? AND status IN ('pending', 'failed')
+                             AND superseded_at IS NULL""",
+                        (
+                            _snapshot_id,
+                            evaluation_id,
+                            f"deal_hot:{transition_id}:{channel}",
+                        ),
+                    )
         return created
 
     def current_inputs(self, enabled_cities: tuple[str, ...]) -> tuple[EvaluationInput, ...]:
@@ -284,7 +282,7 @@ class SQLiteDealEvaluationRepository:
                    r.analyzer_version, r.extracted_attributes_json,
                    s.seller_type, s.commercial_score, s.commercial_confidence,
                    m.parser_version, m.catalog_version, m.knowledge_version, m.evidence_quality,
-                   m.source_scope
+                   m.source_scope, m.title_sha256
             FROM advertisements AS a
             JOIN listing_snapshots AS snapshot
               ON snapshot.id = a.current_snapshot_id AND snapshot.listing_id = a.listing_id
@@ -330,6 +328,7 @@ class SQLiteDealEvaluationRepository:
                 summary_knowledge_version=_optional_text(row[23]),
                 summary_evidence_quality=_optional_text(row[24]),
                 source_scope=str(row[25]),
+                summary_title_sha256=_optional_text(row[26]),
             )
             for row in rows
         )
@@ -465,7 +464,8 @@ class SQLiteDealEvaluationRepository:
             # Window counts see the entire filtered band before LIMIT/OFFSET. Coverage
             # and ordering share one SQLite statement/snapshot, never a per-page sort.
             ranked_from = _OPPORTUNITY_FROM.replace(
-                "    WHERE", _PREDICTION_JOIN + "    WHERE", 1
+                "\n    WHERE e.batch_id =",
+                _PREDICTION_JOIN + "\n    WHERE e.batch_id =", 1,
             )
             try:
                 cursor = self._connection.execute(

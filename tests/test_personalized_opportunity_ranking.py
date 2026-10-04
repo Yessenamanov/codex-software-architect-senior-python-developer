@@ -27,6 +27,9 @@ from ai_laptop_hunter.infrastructure.personalization_artifacts import Personaliz
 from ai_laptop_hunter.infrastructure.repositories.deal_evaluations import (
     SQLiteDealEvaluationRepository,
 )
+from ai_laptop_hunter.infrastructure.repositories.market_summaries import (
+    SQLiteMarketSummaryRepository,
+)
 from ai_laptop_hunter.infrastructure.repositories.shadow_predictions import (
     SQLiteShadowPredictionRepository,
 )
@@ -49,6 +52,19 @@ def _batch(connection: sqlite3.Connection) -> int:
     return cursor.lastrowid
 
 
+def _market_summary(connection: sqlite3.Connection, listing_id: str) -> None:
+    connection.execute(
+        """INSERT INTO market_summaries (
+            listing_id, city_key, first_seen_at, last_seen_at, title_sha256,
+            evidence_quality, parser_version, catalog_version, knowledge_version,
+            last_run_id, search_bounds_known, bounded_newest_first, source_scope
+        ) VALUES (?, 'ekibastuz', '2026-10-01', '2026-10-01', 'hash',
+                  'ambiguous', 'test', '1', '1', 'test', 1, 0, 'private_verified')
+        ON CONFLICT(listing_id) DO NOTHING""",
+        (listing_id,),
+    )
+
+
 def _evaluation(
     connection: sqlite3.Connection,
     batch_id: int,
@@ -62,26 +78,89 @@ def _evaluation(
     condition_risk: str = "low",
     seller_risk: str = "low",
 ) -> None:
+    _market_summary(connection, listing_id)
+    snapshot_row = connection.execute(
+        "SELECT current_snapshot_id FROM advertisements WHERE listing_id=?", (listing_id,)
+    ).fetchone()
+    snapshot_id = snapshot_row[0]
+    if snapshot_id is None:
+        snapshot_id = connection.execute(
+            """INSERT INTO listing_snapshots (
+                listing_id, observed_at, content_hash, title, photo_urls_json
+            ) SELECT listing_id, last_seen_at, 'snapshot-' || listing_id, title, '[]'
+              FROM advertisements WHERE listing_id=?""",
+            (listing_id,),
+        ).lastrowid
+        connection.execute(
+            "UPDATE advertisements SET current_snapshot_id=? WHERE listing_id=?",
+            (snapshot_id, listing_id),
+        )
+    market = connection.execute(
+        """SELECT city_key, asking_price_minor, currency_code, cpu, gpu, gpu_kind,
+                  ram_gb, ssd_gb, brand, family, device_class, exact_model_key,
+                  evidence_quality, parser_version, catalog_version, knowledge_version,
+                  source_scope
+           FROM market_summaries WHERE listing_id=?""",
+        (listing_id,),
+    ).fetchone()
+    seller_eligibility = connection.execute(
+        """SELECT CASE WHEN s.whitelist_status=1 THEN 'eligible'
+                        WHEN s.blacklist_status=1
+                          OR (s.internal_id IS NULL AND a.eligibility_status='filtered_blacklist')
+                          THEN 'filtered_blacklist'
+                        ELSE 'eligible' END
+           FROM advertisements a LEFT JOIN sellers s ON s.internal_id=a.seller_id
+           WHERE a.listing_id=?""",
+        (listing_id,),
+    ).fetchone()[0]
+    provenance = json.dumps({
+        "evaluation_evidence": {
+            "schema_version": "1",
+            "candidate": {
+                "listing_id": listing_id,
+                "city_key": market[0],
+                "asking_price_minor": market[1] if market[2] == "KZT" else None,
+                "currency_code": market[2],
+                "economic_currency_code": "KZT",
+                "price_unit": "minor",
+                "hardware": dict(zip(
+                    ("cpu", "gpu", "gpu_kind", "ram_gb", "ssd_gb", "brand", "family",
+                     "device_class", "exact_model_key"), market[3:12], strict=True
+                )),
+                "eligibility_status": seller_eligibility,
+                "snapshot_id": snapshot_id,
+                "market_run_id": "test",
+                "market_dependency_sha256": SQLiteMarketSummaryRepository(
+                    connection
+                ).semantic_fingerprint(market[0]),
+                "is_gaming": None,
+                "known_charger_cost_minor": None,
+                "known_extra_costs_minor": 0,
+                "summary_parser_version": market[13],
+                "summary_catalog_version": market[14],
+                "summary_knowledge_version": market[15],
+                "summary_evidence_quality": market[12],
+                "summary_title_sha256": "hash",
+                "source_scope": market[16],
+            },
+            "condition": {"analyzer_version": None},
+            "seller": {
+                "seller_type": None, "commercial_score": None,
+                "commercial_confidence": None,
+            },
+            "market_estimate": None,
+        }
+    })
     connection.execute(
         """INSERT INTO deal_evaluations (
-            batch_id, listing_id, eligible, band, margin_base_minor, liquidity,
-            liquidity_source, condition_confidence, final_confidence, condition_risk,
-            seller_risk, hard_reject_reasons_json, reserve_reasons_json,
-            unknown_reasons_json, provenance_json
-        ) VALUES (?, ?, ?, ?, ?, ?, 'family_prior', 'high', ?, ?, ?, ?, '[]', '[]',
-                  '{"evaluation_evidence":{"candidate":{"source_scope":"private_verified"}}}')""",
-        (batch_id, listing_id, eligible, band, margin, liquidity, confidence,
-         condition_risk, seller_risk, '["defect"]' if band == "bad" else '[]'),
-    )
-    connection.execute(
-        """INSERT INTO market_summaries (
-            listing_id, city_key, first_seen_at, last_seen_at, title_sha256,
-            evidence_quality, parser_version, catalog_version, knowledge_version,
-            last_run_id, search_bounds_known, bounded_newest_first, source_scope
-        ) VALUES (?, 'ekibastuz', '2026-10-01', '2026-10-01', 'hash',
-                  'ambiguous', 'test', '1', '1', 'test', 1, 0, 'private_verified')
-        ON CONFLICT(listing_id) DO NOTHING""",
-        (listing_id,),
+            batch_id, listing_id, snapshot_id, market_run_id, eligible, band,
+            margin_base_minor, liquidity, liquidity_source, condition_confidence,
+            final_confidence, condition_risk, seller_risk, hard_reject_reasons_json,
+            reserve_reasons_json, unknown_reasons_json, provenance_json
+        ) VALUES (?, ?, ?, 'test', ?, ?, ?, ?, 'family_prior', 'high', ?, ?, ?, ?,
+                  '[]', '[]', ?)""",
+        (batch_id, listing_id, snapshot_id, eligible, band, margin, liquidity, confidence,
+         condition_risk, seller_risk, '["defect"]' if band == "bad" else '[]', provenance),
     )
 
 
@@ -90,7 +169,7 @@ def database(tmp_path: Path) -> Iterator[sqlite3.Connection]:
     connection = initialize_database(tmp_path / "ranking.sqlite3")
     batch_id = _batch(connection)
     rows = [*HOT, *POTENTIAL, "ordinary", "bad", "excluded", "removed", "blocked"]
-    for index, listing_id in enumerate(rows):
+    for listing_id in rows:
         connection.execute(
             """INSERT INTO advertisements (
                 listing_id, source_url, title, first_seen_at, last_seen_at, status,
@@ -102,6 +181,8 @@ def database(tmp_path: Path) -> Iterator[sqlite3.Connection]:
              if listing_id == "hot-c" else "eligible",
              "ThinkPad", "Lenovo", "Core i5", "Ekibastuz"),
         )
+        _market_summary(connection, listing_id)
+    for index, listing_id in enumerate(rows):
         band = ("potential" if listing_id in POTENTIAL else listing_id
                 if listing_id in {"ordinary", "bad"} else None
                 if listing_id == "excluded" else "hot")
@@ -273,7 +354,7 @@ def test_equal_score_uses_all_original_tiebreakers(
         ("tier-8", "unknown", 300, "high", "low", "low"),
         ("tier-9", "slow", 300, "high", "low", "low"),
     ]
-    for identity, liquidity, margin, confidence, condition, seller in reversed(variants):
+    for identity, *_ in reversed(variants):
         database.execute(
             """INSERT INTO advertisements (listing_id, source_url, title, first_seen_at,
                 last_seen_at, status, eligibility_status) VALUES (?, ?, ?, '2026-10-01', ?,
@@ -281,6 +362,8 @@ def test_equal_score_uses_all_original_tiebreakers(
             (identity, f"https://example.test/{identity}", identity,
              "2026-10-02" if identity == "tier-0" else "2026-10-01"),
         )
+        _market_summary(database, identity)
+    for identity, liquidity, margin, confidence, condition, seller in reversed(variants):
         _evaluation(database, batch_id, identity, margin=margin, liquidity=liquidity,
                     confidence=confidence, condition_risk=condition, seller_risk=seller)
     database.commit()

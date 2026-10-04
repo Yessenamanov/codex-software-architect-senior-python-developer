@@ -5,7 +5,11 @@ import test from "node:test";
 const token = "x".repeat(32);
 let workerImport = 0;
 
-async function worker(t, { deferFirstPairingRead = false, deferPairingWrites = false } = {}) {
+async function worker(t, {
+  deferFirstPairingRead = false,
+  deferPairingWrites = false,
+  failPairingWrites = [],
+} = {}) {
   const originals = Object.fromEntries(
     ["chrome", "WebSocket", "setInterval", "clearInterval"].map((key) => [key, globalThis[key]]),
   );
@@ -39,6 +43,9 @@ async function worker(t, { deferFirstPairingRead = false, deferPairingWrites = f
         return snapshot;
       },
       set: async (items) => {
+        if (failPairingWrites.includes(items.pairingToken)) {
+          throw new Error("storage write failed");
+        }
         if (deferPairingWrites) {
           return new Promise((resolve) => {
             pairingWrites.push({
@@ -260,4 +267,79 @@ test("overlapping pair commands persist and connect only the latest token", asyn
   assert.equal(state.sockets.length, 2);
   state.sockets[1].open();
   assert.equal(state.sockets[1].sent[0].token, "z".repeat(32));
+});
+
+test("failed replacement reconnects using the durable token after startup read was superseded", async (t) => {
+  const state = await worker(t, {
+    deferFirstPairingRead: true,
+    failPairingWrites: ["y".repeat(32)],
+  });
+  const pairY = new Promise((resolve) => {
+    state.listeners.message({ command: "pair", token: "y".repeat(32) }, {}, resolve);
+  });
+  state.resolveFirstPairingRead();
+  await Promise.resolve();
+  await Promise.resolve();
+
+  assert.deepEqual(await pairY, { ok: false, error: "storage write failed" });
+  assert.equal(state.stored.pairingToken, token);
+  assert.equal(state.sockets.length, 1);
+  state.sockets[0].open();
+  assert.equal(state.sockets[0].sent[0].token, token);
+  assert.notEqual(state.status().status, "connected");
+});
+
+test("latest failed pair recovers the last successful durable token", async (t) => {
+  const state = await worker(t, {
+    deferPairingWrites: true,
+    failPairingWrites: ["z".repeat(32)],
+  });
+  const pairY = new Promise((resolve) => {
+    state.listeners.message({ command: "pair", token: "y".repeat(32) }, {}, resolve);
+  });
+  const pairZ = new Promise((resolve) => {
+    state.listeners.message({ command: "pair", token: "z".repeat(32) }, {}, resolve);
+  });
+
+  for (let attempt = 0; attempt < 10 && state.pairingWrites.length === 0; attempt += 1) {
+    await Promise.resolve();
+  }
+  state.releasePairingWrite("y".repeat(32));
+  assert.deepEqual(await pairY, { ok: true });
+  for (let attempt = 0; attempt < 10 && state.pairingWrites.length === 0; attempt += 1) {
+    await Promise.resolve();
+  }
+  assert.deepEqual(await pairZ, { ok: false, error: "storage write failed" });
+
+  assert.equal(state.stored.pairingToken, "y".repeat(32));
+  assert.equal(state.sockets.length, 2);
+  state.sockets[1].open();
+  assert.equal(state.sockets[1].sent[0].token, "y".repeat(32));
+});
+
+test("stale failed pair cannot recover over a newer successful pair", async (t) => {
+  const state = await worker(t, {
+    deferPairingWrites: true,
+    failPairingWrites: ["y".repeat(32)],
+  });
+  const pairY = new Promise((resolve) => {
+    state.listeners.message({ command: "pair", token: "y".repeat(32) }, {}, resolve);
+  });
+  const pairZ = new Promise((resolve) => {
+    state.listeners.message({ command: "pair", token: "z".repeat(32) }, {}, resolve);
+  });
+
+  for (let attempt = 0; attempt < 10 && state.pairingWrites.length === 0; attempt += 1) {
+    await Promise.resolve();
+  }
+  assert.deepEqual(await pairY, { ok: false, error: "storage write failed" });
+  for (let attempt = 0; attempt < 10 && state.pairingWrites.length === 0; attempt += 1) {
+    await Promise.resolve();
+  }
+  state.releasePairingWrite("z".repeat(32));
+  assert.deepEqual(await pairZ, { ok: true });
+
+  assert.equal(state.stored.pairingToken, "z".repeat(32));
+  state.sockets.at(-1).open();
+  assert.equal(state.sockets.at(-1).sent[0].token, "z".repeat(32));
 });

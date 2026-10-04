@@ -178,7 +178,8 @@ def test_current_displayed_binding_and_relabels(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     "change",
     [
-        "snapshot", "run", "price", "currency", "city", "hardware", "parser", "catalog",
+        "snapshot", "price", "currency", "city", "hardware", "parser", "catalog",
+        "summary_identity",
         "knowledge", "quality", "condition", "missing_summary", "source_scope",
     ],
 )
@@ -215,7 +216,6 @@ def test_changed_source_disables_row_and_rejects_stale_click(
                 writer.execute("DELETE FROM market_summaries WHERE listing_id = 'target'")
             else:
                 assignment = {
-                    "run": "last_run_id = 'run-two'",
                     "price": "asking_price_minor = 90000",
                     "currency": "currency_code = 'USD'",
                     "city": "city_key = 'алматы'",
@@ -224,6 +224,7 @@ def test_changed_source_disables_row_and_rejects_stale_click(
                     "catalog": "catalog_version = 'catalog-2'",
                     "knowledge": "knowledge_version = 'knowledge-2'",
                     "quality": "evidence_quality = 'partial_summary'",
+                    "summary_identity": "title_sha256 = 'new-title-hash'",
                     "source_scope": "source_scope = 'legacy_unverified'",
                 }[change]
                 writer.execute(
@@ -266,6 +267,26 @@ def test_new_batch_rejects_displayed_evaluation_without_substitution(
         assert not connection.in_transaction
         current = next(i for i in repository.list_candidates() if i.listing_id == "target")
         assert current.can_label == (newer_batch in {"same_source", "changed_source"})
+    finally:
+        connection.close()
+
+
+def test_new_collection_run_id_alone_keeps_the_current_evaluation_labelable(
+    tmp_path: Path,
+) -> None:
+    connection = initialize_database(tmp_path / "new-run-same-source.sqlite3")
+    try:
+        evaluation_id = _prepare(connection)
+        connection.execute("UPDATE market_summaries SET last_run_id = 'different-run'")
+        connection.commit()
+
+        repository = SQLiteRatingFeedbackRepository(connection)
+        item = next(i for i in repository.list_candidates() if i.listing_id == "target")
+        assert item.can_label and item.deal_evaluation_id == evaluation_id
+        repository.record("target", evaluation_id, ListingLabel.HOT, LabelReason.PRICE)
+        assert connection.execute(
+            "SELECT deal_evaluation_id FROM listing_label_events"
+        ).fetchone() == (evaluation_id,)
     finally:
         connection.close()
 
@@ -814,7 +835,8 @@ def test_progress_counts_only_rows_that_can_really_be_labelled(tmp_path: Path) -
     connection = initialize_database(tmp_path / "progress-current.sqlite3")
     try:
         _prepare(connection)
-        _insert(connection, "pending", price=80000, detail=True)
+        # Pending evidence in another city does not change target's comparable pool.
+        _insert(connection, "pending", price=80000, detail=True, city="astana")
         repository = SQLiteRatingFeedbackRepository(connection)
         items = repository.list_candidates()
         progress = repository.progress(items)

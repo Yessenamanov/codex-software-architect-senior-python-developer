@@ -94,10 +94,22 @@ async function saveTokenAndConnect(token: string): Promise<void> {
   }
   const generation = ++pairingGeneration;
   pendingPairingWrites += 1;
+  let writeFailed = false;
+  let writeError: unknown;
   try {
     await persistPairingToken(token);
+  } catch (error) {
+    writeFailed = true;
+    writeError = error;
   } finally {
     pendingPairingWrites -= 1;
+  }
+  if (writeFailed) {
+    if (generation === pairingGeneration) {
+      reconnectAttempt = 0;
+      await connectIfPaired();
+    }
+    throw writeError;
   }
   if (generation !== pairingGeneration) return;
   reconnectAttempt = 0;
