@@ -5,7 +5,7 @@ import test from "node:test";
 const token = "x".repeat(32);
 let workerImport = 0;
 
-async function worker(t) {
+async function worker(t, { deferFirstPairingRead = false, deferPairingWrites = false } = {}) {
   const originals = Object.fromEntries(
     ["chrome", "WebSocket", "setInterval", "clearInterval"].map((key) => [key, globalThis[key]]),
   );
@@ -18,7 +18,10 @@ async function worker(t) {
   const listeners = {};
   const alarms = new Map();
   const sockets = [];
+  const pairingWrites = [];
   const stored = { pairingToken: token };
+  let resolveFirstPairingRead;
+  let pairingReadCount = 0;
   globalThis.chrome = {
     runtime: {
       id: "a".repeat(32),
@@ -27,8 +30,28 @@ async function worker(t) {
       onMessage: { addListener: (callback) => { listeners.message = callback; } },
     },
     storage: { local: {
-      get: async () => ({ ...stored }),
-      set: async (items) => Object.assign(stored, items),
+      get: async () => {
+        pairingReadCount += 1;
+        const snapshot = { ...stored };
+        if (deferFirstPairingRead && pairingReadCount === 1) {
+          return new Promise((resolve) => { resolveFirstPairingRead = () => resolve(snapshot); });
+        }
+        return snapshot;
+      },
+      set: async (items) => {
+        if (deferPairingWrites) {
+          return new Promise((resolve) => {
+            pairingWrites.push({
+              token: items.pairingToken,
+              complete: () => {
+                Object.assign(stored, items);
+                resolve();
+              },
+            });
+          });
+        }
+        Object.assign(stored, items);
+      },
     } },
     alarms: {
       onAlarm: { addListener: (callback) => { listeners.alarm = callback; } },
@@ -61,7 +84,12 @@ async function worker(t) {
   await import(`../dist/service_worker.js?case=${++workerImport}`);
   await Promise.resolve();
   return {
-    sockets, alarms, listeners, stored,
+    sockets, alarms, listeners, stored, pairingWrites,
+    resolveFirstPairingRead: () => resolveFirstPairingRead?.(),
+    releasePairingWrite: (pairingToken) => {
+      const index = pairingWrites.findIndex((write) => write.token === pairingToken);
+      if (index >= 0) pairingWrites.splice(index, 1)[0].complete();
+    },
     status: () => {
       let response;
       listeners.message({ command: "collector_status" }, {}, (value) => { response = value; });
@@ -162,4 +190,74 @@ test("late acknowledgement from replaced pairing cannot mark current socket conn
   assert.equal(state.sockets[1].sent[0].token, "y".repeat(32));
   state.sockets[1].ack();
   assert.equal(state.status().status, "connected");
+});
+
+test("stale stored-pairing read cannot replace a newer pair command", async (t) => {
+  const state = await worker(t, { deferFirstPairingRead: true });
+  const result = await new Promise((resolve) => {
+    state.listeners.message({ command: "pair", token: "y".repeat(32) }, {}, resolve);
+  });
+  assert.deepEqual(result, { ok: true });
+  assert.equal(state.sockets.length, 1);
+
+  state.resolveFirstPairingRead();
+  await Promise.resolve();
+  await Promise.resolve();
+
+  assert.equal(state.stored.pairingToken, "y".repeat(32));
+  assert.equal(state.sockets.length, 1);
+  assert.equal(state.status().status, "connecting");
+  state.sockets[0].open();
+  assert.equal(state.sockets[0].sent[0].token, "y".repeat(32));
+});
+
+test("stored-pairing read cannot connect old token while replacement write is pending", async (t) => {
+  const state = await worker(t, {
+    deferFirstPairingRead: true,
+    deferPairingWrites: true,
+  });
+  const pairY = new Promise((resolve) => {
+    state.listeners.message({ command: "pair", token: "y".repeat(32) }, {}, resolve);
+  });
+  state.resolveFirstPairingRead();
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(state.sockets.length, 0);
+
+  state.releasePairingWrite("y".repeat(32));
+  assert.deepEqual(await pairY, { ok: true });
+  assert.equal(state.stored.pairingToken, "y".repeat(32));
+  assert.equal(state.sockets.length, 1);
+  state.sockets[0].open();
+  assert.equal(state.sockets[0].sent[0].token, "y".repeat(32));
+});
+
+test("overlapping pair commands persist and connect only the latest token", async (t) => {
+  const state = await worker(t, { deferPairingWrites: true });
+  const pairY = new Promise((resolve) => {
+    state.listeners.message({ command: "pair", token: "y".repeat(32) }, {}, resolve);
+  });
+  const pairZ = new Promise((resolve) => {
+    state.listeners.message({ command: "pair", token: "z".repeat(32) }, {}, resolve);
+  });
+
+  for (let attempt = 0; attempt < 10 && state.pairingWrites.length === 0; attempt += 1) {
+    await Promise.resolve();
+  }
+  assert.deepEqual(state.pairingWrites.map((write) => write.token), ["y".repeat(32)]);
+  state.releasePairingWrite("y".repeat(32));
+  const resultY = await pairY;
+  assert.deepEqual(resultY, { ok: true });
+  for (let attempt = 0; attempt < 10 && state.pairingWrites.length === 0; attempt += 1) {
+    await Promise.resolve();
+  }
+  assert.deepEqual(state.pairingWrites.map((write) => write.token), ["z".repeat(32)]);
+  state.releasePairingWrite("z".repeat(32));
+  const resultZ = await pairZ;
+  assert.deepEqual(resultZ, { ok: true });
+
+  assert.equal(state.stored.pairingToken, "z".repeat(32));
+  assert.equal(state.sockets.length, 2);
+  state.sockets[1].open();
+  assert.equal(state.sockets[1].sent[0].token, "z".repeat(32));
 });

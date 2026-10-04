@@ -1327,3 +1327,27 @@ coverage or installed Windows/Chrome/private OLX acceptance.
 The diagnostic package records modified working-tree provenance (`verification_only=true`);
 it is not a clean-source release artifact. Full Python suite, Actions, installer and release
 were not performed during A1 local verification. Installed/live acceptance remains unverified.
+
+## 2026-10-04 — A2 bounded integration hardening (local review; uncommitted)
+
+Starting HEAD is the accepted and pushed A1 commit `921f83cb8a6dff6a05b4921addbefea2bffe16fe`
+on `fix/live-chrome-pairing-2026-09-15`. Product identities remain desktop `0.2.3`, Chrome
+`0.2.4`, protocol `2.1`, contract `summary-detail-plan-v2`, build
+`cookie-fresh-collector-0.2.4-plan-v2`, parser `olx.kz-2026-10-03.1`.
+
+A2 verified Chrome reconnect/pairing, ratings propagation, collector scheduling/run-state,
+counters/backfill/private provenance, notification transitions/delivery, and fresh/upgrade
+initialization against focused source and deterministic test evidence. Chrome pairing writes
+are serialized in command order, and stored-pairing reads are ignored while a write is pending
+or after their generation is superseded. Thus stale startup reads cannot supersede a newer
+pairing, and overlapping pair commands cannot leave an older persisted token or replace the
+latest command's connection. Protocol, origin, extension identity, authentication, and pairing
+validation remain unchanged.
+
+Focused verification: 248 selected Python integration tests passed; Chrome lifecycle/policy
+selection passed 16 tests and the final Chrome suite passed 107 tests; extension typecheck and
+build passed; `git diff --check` passed. No Python production change was needed, and the full
+Python suite was not run. Fresh/upgrade checks used temporary databases and existing
+migration/runtime-path fixtures; no owner database was used. No live OLX collection, Telegram
+send, installed Windows/Chrome acceptance, installer, Actions, or release was performed. B and
+C remain separate future stages. A2 changes are uncommitted and await CTO review.

@@ -31,6 +31,9 @@ let status: PublicStatus = "unpaired";
 let detail = "Код сопряжения не настроен";
 let reconnectAttempt = 0;
 let incompatibleBuild = false;
+let pairingGeneration = 0;
+let pendingPairingWrites = 0;
+let pairingWriteQueue: Promise<void> = Promise.resolve();
 
 chrome.runtime.onInstalled.addListener(() => {
   void connectIfPaired();
@@ -70,8 +73,10 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 void connectIfPaired();
 
 async function connectIfPaired(): Promise<void> {
-  if (incompatibleBuild) return;
+  if (incompatibleBuild || pendingPairingWrites > 0) return;
+  const generation = pairingGeneration;
   const stored = await chrome.storage.local.get([TOKEN_KEY]);
+  if (generation !== pairingGeneration || pendingPairingWrites > 0) return;
   const token = stored[TOKEN_KEY];
   if (typeof token !== "string" || token.length < 32) {
     setStatus("unpaired", "Введите код сопряжения из Cookie Fresh");
@@ -87,9 +92,22 @@ async function saveTokenAndConnect(token: string): Promise<void> {
   if (token.length < 32) {
     throw new Error("Код сопряжения слишком короткий");
   }
-  await chrome.storage.local.set({ [TOKEN_KEY]: token });
+  const generation = ++pairingGeneration;
+  pendingPairingWrites += 1;
+  try {
+    await persistPairingToken(token);
+  } finally {
+    pendingPairingWrites -= 1;
+  }
+  if (generation !== pairingGeneration) return;
   reconnectAttempt = 0;
   connect(token);
+}
+
+function persistPairingToken(token: string): Promise<void> {
+  const write = pairingWriteQueue.then(() => chrome.storage.local.set({ [TOKEN_KEY]: token }));
+  pairingWriteQueue = write.catch(() => {});
+  return write;
 }
 
 function connect(token: string): void {
