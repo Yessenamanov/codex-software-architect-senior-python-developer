@@ -7,6 +7,7 @@ from typing import Any, cast
 
 import pytest
 
+from ai_laptop_hunter.application.deal_evaluation_refresh import _evaluate_candidate_batch
 from ai_laptop_hunter.domain.deal_evaluation import (
     Confidence,
     DealCandidate,
@@ -16,6 +17,7 @@ from ai_laptop_hunter.domain.deal_evaluation import (
 from ai_laptop_hunter.domain.errors import ConfigurationError
 from ai_laptop_hunter.domain.hardware import HardwareCatalog, LaptopFamily
 from ai_laptop_hunter.domain.market_evidence import MarketHardware
+from ai_laptop_hunter.domain.owner_policy import OwnerPolicyResult, evaluate_owner_policy
 from ai_laptop_hunter.domain.quick_sale import QuickSaleEstimate
 from ai_laptop_hunter.domain.sellers import SellerEligibility
 from ai_laptop_hunter.infrastructure.static_knowledge.deal_policy_json import load_deal_policy
@@ -536,6 +538,54 @@ def test_hard_rejects_do_not_count_as_stronger_alternatives() -> None:
     assert results[0].stronger_candidate_count == 0
     assert results[0].band == "potential"
     assert all(result.band == "bad" for result in results[1:])
+
+
+def test_owner_rejected_intel_mac_does_not_suppress_scarcity_candidate() -> None:
+    marginal = _candidate("marginal", margin_low=0, margin_base=8_000, margin_high=10_000)
+    stronger = _candidate("stronger", margin_low=0, margin_base=15_000, margin_high=20_000)
+    mac = replace(
+        stronger,
+        listing_id="intel-mac",
+        hardware=replace(
+            stronger.hardware,
+            brand="Apple",
+            family="MacBook Pro",
+            exact_model_key="macbook-pro",
+            cpu="Intel Core i5-8250U",
+        ),
+    )
+    mac_catalog = replace(
+        _catalog(),
+        laptop_families=(
+            *_catalog().laptop_families,
+            LaptopFamily("Apple", "MacBook Pro", "business", "fast", "high", (), ""),
+        ),
+    )
+    rejected_policy = evaluate_owner_policy(mac.hardware, mac_catalog)
+    assert rejected_policy == OwnerPolicyResult(
+        "1", "rejected", "pre_m1_mac", "Правило владельца: Mac до M1 неинтересен"
+    )
+    candidates = (mac, stronger, replace(stronger, listing_id="stronger-2"), marginal)
+    counted_together = evaluate_deal_batch(candidates, POLICY, mac_catalog)
+    assert counted_together[-1].stronger_candidate_count == 3
+    assert counted_together[-1].band == "ordinary"
+
+    results = _evaluate_candidate_batch(
+        candidates,
+        {"intel-mac": rejected_policy},
+        POLICY,
+        mac_catalog,
+    )
+
+    assert tuple(result.listing_id for result in results) == tuple(
+        candidate.listing_id for candidate in candidates
+    )
+    assert results[-1].stronger_candidate_count == 2
+    assert results[-1].band == "potential"
+    assert results[0].band == "bad"
+    assert results[0].margin_base_minor is not None and results[0].margin_base_minor > 0
+    assert results[0].stronger_candidate_count is None
+    assert "owner_pre_m1_mac" in results[0].hard_reject_reasons
 
 
 def test_labels_and_previous_bands_are_not_evaluator_inputs() -> None:

@@ -69,6 +69,7 @@ class RatingFeedbackProgress:
     ordinary: int
     bad: int
     updating_total: int = 0
+    training_evidence_v2_total: int = 0
 
     @property
     def labelable_total(self) -> int:
@@ -154,7 +155,68 @@ class SQLiteRatingFeedbackRepository:
                 COALESCE(SUM(label = 'hot'), 0),
                 COALESCE(SUM(label = 'potential'), 0),
                 COALESCE(SUM(label = 'ordinary'), 0),
-                COALESCE(SUM(label = 'bad'), 0)
+                COALESCE(SUM(label = 'bad'), 0),
+                (SELECT COUNT(*) FROM (
+                    SELECT ranked.*, ROW_NUMBER() OVER (
+                        PARTITION BY ranked.listing_id
+                        ORDER BY julianday(ranked.labelled_at) DESC, ranked.id DESC
+                    ) AS row_number
+                    FROM listing_label_events AS ranked
+                ) AS latest_v2
+                JOIN (
+                    SELECT id, listing_id,
+                           CASE WHEN json_valid(provenance_json)
+                                THEN provenance_json ELSE '{}' END AS safe_provenance
+                    FROM deal_evaluations
+                ) AS exact_eval
+                  ON exact_eval.id = latest_v2.deal_evaluation_id
+                 AND exact_eval.listing_id = latest_v2.listing_id
+                WHERE latest_v2.row_number = 1
+                  AND julianday(latest_v2.labelled_at) IS NOT NULL
+                  AND json_extract(exact_eval.safe_provenance,
+                      '$.training_evidence_v2.schema_version') = '2'
+                  AND json_extract(exact_eval.safe_provenance,
+                      '$.training_evidence_v2.identity.listing_id') = latest_v2.listing_id
+                  AND json_type(exact_eval.safe_provenance,
+                      '$.training_evidence_v2.identity.snapshot_id') = 'integer'
+                  AND json_extract(exact_eval.safe_provenance,
+                      '$.training_evidence_v2.identity.snapshot_id') > 0
+                  AND json_extract(exact_eval.safe_provenance,
+                      '$.training_evidence_v2.evaluation_evidence.candidate.listing_id')
+                      = latest_v2.listing_id
+                  AND json_extract(exact_eval.safe_provenance,
+                      '$.training_evidence_v2.evaluation_evidence.candidate.snapshot_id')
+                      = json_extract(exact_eval.safe_provenance,
+                          '$.training_evidence_v2.identity.snapshot_id')
+                  AND json_extract(exact_eval.safe_provenance,
+                      '$.training_evidence_v2.evaluation_evidence.schema_version') = '1'
+                  AND json_type(exact_eval.safe_provenance,
+                      '$.training_evidence_v2.hardware') = 'object'
+                  AND json_type(exact_eval.safe_provenance,
+                      '$.training_evidence_v2.economics') = 'object'
+                  AND json_type(exact_eval.safe_provenance,
+                      '$.training_evidence_v2.versions') = 'object'
+                  AND json_type(exact_eval.safe_provenance,
+                      '$.training_evidence_v2.owner_policy') = 'object'
+                  AND json_extract(exact_eval.safe_provenance,
+                      '$.training_evidence_v2.owner_policy.version') = '1'
+                  AND json_extract(exact_eval.safe_provenance,
+                      '$.training_evidence_v2.owner_policy.result') IN ('rejected', 'not_rejected')
+                  AND json_type(exact_eval.safe_provenance,
+                      '$.training_evidence_v2.hardware.cpu_raw') IS NOT NULL
+                  AND json_type(exact_eval.safe_provenance,
+                      '$.training_evidence_v2.hardware.cpu_normalized') IS NOT NULL
+                  AND json_type(exact_eval.safe_provenance,
+                      '$.training_evidence_v2.hardware.gpu_raw') = 'object'
+                  AND json_type(exact_eval.safe_provenance,
+                      '$.training_evidence_v2.hardware.gpu_normalized') IS NOT NULL
+                  AND json_type(exact_eval.safe_provenance,
+                      '$.training_evidence_v2.economics.asking_price_minor') IS NOT NULL
+                  AND json_type(exact_eval.safe_provenance,
+                      '$.training_evidence_v2.versions.policy_sha256') = 'text'
+                  AND json_type(exact_eval.safe_provenance,
+                      '$.training_evidence_v2.versions.hardware_catalog_sha256') = 'text'
+                )
             FROM latest
             """
         ).fetchone()
@@ -173,6 +235,7 @@ class SQLiteRatingFeedbackRepository:
             ordinary=int(row[7]),
             bad=int(row[8]),
             updating_total=len(items) - labelable,
+            training_evidence_v2_total=int(row[9]),
         )
 
     def record(

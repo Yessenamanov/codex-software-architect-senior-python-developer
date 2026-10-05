@@ -898,6 +898,7 @@ def test_qt_empty_feedback_has_explicit_human_summary_and_disabled_actions(tmp_p
         app.processEvents()
         assert panel._table.rowCount() == 0
         assert "Ваши оценки: Выгодное: 0" in panel._progress_text.text()
+        assert "С данными нового формата: 0" in panel._progress_text.text()
         assert "Оценено объявлений:" in panel._progress.format()
         assert all(not button.isEnabled() for button in panel._label_buttons)
         assert not panel._open.isEnabled()

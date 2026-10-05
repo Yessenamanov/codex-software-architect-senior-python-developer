@@ -237,6 +237,89 @@ def test_condition_evidence_uses_only_current_snapshot_and_keeps_raw_text_out(
         connection.close()
 
 
+def test_training_evidence_v2_freezes_complete_inputs_and_owner_policy(tmp_path: Path) -> None:
+    connection = initialize_database(tmp_path / "training-evidence-v2.sqlite3")
+    try:
+        _setup(connection)
+        snapshot_id = int(connection.execute(
+            "SELECT current_snapshot_id FROM advertisements WHERE listing_id = 'target'"
+        ).fetchone()[0])
+        connection.execute(
+            "UPDATE listing_snapshots SET title = 'Apple MacBook Pro target' WHERE id = ?",
+            (snapshot_id,),
+        )
+        connection.execute(
+            """UPDATE advertisements SET title = 'Apple MacBook Pro target',
+                      manufacturer = 'Apple', model = 'MacBook Pro',
+                      cpu = 'Intel Core i5-1135G7',
+                      integrated_gpu = 'Intel Iris Xe Graphics' WHERE listing_id = 'target'"""
+        )
+        connection.execute(
+            """UPDATE market_summaries SET brand = 'Apple', family = 'Latitude',
+                      device_class = 'business', exact_model_key = 'apple-macbook-pro'
+               WHERE listing_id = 'target'"""
+        )
+        connection.execute(
+            "UPDATE market_summaries SET brand = 'Apple', family = 'Latitude', "
+            "device_class = 'business' "
+            "WHERE listing_id <> 'target'"
+        )
+        connection.commit()
+        assert _service(connection).execute(enabled_cities=("Экибастуз",), as_of=NOW)
+        row = connection.execute(
+            """SELECT e.band, e.provenance_json, b.hardware_catalog_schema_version,
+                      b.hardware_catalog_sha256, b.policy_schema_version, b.policy_sha256
+               FROM deal_evaluations AS e JOIN deal_evaluation_batches AS b ON b.id=e.batch_id
+               WHERE e.listing_id='target' ORDER BY e.id DESC LIMIT 1"""
+        ).fetchone()
+        assert row is not None
+        assert row[0] == "bad"
+        provenance = json.loads(row[1])
+        evidence = provenance["training_evidence_v2"]
+        assert evidence["schema_version"] == "2"
+        assert evidence["identity"] == {
+            "listing_id": "target",
+            "snapshot_id": snapshot_id,
+            "source_scope": "private_verified",
+            "city_key": "ekibastuz",
+            "currency_code": "KZT",
+            "asking_price_minor": 100_000,
+            "title_sha256": "title-hash",
+            "parser_version": "parser-1",
+            "source_evidence_quality": "exact_summary",
+        }
+        hardware = evidence["hardware"]
+        assert hardware["cpu_raw"] is None
+        assert hardware["cpu_normalized"] == "Intel Core i5-1135G7"
+        assert hardware["cpu_catalog"]["vendor"] == "intel"
+        assert hardware["gpu_raw"]["integrated"] is None
+        assert hardware["gpu_normalized"] == "Intel Iris Xe Graphics"
+        assert hardware["displayed_model"] is None
+        assert hardware["ram_gb"] == 16 and hardware["ssd_gb"] == 512
+        assert evidence["economics"]["asking_price_minor"] == 100_000
+        assert evidence["economics"]["quick_sale_base_minor"] is not None
+        assert evidence["economics"]["margin_base_minor"] is not None
+        market = evidence["evaluation_evidence"]["market_estimate"]
+        assert market["physical_comparable_count"] > 0
+        assert market["effective_sample_size"] > 0
+        assert market["q50"] is not None and market["q80"] is not None
+        assert hardware["year_or_generation"] is None
+        assert evidence["owner_policy"] == provenance["owner_policy"]
+        assert evidence["owner_policy"]["version"] == "1"
+        assert evidence["owner_policy"]["result"] == "rejected"
+        assert evidence["owner_policy"]["reason"] == "Правило владельца: Mac до M1 неинтересен"
+        assert connection.execute(
+            "SELECT hard_reject_reasons_json FROM deal_evaluations WHERE listing_id='target'"
+        ).fetchone() == ('["owner_pre_m1_mac"]',)
+        assert evidence["versions"]["hardware_catalog_schema_version"] == row[2]
+        assert evidence["versions"]["hardware_catalog_sha256"] == row[3]
+        assert evidence["versions"]["policy_schema_version"] == row[4]
+        assert evidence["versions"]["policy_sha256"] == row[5]
+        assert provenance["evaluation_evidence"]["schema_version"] == "1"
+    finally:
+        connection.close()
+
+
 def _link_seller(connection: sqlite3.Connection, listing_id: str) -> int:
     seller_id = connection.execute(
         """INSERT INTO sellers (

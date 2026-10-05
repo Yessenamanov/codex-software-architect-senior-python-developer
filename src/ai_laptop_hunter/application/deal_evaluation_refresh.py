@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -18,7 +18,14 @@ from ai_laptop_hunter.domain.deal_evaluation import (
     DealEvaluation,
     evaluate_deal_batch,
 )
+from ai_laptop_hunter.domain.deal_policy import DealPolicy
 from ai_laptop_hunter.domain.geography import normalize_city
+from ai_laptop_hunter.domain.hardware import HardwareCatalog
+from ai_laptop_hunter.domain.owner_policy import (
+    OWNER_POLICY_HARD_REJECT_CODE,
+    OwnerPolicyResult,
+    evaluate_owner_policy,
+)
 from ai_laptop_hunter.domain.quick_sale import QuickSaleEstimate, QuickSaleMarketEstimator
 from ai_laptop_hunter.domain.sellers import SellerEligibility
 from ai_laptop_hunter.infrastructure.repositories.deal_evaluations import (
@@ -87,7 +94,15 @@ class RefreshDealEvaluations:
             city: self._market.comparables_in_city(city)
             for city in sorted({item.city_key for item in inputs})
         }
-        accepted: list[tuple[EvaluationInput, DealCandidate, dict[str, object]]] = []
+        accepted: list[
+            tuple[
+                EvaluationInput,
+                DealCandidate,
+                ConditionProjection,
+                SellerRiskProjection,
+                OwnerPolicyResult,
+            ]
+        ] = []
         market_fingerprints = {
             city: market_pool_fingerprint(pool) for city, pool in comparable_pools.items()
         }
@@ -121,10 +136,29 @@ class RefreshDealEvaluations:
                 )
                 # Validate per listing before the batch pass so one bad record cannot abort it.
                 evaluate_deal_batch((candidate,), policy, catalog)
+                owner_policy = evaluate_owner_policy(source.hardware, catalog)
             except Exception as error:
                 LOGGER.warning("Deal evaluation input skipped for %s: %s", source.listing_id, error)
                 failed_ids.append(source.listing_id)
                 continue
+            accepted.append((source, candidate, condition, seller, owner_policy))
+        results = _evaluate_candidate_batch(
+            tuple(candidate for _, candidate, _, _, _ in accepted),
+            {
+                source.listing_id: owner_policy
+                for source, _, _, _, owner_policy in accepted
+            },
+            policy,
+            catalog,
+        )
+        rows: list[tuple[EvaluationInput, DealEvaluation, dict[str, object]]] = []
+        for (source, candidate, condition, seller, owner_policy), result in zip(
+            accepted, results, strict=True
+        ):
+            evidence = _evaluation_evidence(
+                source, candidate, condition, seller, self._seller_confidence_threshold,
+                market_fingerprints[source.city_key],
+            )
             provenance: dict[str, object] = {
                 "condition_source": condition.source,
                 "condition_analyzer_version": source.condition_analyzer_version,
@@ -135,18 +169,16 @@ class RefreshDealEvaluations:
                 "seller_type": seller.seller_type,
                 "seller_commercial_score": seller.commercial_score,
                 "seller_commercial_confidence": seller.commercial_confidence,
-                "evaluation_evidence": _evaluation_evidence(
-                    source, candidate, condition, seller, self._seller_confidence_threshold,
-                    market_fingerprints[source.city_key],
+                "evaluation_evidence": evidence,
+                "owner_policy": asdict(owner_policy),
+                "training_evidence_v2": _training_evidence_v2(
+                    source, candidate, result, evidence, owner_policy, catalog, version
                 ),
             }
-            accepted.append((source, candidate, provenance))
+            rows.append((source, result, provenance))
             fingerprints.append(
                 {"listing_id": source.listing_id, "provenance": _fingerprint_value(provenance)}
             )
-        results: tuple[DealEvaluation, ...] = evaluate_deal_batch(
-            (candidate for _, candidate, _ in accepted), policy, catalog
-        )
         payload = {
             "version": asdict(version),
             "scope": {"mode": "enabled_cities" if cities else "all_known_cities", "cities": cities},
@@ -163,11 +195,46 @@ class RefreshDealEvaluations:
             enabled_cities=cities,
             input_sha256=digest,
             version=version,
-            rows=tuple(
-                (source, result, provenance)
-                for (source, _, provenance), result in zip(accepted, results, strict=True)
-            ),
+            rows=tuple(rows),
         )
+
+
+def _evaluate_candidate_batch(
+    candidates: tuple[DealCandidate, ...],
+    owner_policies: dict[str, OwnerPolicyResult],
+    policy: DealPolicy,
+    catalog: HardwareCatalog,
+) -> tuple[DealEvaluation, ...]:
+    """Keep owner rejects out of scarcity counts while retaining their economics."""
+    if len({candidate.listing_id for candidate in candidates}) != len(candidates):
+        raise ValueError("Batch candidates must have unique listing IDs")
+    rejected_ids = {
+        listing_id
+        for listing_id, result in owner_policies.items()
+        if result.result == "rejected"
+    }
+    normal = tuple(
+        candidate for candidate in candidates if candidate.listing_id not in rejected_ids
+    )
+    rejected = tuple(
+        candidate for candidate in candidates if candidate.listing_id in rejected_ids
+    )
+    results_by_id = {
+        result.listing_id: result
+        for result in (
+            *(evaluate_deal_batch(normal, policy, catalog) if normal else ()),
+            *(evaluate_deal_batch(rejected, policy, catalog) if rejected else ()),
+        )
+    }
+    for candidate in rejected:
+        result = results_by_id[candidate.listing_id]
+        results_by_id[candidate.listing_id] = replace(
+            result,
+            band="bad",
+            stronger_candidate_count=None,
+            hard_reject_reasons=(*result.hard_reject_reasons, OWNER_POLICY_HARD_REJECT_CODE),
+        )
+    return tuple(results_by_id[candidate.listing_id] for candidate in candidates)
 
 
 def _evaluation_evidence(
@@ -230,6 +297,99 @@ def _evaluation_evidence(
         "market_estimate": (
             None if candidate.quick_sale_estimate is None else asdict(candidate.quick_sale_estimate)
         ),
+    }
+
+
+def _training_evidence_v2(
+    source: EvaluationInput,
+    candidate: DealCandidate,
+    result: DealEvaluation,
+    evaluation_evidence: dict[str, object],
+    owner_policy: OwnerPolicyResult,
+    catalog: HardwareCatalog,
+    version: EvaluationVersion,
+) -> dict[str, object]:
+    """Create a self-contained, decision-time evidence contract for future human learning."""
+    hardware = candidate.hardware
+    cpu = catalog.cpu_for(hardware.cpu) if hardware.cpu is not None else None
+    gpu = catalog.gpu_for(hardware.gpu) if hardware.gpu is not None else None
+    family = next(
+        (
+            item
+            for item in catalog.laptop_families
+            if item.brand.casefold() == (hardware.brand or "").casefold()
+            and item.family.casefold() == (hardware.family or "").casefold()
+        ),
+        None,
+    )
+    condition = evaluation_evidence.get("condition")
+    condition_parser_version = (
+        condition.get("parser_version") if isinstance(condition, dict) else None
+    )
+    return {
+        "schema_version": "2",
+        "identity": {
+            "listing_id": source.listing_id,
+            "snapshot_id": source.snapshot_id,
+            "source_scope": source.source_scope,
+            "city_key": source.city_key,
+            "currency_code": source.currency_code,
+            "asking_price_minor": candidate.asking_price_minor,
+            "title_sha256": source.summary_title_sha256,
+            "parser_version": source.summary_parser_version,
+            "source_evidence_quality": source.summary_evidence_quality,
+        },
+        "hardware": {
+            "manufacturer": hardware.brand,
+            "displayed_model": None,
+            "family": hardware.family,
+            "exact_model_key": hardware.exact_model_key,
+            "device_class": hardware.device_class,
+            "cpu_raw": None,
+            "cpu_normalized": hardware.cpu,
+            "cpu_catalog": None if cpu is None else asdict(cpu),
+            "gpu_raw": {
+                "integrated": None,
+                "discrete": None,
+            },
+            "gpu_normalized": hardware.gpu,
+            "gpu_kind": hardware.gpu_kind,
+            "gpu_catalog": None if gpu is None else asdict(gpu),
+            "ram_gb": hardware.ram_gb,
+            "ssd_gb": hardware.ssd_gb,
+            "year_or_generation": None,
+            "family_catalog": None if family is None else asdict(family),
+            "catalog_version": version.hardware_catalog_schema_version,
+            "catalog_sha256": version.hardware_catalog_sha256,
+        },
+        "evaluation_evidence": evaluation_evidence,
+        "economics": {
+            key: getattr(result, key)
+            for key in (
+                "asking_price_minor", "quick_sale_low_minor", "quick_sale_base_minor",
+                "quick_sale_high_minor", "baseline_reserve_minor", "unit_repair_reserve_minor",
+                "charger_accessory_reserve_minor", "known_extra_costs_minor", "all_in_cost_minor",
+                "margin_low_minor", "margin_base_minor", "margin_high_minor", "liquidity",
+                "liquidity_source", "market_confidence", "evidence_confidence",
+                "condition_confidence", "final_confidence", "condition_risk", "seller_risk",
+                "is_gaming", "hard_reject_reasons", "applied_reserve_reason_codes",
+                "unknown_reasons",
+            )
+        },
+        "owner_policy": asdict(owner_policy),
+        "versions": {
+            "evaluator_version": version.evaluator_version,
+            "policy_schema_version": version.policy_schema_version,
+            "policy_sha256": version.policy_sha256,
+            "hardware_catalog_schema_version": version.hardware_catalog_schema_version,
+            "hardware_catalog_sha256": version.hardware_catalog_sha256,
+            "condition_analyzer_version": source.condition_analyzer_version,
+            "condition_parser_version": condition_parser_version,
+            "summary_parser_version": source.summary_parser_version,
+            "summary_catalog_version": source.summary_catalog_version,
+            "summary_knowledge_version": source.summary_knowledge_version,
+            "schema_version": "2",
+        },
     }
 
 

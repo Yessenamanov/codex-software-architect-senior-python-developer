@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 from collections import Counter
-from collections.abc import Iterable
+from collections.abc import Iterable, Set
 from dataclasses import asdict
 from datetime import datetime
 from typing import Protocol, cast
@@ -38,7 +38,14 @@ class BuildPersonalizationDataset:
     def __init__(self, repository: PersonalizationSource) -> None:
         self._repository = repository
 
-    def execute(self, *, cutoff: datetime) -> PersonalizationDataset:
+    def execute(
+        self,
+        *,
+        cutoff: datetime,
+        training_evidence_version: str | None = None,
+        targets: Set[ListingLabel] | None = None,
+        exclude_owner_policy_rejects: bool = False,
+    ) -> PersonalizationDataset:
         """At most one latest bound human event per listing, at/before UTC cutoff.
 
         Order by actual timestamp then durable event ID (not timestamp text ordering).
@@ -46,6 +53,10 @@ class BuildPersonalizationDataset:
         Latest distribution counts selected bound targets, including excluded evidence;
         usable distribution counts examples. Exclusion counts count selected identities.
         """
+        if training_evidence_version not in {None, "1", "2"}:
+            raise ValueError("Unsupported training evidence version")
+        if targets is not None and any(not isinstance(target, ListingLabel) for target in targets):
+            raise ValueError("Targets must use explicit human labels")
         cutoff = utc_timestamp(cutoff)
         considered = []
         for row in self._repository.learning_rows():
@@ -85,8 +96,67 @@ class BuildPersonalizationDataset:
             try:
                 evaluation = _json_object(row.evaluation_json)
                 provenance = _json_object(row.provenance_json)
-                evidence = provenance.get("evaluation_evidence")
-                if not isinstance(evidence, dict):
+                training_evidence: dict[str, object] | None = None
+                evidence: dict[str, object] | None = None
+                if training_evidence_version == "2":
+                    value = provenance.get("training_evidence_v2")
+                    if not isinstance(value, dict) or value.get("schema_version") != "2":
+                        raise InvalidPersonalizationEvidence(
+                            "unsupported_training_evidence_version"
+                        )
+                    identity = value.get("identity")
+                    if (
+                        not isinstance(identity, dict)
+                        or identity.get("listing_id") != row.listing_id
+                        or type(identity.get("snapshot_id")) is not int
+                    ):
+                        raise InvalidPersonalizationEvidence("training_evidence_identity_mismatch")
+                    owner_policy = value.get("owner_policy")
+                    if (
+                        not isinstance(owner_policy, dict)
+                        or owner_policy.get("version") != "1"
+                        or owner_policy.get("result") not in {"rejected", "not_rejected"}
+                        or (owner_policy.get("result") == "rejected"
+                            and (not isinstance(owner_policy.get("rule_id"), str)
+                                 or not isinstance(owner_policy.get("reason"), str)))
+                    ):
+                        raise InvalidPersonalizationEvidence("invalid_owner_policy_evidence")
+                    if (
+                        exclude_owner_policy_rejects
+                        and isinstance(owner_policy, dict)
+                        and owner_policy.get("result") == "rejected"
+                    ):
+                        exclusions["owner_policy_reject"] += 1
+                        continue
+                    frozen_evaluation = value.get("economics")
+                    frozen_evidence = value.get("evaluation_evidence")
+                    if not isinstance(frozen_evaluation, dict) or not isinstance(
+                        frozen_evidence, dict
+                    ):
+                        raise InvalidPersonalizationEvidence("malformed_training_evidence_v2")
+                    frozen_candidate = frozen_evidence.get("candidate")
+                    if (
+                        frozen_evidence.get("schema_version") != "1"
+                        or not isinstance(frozen_candidate, dict)
+                        or frozen_candidate.get("listing_id") != row.listing_id
+                        or frozen_candidate.get("snapshot_id") != identity["snapshot_id"]
+                    ):
+                        raise InvalidPersonalizationEvidence(
+                            "training_evidence_identity_mismatch"
+                        )
+                    evaluation = frozen_evaluation
+                    evidence = cast(dict[str, object], frozen_evidence)
+                    training_evidence = value
+                else:
+                    evidence_value = provenance.get("evaluation_evidence")
+                    evidence = evidence_value if isinstance(evidence_value, dict) else None
+                    if training_evidence_version == "1" and (
+                        not isinstance(evidence, dict) or evidence.get("schema_version") != "1"
+                    ):
+                        raise InvalidPersonalizationEvidence(
+                            "unsupported_training_evidence_version"
+                        )
+                if evidence is None:
                     raise InvalidPersonalizationEvidence()
                 candidate = evidence.get("candidate")
                 if not isinstance(candidate, dict) or candidate.get("listing_id") != row.listing_id:
@@ -96,6 +166,20 @@ class BuildPersonalizationDataset:
                 exclusions[error.reason] += 1
                 continue
             assert row.deal_evaluation_id is not None
+            if targets is not None and target not in targets:
+                exclusions["target_not_requested"] += 1
+                continue
+            serialized_training_evidence = (
+                None
+                if training_evidence is None
+                else json.dumps(
+                    training_evidence,
+                    sort_keys=True,
+                    ensure_ascii=False,
+                    separators=(",", ":"),
+                    allow_nan=False,
+                )
+            )
             examples.append(
                 PersonalizationExample(
                     row.listing_id,
@@ -105,6 +189,8 @@ class BuildPersonalizationDataset:
                     target,
                     PERSONALIZATION_FEATURE_SCHEMA_VERSION,
                     features,
+                    "2" if training_evidence is not None else "1",
+                    serialized_training_evidence,
                 )
             )
         ordered = _ordered_examples(examples)
@@ -122,13 +208,16 @@ class BuildPersonalizationDataset:
             ),
             usable_target_distribution=target_distribution(ordered),
         )
+        dataset_schema_version = (
+            "2" if training_evidence_version == "2" else PERSONALIZATION_DATASET_SCHEMA_VERSION
+        )
         return PersonalizationDataset(
-            PERSONALIZATION_DATASET_SCHEMA_VERSION,
+            dataset_schema_version,
             PERSONALIZATION_FEATURE_SCHEMA_VERSION,
             cutoff,
             ordered,
             stats,
-            dataset_fingerprint(ordered),
+            dataset_fingerprint(ordered, dataset_schema_version=dataset_schema_version),
         )
 
 
@@ -146,6 +235,10 @@ def dataset_fingerprint(
     rows = []
     for example in _ordered_examples(examples):
         value = asdict(example)
+        if value["training_evidence_version"] in {None, "1"}:
+            value.pop("training_evidence_version")
+        if value["training_evidence_v2_json"] is None:
+            value.pop("training_evidence_v2_json")
         value["labelled_at"] = utc_timestamp(example.labelled_at).isoformat()
         rows.append(value)
     payload = {

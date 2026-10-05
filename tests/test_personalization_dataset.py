@@ -188,6 +188,7 @@ def test_real_multi_listing_relabels_cutoff_and_stats(database: sqlite3.Connecti
         ListingLabel.HOT,
     ]
     assert all(item.feature_schema_version == "1" for item in dataset.examples)
+    assert all(item.training_evidence_version == "1" for item in dataset.examples)
     assert len(dataset.examples) == len({item.listing_id for item in dataset.examples}) == 4
     stats = dataset.stats
     assert (
@@ -207,6 +208,150 @@ def test_real_multi_listing_relabels_cutoff_and_stats(database: sqlite3.Connecti
     later = _build(database, NOW + timedelta(days=12))
     assert next(i.target for i in later.examples if i.listing_id == "second") is ListingLabel.BAD
     assert len(later.examples) == 4
+
+
+def test_v2_dataset_uses_only_frozen_evidence_and_can_select_ordinary_bad(
+    database: sqlite3.Connection,
+) -> None:
+    builder = BuildPersonalizationDataset(SQLitePersonalizationRepository(database))
+    dataset = builder.execute(
+        cutoff=CUTOFF,
+        training_evidence_version="2",
+        targets=frozenset({ListingLabel.ORDINARY, ListingLabel.BAD}),
+    )
+    assert dataset.dataset_schema_version == "2"
+    assert {item.target for item in dataset.examples} == {ListingLabel.ORDINARY, ListingLabel.BAD}
+    assert all(item.training_evidence_version == "2" for item in dataset.examples)
+    assert all(item.training_evidence_v2_json is not None for item in dataset.examples)
+    before = {
+        item.listing_id: json.loads(item.training_evidence_v2_json or "{}")
+        for item in dataset.examples
+    }
+    database.execute(
+        "UPDATE market_summaries SET cpu = 'Mutated CPU' WHERE listing_id IN ('third', 'fourth')"
+    )
+    database.execute(
+        "UPDATE advertisements SET cpu = 'Mutated raw CPU' "
+        "WHERE listing_id IN ('third', 'fourth')"
+    )
+    database.commit()
+    after = builder.execute(
+        cutoff=CUTOFF,
+        training_evidence_version="2",
+        targets=frozenset({ListingLabel.ORDINARY, ListingLabel.BAD}),
+    )
+    assert {
+        item.listing_id: json.loads(item.training_evidence_v2_json or "{}")
+        for item in after.examples
+    } == before
+    owner_excluded = builder.execute(
+        cutoff=CUTOFF,
+        training_evidence_version="2",
+        targets=frozenset({ListingLabel.ORDINARY, ListingLabel.BAD}),
+        exclude_owner_policy_rejects=True,
+    )
+    assert len(owner_excluded.examples) == len(dataset.examples)
+
+    owner_row = _target_row(database)
+    assert owner_row.provenance_json is not None
+    owner_provenance = json.loads(owner_row.provenance_json)
+    owner_provenance["training_evidence_v2"]["owner_policy"] = {
+        "version": "1",
+        "result": "rejected",
+        "rule_id": "pre_m1_mac",
+        "reason": "Правило владельца: Mac до M1 неинтересен",
+    }
+    deterministic_reject = BuildPersonalizationDataset(
+        _Source((replace(owner_row, label="bad", provenance_json=json.dumps(owner_provenance)),))
+    ).execute(
+        cutoff=CUTOFF,
+        training_evidence_version="2",
+        targets=frozenset({ListingLabel.BAD}),
+        exclude_owner_policy_rejects=True,
+    )
+    assert deterministic_reject.examples == ()
+    assert deterministic_reject.stats.evidence_exclusion_reasons == (("owner_policy_reject", 1),)
+
+
+def test_v1_history_is_not_v2_and_reconfirmation_on_v2_counts(database: sqlite3.Connection) -> None:
+    repository = SQLiteRatingFeedbackRepository(database)
+    builder = BuildPersonalizationDataset(SQLitePersonalizationRepository(database))
+    original_progress = repository.progress()
+    assert original_progress.training_evidence_v2_total == 4
+
+    latest = _target_row(database)
+    assert latest.deal_evaluation_id is not None
+    cursor = database.execute(
+        "SELECT * FROM deal_evaluations WHERE id = ?", (latest.deal_evaluation_id,)
+    )
+    column_names = [str(item[0]) for item in cursor.description]
+    original_values = dict(zip(column_names, cursor.fetchone(), strict=True))
+    provenance = json.loads(str(original_values["provenance_json"]))
+    provenance.pop("training_evidence_v2")
+    original_values.pop("id")
+    batch_id = database.execute(
+        """INSERT INTO deal_evaluation_batches (
+               evaluated_at, evaluator_version, policy_schema_version, policy_sha256,
+               hardware_catalog_schema_version, hardware_catalog_sha256, scope_json, input_sha256
+           ) VALUES (?, 'historical-v1-fixture', '1', 'policy-fixture', '1', 'catalog-fixture',
+                     '{}', 'historical-v1-fixture')""",
+        (NOW.isoformat(),),
+    ).lastrowid
+    assert batch_id is not None
+    original_values["batch_id"] = batch_id
+    original_values["provenance_json"] = json.dumps(provenance)
+    insert_columns = tuple(original_values)
+    placeholders = ", ".join("?" for _ in insert_columns)
+    inserted = database.execute(
+        f"INSERT INTO deal_evaluations ({', '.join(insert_columns)}) VALUES ({placeholders})",
+        tuple(original_values[column] for column in insert_columns),
+    )
+    assert inserted.lastrowid is not None
+    _event(
+        database,
+        "target",
+        "hot",
+        NOW + timedelta(days=5, hours=1),
+        evaluation_id=int(inserted.lastrowid),
+    )
+    database.commit()
+    no_fabrication = builder.execute(cutoff=CUTOFF, training_evidence_version="2")
+    assert all(item.listing_id != "target" for item in no_fabrication.examples)
+    assert repository.progress().training_evidence_v2_total == 3
+
+    # A fresh V2 evaluation can be explicitly confirmed without rewriting the V1 history.
+    _insert(database, "new-comparable", price=145_000)
+    assert _service(database).execute(
+        enabled_cities=("Экибастуз",), as_of=NOW + timedelta(minutes=1)
+    )
+    candidate = next(item for item in repository.list_candidates() if item.listing_id == "target")
+    assert candidate.can_confirm_previous_rating
+    assert candidate.deal_evaluation_id is not None and candidate.human_label_event_id is not None
+    repository.confirm_previous_rating(
+        candidate.listing_id, candidate.deal_evaluation_id, candidate.human_label_event_id
+    )
+    v2_dataset = builder.execute(cutoff=CUTOFF, training_evidence_version="2")
+    target_examples = [item for item in v2_dataset.examples if item.listing_id == "target"]
+    assert target_examples, (
+        v2_dataset.stats.evidence_exclusion_reasons,
+        [
+            (
+                row.human_label_event_id,
+                row.deal_evaluation_id,
+                row.labelled_at,
+                row.evaluated_at,
+                json.loads(row.provenance_json or "{}")
+                .get("training_evidence_v2", {})
+                .get("schema_version"),
+            )
+            for row in SQLitePersonalizationRepository(database).learning_rows()
+            if row.listing_id == "target"
+        ],
+    )
+    target = target_examples[0]
+    assert target.deal_evaluation_id == candidate.deal_evaluation_id
+    assert target.training_evidence_version == "2"
+    assert repository.progress().training_evidence_v2_total == 4
 
 
 def test_legacy_only_and_empty_dataset(database: sqlite3.Connection) -> None:

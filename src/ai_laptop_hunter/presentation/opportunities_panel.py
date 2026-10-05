@@ -240,6 +240,7 @@ _REASON_LABELS = {
     "ram_unknown": "объём памяти неизвестен",
     "ssd_unknown": "объём SSD неизвестен",
     "explicit_no_name_brand": "марка находится в списке исключений",
+    "owner_pre_m1_mac": "отклонено правилом владельца: Mac до M1",
     "cracked_display": "повреждён экран",
     "liquid_damage": "контакт с жидкостью",
     "no_boot_or_no_display": "нет запуска или изображения",

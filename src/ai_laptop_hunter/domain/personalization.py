@@ -79,6 +79,8 @@ class PersonalizationExample:
     target: ListingLabel
     feature_schema_version: str
     features: PersonalizationFeatures
+    training_evidence_version: str | None = None
+    training_evidence_v2_json: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
