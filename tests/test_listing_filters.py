@@ -286,7 +286,7 @@ def test_listing_ui_filters_reset_page_clear_and_validate(
     app.processEvents()
     assert panel._table.horizontalHeader().sectionResizeMode(0) == QHeaderView.ResizeMode.Stretch
     assert panel._table.columnWidth(0) >= 250
-    assert panel._model.columnCount() == 6
+    assert panel._model.columnCount() == 7
     assert panel._table.columnWidth(4) >= 120
     assert panel._table.columnWidth(1) >= 90
     assert panel._table.columnWidth(3) >= 70

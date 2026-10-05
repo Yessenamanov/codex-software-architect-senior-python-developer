@@ -263,7 +263,7 @@ def test_upgrade_0013_preserves_data_without_guessing_current_snapshot(tmp_path:
         assert _pointer(connection) is None
         assert connection.execute(
             "SELECT version FROM schema_migrations ORDER BY version DESC LIMIT 1"
-        ).fetchone() == ("0016_private_market_provenance.sql",)
+        ).fetchone() == ("0017_listing_archive.sql",)
         foreign_keys = connection.execute("PRAGMA foreign_key_list(advertisements)").fetchall()
         assert any(
             row[2:5] == ("listing_snapshots", "current_snapshot_id", "id") and row[6] == "RESTRICT"

@@ -173,7 +173,10 @@ def test_collector_panel_final_success_distinguishes_read_and_changed(
 @pytest.mark.parametrize(
     ("state", "reason", "outcome"),
     [
-        ("succeeded", "results_exhausted", "доступные результаты исчерпаны"),
+        (
+            "succeeded", "results_exhausted",
+            "доступные объявления по текущим фильтрам закончились",
+        ),
         ("succeeded", "request_budget_exhausted", "достигнут лимит запросов"),
         ("succeeded", "time_budget_reached", "продолжим в следующем запуске"),
         ("failed", None, "Сбор завершился ошибкой"),
@@ -191,6 +194,7 @@ def test_collector_panel_preserves_partial_reads_and_terminal_outcome(
         completed=1,
         total=10,
         detail_count=3,
+        detail_attempt_count=3,
         planned_count=10,
         processed_count=1,
         target_processed_count=10,
@@ -202,7 +206,11 @@ def test_collector_panel_preserves_partial_reads_and_terminal_outcome(
         assert panel._progress.value() == 1
         assert panel._progress.maximum() == 10
         assert panel._progress.format() == "Обработано новых/изменённых: 1 из 10"
+        target_note = panel.findChild(QLabel, "collectorTargetNote")
+        assert target_note is not None
+        assert "Цель" in target_note.text() and "зависит от текущих фильтров" in target_note.text()
         assert panel._pages_scanned.text() == "Просмотрено страниц выдачи: 4"
+        assert panel._attempts.text() == "Попытки загрузки объявлений: 3"
         assert "Успешно обработано новых/изменённых: 1 из 10" in panel._run_result.text()
         assert outcome in panel._run_result.text()
         application.processEvents()

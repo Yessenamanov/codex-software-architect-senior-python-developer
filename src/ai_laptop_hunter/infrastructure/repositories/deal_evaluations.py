@@ -113,6 +113,8 @@ _OPPORTUNITY_FROM = f"""
     WHERE e.batch_id = (SELECT MAX(id) FROM deal_evaluation_batches)
       AND e.band = ? AND e.eligible = 1
       AND a.status = 'active'
+      AND NOT EXISTS (SELECT 1 FROM listing_archives AS archive
+                      WHERE archive.listing_id = a.listing_id)
       AND m.source_scope = 'private_verified'
       AND {CURRENT_EVALUATION_SQL}
       AND json_extract(e.provenance_json,

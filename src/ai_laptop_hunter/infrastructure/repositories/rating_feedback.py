@@ -16,6 +16,7 @@ from ai_laptop_hunter.infrastructure.repositories.evaluation_currentness import 
     CURRENT_SOURCE_JOINS,
     current_evidence_is_current,
     register_currentness_function,
+    same_material_listing_facts,
     supported_current_evidence,
 )
 from ai_laptop_hunter.infrastructure.repositories.private_scope import (
@@ -48,6 +49,8 @@ class RatingFeedbackItem:
     reason: LabelReason | None
     notes: str | None
     human_deal_evaluation_id: int | None
+    human_label_event_id: int | None = None
+    can_confirm_previous_rating: bool = False
 
     @property
     def legacy_label(self) -> bool:
@@ -104,9 +107,10 @@ class SQLiteRatingFeedbackRepository:
                    a.location_text, e.band, e.id, b.evaluated_at,
                    e.eligible, e.provenance_json,
                    latest.label, latest.reason_code, latest.notes, latest.deal_evaluation_id,
-                   {CURRENT_SOURCE_COLUMNS}
+                   {CURRENT_SOURCE_COLUMNS}, latest.id, previous.provenance_json
             FROM advertisements AS a
             LEFT JOIN latest ON latest.listing_id = a.listing_id
+            LEFT JOIN deal_evaluations AS previous ON previous.id = latest.deal_evaluation_id
             LEFT JOIN deal_evaluations AS e ON e.id = (
                 SELECT MAX(id) FROM deal_evaluations
                 WHERE listing_id = a.listing_id
@@ -115,6 +119,8 @@ class SQLiteRatingFeedbackRepository:
             LEFT JOIN market_summaries AS m ON m.listing_id = a.listing_id
             {CURRENT_SOURCE_JOINS}
             WHERE a.status = 'active'
+              AND NOT EXISTS (SELECT 1 FROM listing_archives AS archive
+                              WHERE archive.listing_id = a.listing_id)
               AND ({_VISIBLE_CANDIDATE_SQL})
             ORDER BY
                 CASE WHEN latest.label IS NULL THEN 0 ELSE 1 END,
@@ -190,68 +196,136 @@ class SQLiteRatingFeedbackRepository:
         if when.tzinfo is None:
             raise ValueError("Label timestamp must include a timezone")
         timestamp = when.astimezone(UTC).isoformat(timespec="seconds")
-        if self._connection.in_transaction:
-            raise PersistenceError("Rating feedback requires an idle SQLite connection")
+        self._assert_idle_connection()
         try:
             with self._connection:
                 self._connection.execute("BEGIN IMMEDIATE")
-                eligible = self._connection.execute(
-                    f"""
-                    SELECT 1 FROM advertisements AS a
-                    LEFT JOIN market_summaries AS m ON m.listing_id = a.listing_id
-                    LEFT JOIN sellers AS s ON s.internal_id = a.seller_id
-                    WHERE a.listing_id = ? AND a.status = 'active'
-                      AND ({_VISIBLE_CANDIDATE_SQL})
-                    """,
-                    (listing_id,),
-                ).fetchone()
-                if eligible is None:
-                    raise ValueError("Only seller-eligible listings can be labelled")
-                evaluation = self._connection.execute(
-                    f"""SELECT e.listing_id, e.eligible, e.band, e.provenance_json,
-                               {CURRENT_SOURCE_COLUMNS}
-                        FROM deal_evaluations AS e
-                        JOIN advertisements AS a
-                          ON a.listing_id = e.listing_id
-                        LEFT JOIN market_summaries AS m ON m.listing_id = a.listing_id
-                        {CURRENT_SOURCE_JOINS}
-                        WHERE e.id = ?""",
-                    (deal_evaluation_id,),
-                ).fetchone()
-                if evaluation is None or evaluation[0] != listing_id:
-                    raise ValueError("Displayed evaluation does not belong to this listing")
-                if evaluation[1] != 1 or evaluation[2] not in {
-                    label.value for label in ListingLabel
-                }:
-                    raise ValueError("Displayed evaluation is not eligible for review")
-                evidence = supported_current_evidence(evaluation[3], listing_id)
-                if evidence is None:
-                    raise ValueError("A current evaluation with supported evidence is required")
-                if not current_evidence_is_current(evaluation[3], listing_id, evaluation[4:]):
-                    raise ValueError("Displayed evaluation is stale; refresh before labelling")
-                self._connection.execute(
-                    """
-                    INSERT INTO listing_label_events (
-                        listing_id, deal_evaluation_id, label, reason_code, notes, labelled_at
-                    ) VALUES (?, ?, ?, ?, ?, ?)
-                    """,
-                    (
-                        listing_id,
-                        deal_evaluation_id,
-                        label.value,
-                        reason.value,
-                        normalized_notes or None,
-                        timestamp,
-                    ),
+                self._validate_current_evaluation(listing_id, deal_evaluation_id, label)
+                self._insert_event(
+                    listing_id, deal_evaluation_id, label, reason, normalized_notes, timestamp
                 )
         except sqlite3.Error as error:
             raise PersistenceError("Unable to save rating feedback") from error
+
+    def confirm_previous_rating(
+        self,
+        listing_id: str,
+        deal_evaluation_id: int,
+        human_label_event_id: int,
+    ) -> None:
+        """Append the displayed prior HUMAN decision to the exact current evaluation."""
+        if type(deal_evaluation_id) is not int or deal_evaluation_id <= 0:
+            raise ValueError("A displayed deal evaluation ID is required")
+        if type(human_label_event_id) is not int or human_label_event_id <= 0:
+            raise ValueError("A displayed previous human event ID is required")
+        self._assert_idle_connection()
+        try:
+            with self._connection:
+                self._connection.execute("BEGIN IMMEDIATE")
+                previous = self._connection.execute(
+                    """SELECT id, label, reason_code, notes, deal_evaluation_id
+                       FROM listing_label_events
+                       WHERE listing_id = ?
+                         AND id = (
+                           SELECT MAX(id) FROM listing_label_events WHERE listing_id = ?
+                         )""",
+                    (listing_id, listing_id),
+                ).fetchone()
+                if (
+                    previous is None
+                    or previous[0] != human_label_event_id
+                    or previous[4] is None
+                    or previous[4] == deal_evaluation_id
+                ):
+                    raise ValueError("Previous rating changed; refresh before confirming")
+                previous_eval = self._connection.execute(
+                    "SELECT provenance_json FROM deal_evaluations WHERE id = ? AND listing_id = ?",
+                    (previous[4], listing_id),
+                ).fetchone()
+                current = self._validate_current_evaluation(
+                    listing_id, deal_evaluation_id, ListingLabel(str(previous[1]))
+                )
+                if previous_eval is None or not same_material_listing_facts(
+                    previous_eval[0], current[3], listing_id
+                ):
+                    raise ValueError("Listing facts changed; rate the listing again")
+                self._insert_event(
+                    listing_id,
+                    deal_evaluation_id,
+                    ListingLabel(str(previous[1])),
+                    LabelReason(str(previous[2])),
+                    str(previous[3]) if previous[3] is not None else "",
+                    datetime.now(UTC).isoformat(timespec="seconds"),
+                )
+        except sqlite3.Error as error:
+            raise PersistenceError("Unable to save rating feedback") from error
+
+    def _assert_idle_connection(self) -> None:
+        if self._connection.in_transaction:
+            raise PersistenceError("Rating feedback requires an idle SQLite connection")
+
+    def _validate_current_evaluation(
+        self, listing_id: str, deal_evaluation_id: int, label: ListingLabel
+    ) -> tuple[object, ...]:
+        eligible = self._connection.execute(
+            f"""SELECT 1 FROM advertisements AS a
+                LEFT JOIN market_summaries AS m ON m.listing_id = a.listing_id
+                LEFT JOIN sellers AS s ON s.internal_id = a.seller_id
+                WHERE a.listing_id = ? AND a.status = 'active'
+                  AND NOT EXISTS (SELECT 1 FROM listing_archives AS archive
+                                  WHERE archive.listing_id = a.listing_id)
+                  AND ({_VISIBLE_CANDIDATE_SQL})""",
+            (listing_id,),
+        ).fetchone()
+        if eligible is None:
+            raise ValueError("Only seller-eligible listings can be labelled")
+        evaluation = self._connection.execute(
+            f"""SELECT e.listing_id, e.eligible, e.band, e.provenance_json,
+                       {CURRENT_SOURCE_COLUMNS}
+                FROM deal_evaluations AS e
+                JOIN advertisements AS a ON a.listing_id = e.listing_id
+                LEFT JOIN market_summaries AS m ON m.listing_id = a.listing_id
+                {CURRENT_SOURCE_JOINS}
+                WHERE e.id = ?""",
+            (deal_evaluation_id,),
+        ).fetchone()
+        if evaluation is None or evaluation[0] != listing_id:
+            raise ValueError("Displayed evaluation does not belong to this listing")
+        if evaluation[1] != 1 or evaluation[2] not in {item.value for item in ListingLabel}:
+            raise ValueError("Displayed evaluation is not eligible for review")
+        if supported_current_evidence(evaluation[3], listing_id) is None:
+            raise ValueError("A current evaluation with supported evidence is required")
+        if not current_evidence_is_current(evaluation[3], listing_id, evaluation[4:]):
+            raise ValueError("Displayed evaluation is stale; refresh before labelling")
+        return tuple(evaluation)
+
+    def _insert_event(
+        self,
+        listing_id: str,
+        deal_evaluation_id: int,
+        label: ListingLabel,
+        reason: LabelReason,
+        notes: str,
+        timestamp: str,
+    ) -> None:
+        self._connection.execute(
+            """INSERT INTO listing_label_events (
+                   listing_id, deal_evaluation_id, label, reason_code, notes, labelled_at
+               ) VALUES (?, ?, ?, ?, ?, ?)""",
+            (listing_id, deal_evaluation_id, label.value, reason.value, notes or None, timestamp),
+        )
 
 
 def _feedback_item(row: tuple[object, ...]) -> RatingFeedbackItem:
     evidence = supported_current_evidence(row[9], str(row[0]))
     candidate = evidence["candidate"] if evidence is not None else {}
     assert isinstance(candidate, dict)
+    can_label = (
+        evidence is not None
+        and row[8] == 1
+        and row[5] in ListingLabel
+        and current_evidence_is_current(row[9], str(row[0]), row[14:21])
+    )
     return RatingFeedbackItem(
         listing_id=str(row[0]),
         source_url=str(row[1]),
@@ -262,16 +336,20 @@ def _feedback_item(row: tuple[object, ...]) -> RatingFeedbackItem:
         system_band=None if row[5] is None else cast(DealBand, str(row[5])),
         deal_evaluation_id=_optional_int(row[6]),
         evaluated_at=_optional_text(row[7]),
-        can_label=(
-            evidence is not None
-            and row[8] == 1
-            and row[5] in ListingLabel
-            and current_evidence_is_current(row[9], str(row[0]), row[14:])
-        ),
+        can_label=can_label,
         label=None if row[10] is None else ListingLabel(str(row[10])),
         reason=None if row[11] is None else LabelReason(str(row[11])),
         notes=_optional_text(row[12]),
         human_deal_evaluation_id=_optional_int(row[13]),
+        human_label_event_id=_optional_int(row[21]),
+        can_confirm_previous_rating=(
+            row[13] is not None
+            and row[13] != row[6]
+            and row[21] is not None
+            and row[22] is not None
+            and can_label
+            and same_material_listing_facts(row[22], row[9], str(row[0]))
+        ),
     )
 
 

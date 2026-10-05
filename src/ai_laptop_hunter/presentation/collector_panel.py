@@ -75,6 +75,13 @@ class CollectorPanel(QWidget):
         self._progress.setValue(0)
         self._progress.setFormat("Ожидание запуска")
         layout.addWidget(self._progress)
+        target_note = QLabel(
+            "Цель — обработать заданное число новых или изменённых объявлений; "
+            "доступность зависит от текущих фильтров."
+        )
+        target_note.setObjectName("collectorTargetNote")
+        target_note.setWordWrap(True)
+        layout.addWidget(target_note)
         self._run_result = QLabel()
         self._run_result.setObjectName("collectorRunResult")
         self._run_result.setWordWrap(True)
@@ -197,7 +204,9 @@ class CollectorPanel(QWidget):
         result = {
             "succeeded": {
                 "target_reached": "Сбор завершён: цель достигнута",
-                "results_exhausted": "Сбор завершён: доступные результаты исчерпаны",
+                "results_exhausted": (
+                    "Сбор завершён: доступные объявления по текущим фильтрам закончились"
+                ),
                 "request_budget_exhausted": "Сбор завершён: достигнут лимит запросов",
                 "time_budget_reached": "Часть объявлений сохранена: продолжим в следующем запуске",
             }.get(snapshot.exhaustion_reason or "", "Сбор завершён"),
@@ -216,7 +225,7 @@ class CollectorPanel(QWidget):
             if snapshot.phase is not None or result is not None else ""
         )
         self._attempts.setText(
-            f"Попытки открыть карточки: {snapshot.detail_attempt_count}"
+            f"Попытки загрузки объявлений: {snapshot.detail_attempt_count}"
             if snapshot.phase is not None or result is not None else ""
         )
         self._pause.setEnabled(snapshot.enabled)

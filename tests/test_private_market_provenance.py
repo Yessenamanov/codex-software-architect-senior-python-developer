@@ -82,7 +82,7 @@ def test_real_v15_upgrade_preserves_history_but_requires_private_reobservation(
     apply_migrations(connection)
     connection.close()
     connection = initialize_database(database_path)
-    assert connection.execute("SELECT COUNT(*) FROM schema_migrations").fetchone() == (16,)
+    assert connection.execute("SELECT COUNT(*) FROM schema_migrations").fetchone() == (17,)
     connection.execute(
         "UPDATE market_summaries SET source_scope = 'private_verified', last_run_id = 'private-run'"
     )
@@ -112,7 +112,7 @@ def test_private_migration_rollback_before_registry_commit_is_restart_safe(tmp_p
     connection.close()
     connection = initialize_database(database_path)
     try:
-        assert connection.execute("SELECT COUNT(*) FROM schema_migrations").fetchone() == (16,)
+        assert connection.execute("SELECT COUNT(*) FROM schema_migrations").fetchone() == (17,)
         assert "source_scope" in {
             row[1] for row in connection.execute("PRAGMA table_info(market_summaries)")
         }

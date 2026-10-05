@@ -77,6 +77,7 @@ class ListingListItem:
     cpu: str | None
     system_band: str | None = None
     seller_display_name: str | None = None
+    status: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -160,6 +161,15 @@ class SQLiteListingRepository:
         price_changed = created_snapshot and self._record_price_change(
             observation, existing_price, observed_at
         )
+        self._connection.execute(
+            """DELETE FROM listing_archives
+               WHERE listing_id = ?
+                 AND EXISTS (
+                     SELECT 1 FROM advertisements
+                     WHERE listing_id = ? AND status = 'active'
+                 )""",
+            (observation.listing_id, observation.listing_id),
+        )
         return ObservationResult(
             listing_id=observation.listing_id,
             is_new_listing=is_new_listing,
@@ -195,11 +205,116 @@ class SQLiteListingRepository:
         ).fetchone()
         return _count(row)
 
+    def count_archive_candidates(self, older_than: datetime | None = None) -> int:
+        return len(self.archive_candidate_ids(older_than))
+
+    def archive_candidate_ids(self, older_than: datetime | None = None) -> tuple[str, ...]:
+        cutoff = None if older_than is None else _storage_timestamp(older_than)
+        condition = "status IN ('removed', 'unknown')"
+        args: tuple[str, ...] = ()
+        if cutoff is not None:
+            condition += " AND julianday(last_seen_at) <= julianday(?)"
+            args = (cutoff,)
+        rows = self._connection.execute(
+            f"""SELECT a.listing_id FROM advertisements AS a
+                WHERE {condition}
+                  AND NOT EXISTS (SELECT 1 FROM listing_archives AS archive
+                                  WHERE archive.listing_id = a.listing_id)
+                ORDER BY a.last_seen_at, a.listing_id""",
+            args,
+        ).fetchall()
+        return tuple(str(row[0]) for row in rows)
+
+    def archive_selected_unavailable(
+        self, listing_ids: Sequence[str], *, archived_at: datetime | None = None
+    ) -> int:
+        ids = _validated_listing_ids(listing_ids)
+        if not ids:
+            return 0
+        timestamp = _storage_timestamp(archived_at or datetime.now(UTC))
+        if self._connection.in_transaction:
+            raise PersistenceError("Archiving requires an idle SQLite connection")
+        placeholders = ", ".join("?" for _ in ids)
+        try:
+            with self._connection:
+                self._connection.execute("BEGIN IMMEDIATE")
+                eligible = self._connection.execute(
+                    f"""SELECT listing_id FROM advertisements
+                        WHERE listing_id IN ({placeholders}) AND status IN ('removed', 'unknown')
+                          AND NOT EXISTS (SELECT 1 FROM listing_archives AS archive
+                                          WHERE archive.listing_id = advertisements.listing_id)""",
+                    ids,
+                ).fetchall()
+                self._connection.executemany(
+                    "INSERT INTO listing_archives(listing_id, archived_at, reason) "
+                    "VALUES (?, ?, 'selected')",
+                    ((str(row[0]), timestamp) for row in eligible),
+                )
+        except sqlite3.Error as error:
+            raise PersistenceError("Unable to archive unavailable listings") from error
+        return len(eligible)
+
+    def archive_unavailable_older_than(
+        self, older_than: datetime, listing_ids: Sequence[str]
+    ) -> int:
+        cutoff = _storage_timestamp(older_than)
+        timestamp = _storage_timestamp(datetime.now(UTC))
+        ids = _validated_listing_ids(listing_ids, maximum=None)
+        if not ids:
+            return 0
+        if self._connection.in_transaction:
+            raise PersistenceError("Archiving requires an idle SQLite connection")
+        archived = 0
+        try:
+            with self._connection:
+                self._connection.execute("BEGIN IMMEDIATE")
+                for start in range(0, len(ids), _MAX_PAGE_SIZE):
+                    batch = ids[start:start + _MAX_PAGE_SIZE]
+                    placeholders = ", ".join("?" for _ in batch)
+                    eligible = self._connection.execute(
+                        f"""SELECT a.listing_id FROM advertisements AS a
+                           WHERE a.listing_id IN ({placeholders})
+                             AND a.status IN ('removed', 'unknown')
+                             AND julianday(a.last_seen_at) <= julianday(?)
+                             AND NOT EXISTS (SELECT 1 FROM listing_archives AS archive
+                                             WHERE archive.listing_id = a.listing_id)""",
+                        (*batch, cutoff),
+                    ).fetchall()
+                    self._connection.executemany(
+                        "INSERT INTO listing_archives(listing_id, archived_at, reason) "
+                        "VALUES (?, ?, 'age_threshold')",
+                        ((str(row[0]), timestamp) for row in eligible),
+                    )
+                    archived += len(eligible)
+        except sqlite3.Error as error:
+            raise PersistenceError("Unable to archive unavailable listings") from error
+        return archived
+
+    def restore_archived(self, listing_ids: Sequence[str]) -> int:
+        ids = _validated_listing_ids(listing_ids)
+        if not ids:
+            return 0
+        if self._connection.in_transaction:
+            raise PersistenceError("Restoring requires an idle SQLite connection")
+        placeholders = ", ".join("?" for _ in ids)
+        try:
+            with self._connection:
+                self._connection.execute("BEGIN IMMEDIATE")
+                cursor = self._connection.execute(
+                    f"DELETE FROM listing_archives WHERE listing_id IN ({placeholders})", ids
+                )
+        except sqlite3.Error as error:
+            raise PersistenceError("Unable to restore archived listings") from error
+        return cursor.rowcount
+
     def available_cities(self) -> tuple[str, ...]:
         rows = self._connection.execute(
             f"""SELECT DISTINCT {_CITY} AS city FROM advertisements AS a
                 LEFT JOIN market_summaries AS m ON m.listing_id = a.listing_id
-                WHERE {_CITY} IS NOT NULL ORDER BY city"""
+                WHERE {_CITY} IS NOT NULL
+                  AND NOT EXISTS (SELECT 1 FROM listing_archives AS archive
+                                  WHERE archive.listing_id = a.listing_id)
+                ORDER BY city"""
         )
         return tuple(str(row[0]) for row in rows)
 
@@ -218,7 +333,7 @@ class SQLiteListingRepository:
             f"""
             SELECT a.listing_id, a.source_url, a.title, a.current_price_minor, a.currency_code,
                    {_CITY}, a.rating, a.eligibility_status, a.eligibility_reason, a.last_seen_at,
-                   a.manufacturer, a.model, a.cpu, e.band, a.seller_display_name
+                   a.manufacturer, a.model, a.cpu, e.band, a.seller_display_name, a.status
             {_CURRENT_LISTING_FROM} {where}
             ORDER BY a.last_seen_at DESC, a.listing_id DESC
             LIMIT ? OFFSET ?
@@ -245,6 +360,8 @@ class SQLiteListingRepository:
             SELECT COUNT(*) FROM advertisements
             WHERE status = 'active'
               AND eligibility_status IN ('eligible', 'unknown_seller')
+              AND NOT EXISTS (SELECT 1 FROM listing_archives AS archive
+                              WHERE archive.listing_id = advertisements.listing_id)
               AND rating BETWEEN ? AND ? {search_sql}
             """,
             (minimum_rating, maximum_rating, *search_args),
@@ -271,6 +388,8 @@ class SQLiteListingRepository:
             FROM advertisements
             WHERE status = 'active'
               AND eligibility_status IN ('eligible', 'unknown_seller')
+              AND NOT EXISTS (SELECT 1 FROM listing_archives AS archive
+                              WHERE archive.listing_id = advertisements.listing_id)
               AND rating BETWEEN ? AND ? {search_sql}
             ORDER BY rating DESC, last_seen_at DESC, current_price_minor ASC, listing_id DESC
             LIMIT ? OFFSET ?
@@ -288,7 +407,11 @@ class SQLiteListingRepository:
         )
 
     def count_price_history(self) -> int:
-        row = self._connection.execute("SELECT COUNT(*) FROM price_history").fetchone()
+        row = self._connection.execute(
+            """SELECT COUNT(*) FROM price_history AS h
+               WHERE NOT EXISTS (SELECT 1 FROM listing_archives AS archive
+                                 WHERE archive.listing_id = h.listing_id)"""
+        ).fetchone()
         return _count(row)
 
     def page_price_history(
@@ -302,6 +425,8 @@ class SQLiteListingRepository:
                    h.currency_code, h.change_percent
             FROM price_history h
             JOIN advertisements a ON a.listing_id = h.listing_id
+            WHERE NOT EXISTS (SELECT 1 FROM listing_archives AS archive
+                              WHERE archive.listing_id = a.listing_id)
             ORDER BY h.observed_at DESC, h.id DESC
             LIMIT ? OFFSET ?
             """,
@@ -491,10 +616,19 @@ def _current_listing_filter(
         "all": "1 = 1",
         "eligible": CURRENT_SELLER_ALLOWED_SQL,
         "filtered": f"NOT ({CURRENT_SELLER_ALLOWED_SQL})",
+        "archive_candidates": "a.status IN ('removed', 'unknown') AND NOT EXISTS "
+        "(SELECT 1 FROM listing_archives AS archive WHERE archive.listing_id = a.listing_id)",
+        "archived": "EXISTS (SELECT 1 FROM listing_archives AS archive "
+        "WHERE archive.listing_id = a.listing_id)",
     }.get(filter_name)
     if where is None:
         raise ValueError(f"Unknown listing filter: {filter_name}")
     conditions = [where]
+    if filter_name not in {"archive_candidates", "archived"}:
+        conditions.append(
+            "NOT EXISTS (SELECT 1 FROM listing_archives AS archive "
+            "WHERE archive.listing_id = a.listing_id)"
+        )
     args: list[str | int] = []
     query = filters.query.strip().casefold()
     if query:
@@ -600,7 +734,19 @@ def _listing_item(row: tuple[object, ...]) -> ListingListItem:
         cpu=None if row[12] is None else str(row[12]),
         system_band=None if len(row) < 14 or row[13] is None else str(row[13]),
         seller_display_name=None if len(row) < 15 or row[14] is None else str(row[14]),
+        status=None if len(row) < 16 or row[15] is None else str(row[15]),
     )
+
+
+def _validated_listing_ids(
+    listing_ids: Sequence[str], *, maximum: int | None = _MAX_PAGE_SIZE
+) -> tuple[str, ...]:
+    if any(type(value) is not str or not value.strip() for value in listing_ids):
+        raise ValueError("Listing identities must be non-empty strings")
+    ids = tuple(dict.fromkeys(listing_ids))
+    if maximum is not None and len(ids) > maximum:
+        raise ValueError("At most 500 listings can be changed at once")
+    return ids
 
 
 def _price_history_item(row: tuple[object, ...]) -> PriceHistoryItem:

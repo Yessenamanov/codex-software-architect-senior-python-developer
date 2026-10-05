@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import sqlite3
-from typing import cast
+from typing import TypeGuard, cast
 
 from ai_laptop_hunter.infrastructure.repositories.market_summaries import (
     SQLiteMarketSummaryRepository,
@@ -16,6 +16,10 @@ from ai_laptop_hunter.infrastructure.repositories.private_scope import (
 )
 
 EVALUATION_EVIDENCE_SCHEMA_VERSION = "1"
+
+
+def _is_string_keyed_object(value: object) -> TypeGuard[dict[str, object]]:
+    return isinstance(value, dict) and all(isinstance(key, str) for key in value)
 
 CURRENT_SOURCE_JOINS = """
     LEFT JOIN (
@@ -156,3 +160,64 @@ def supported_current_evidence(value: object, listing_id: str) -> dict[str, obje
     ):
         return None
     return cast(dict[str, object], evidence)
+
+
+def same_material_listing_facts(
+    previous_provenance: object,
+    current_provenance: object,
+    listing_id: str,
+) -> bool:
+    """Allow explicit HUMAN reconfirmation only across evaluation/market-only changes.
+
+    Reuse the frozen currentness evidence. Market run identity and its semantic market
+    dependency digest may change; source candidate facts and the complete condition
+    projection must remain identical. Missing/unsupported evidence fails closed.
+    """
+    previous = supported_current_evidence(previous_provenance, listing_id)
+    current = supported_current_evidence(current_provenance, listing_id)
+    if previous is None or current is None:
+        return False
+    previous_candidate = previous.get("candidate")
+    current_candidate = current.get("candidate")
+    previous_condition = previous.get("condition")
+    current_condition = current.get("condition")
+    if not (
+        _is_string_keyed_object(previous_candidate)
+        and _is_string_keyed_object(current_candidate)
+        and _is_string_keyed_object(previous_condition)
+        and _is_string_keyed_object(current_condition)
+    ):
+        return False
+    required_candidate_keys = {
+        "snapshot_id",
+        "eligibility_status",
+        "source_scope",
+        "city_key",
+        "currency_code",
+        "asking_price_minor",
+        "hardware",
+        "summary_parser_version",
+        "summary_catalog_version",
+        "summary_knowledge_version",
+        "summary_evidence_quality",
+        "summary_title_sha256",
+    }
+    if (
+        not required_candidate_keys.issubset(previous_candidate)
+        or not required_candidate_keys.issubset(current_candidate)
+        or type(previous_candidate.get("snapshot_id")) is not int
+        or cast(int, previous_candidate["snapshot_id"]) <= 0
+        or type(current_candidate.get("snapshot_id")) is not int
+        or cast(int, current_candidate["snapshot_id"]) <= 0
+        or not {"analyzer_version", "source_sha256"}.issubset(previous_condition)
+        or not {"analyzer_version", "source_sha256"}.issubset(current_condition)
+    ):
+        return False
+    ignored_market_keys = {"market_run_id", "market_dependency_sha256"}
+    previous_facts = {
+        key: value for key, value in previous_candidate.items() if key not in ignored_market_keys
+    }
+    current_facts = {
+        key: value for key, value in current_candidate.items() if key not in ignored_market_keys
+    }
+    return previous_facts == current_facts and previous_condition == current_condition

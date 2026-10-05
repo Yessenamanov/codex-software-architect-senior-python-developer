@@ -21,6 +21,9 @@ from ai_laptop_hunter.domain.observations import ListingObservation
 from ai_laptop_hunter.infrastructure.repositories.deal_evaluations import (
     SQLiteDealEvaluationRepository,
 )
+from ai_laptop_hunter.infrastructure.repositories.evaluation_currentness import (
+    same_material_listing_facts,
+)
 from ai_laptop_hunter.infrastructure.repositories.listings import SQLiteListingRepository
 from ai_laptop_hunter.infrastructure.repositories.rating_feedback import (
     LabelReason,
@@ -72,6 +75,126 @@ def test_feedback_keeps_events_and_uses_latest_label_for_progress(tmp_path: Path
     assert progress.labelled_total == 1
     assert (progress.hot, progress.potential, progress.ordinary, progress.bad) == (1, 0, 0, 0)
     assert event_count == 2
+
+
+def test_previous_rating_confirmation_appends_to_current_evaluation(tmp_path: Path) -> None:
+    connection = initialize_database(tmp_path / "confirm-previous.sqlite3")
+    try:
+        previous_evaluation_id = _prepare(connection)
+        repository = SQLiteRatingFeedbackRepository(connection)
+        repository.record(
+            "target", previous_evaluation_id, ListingLabel.POTENTIAL,
+            LabelReason.HARDWARE, "Проверить состояние", labelled_at=NOW,
+        )
+        previous_event_id = int(
+            connection.execute("SELECT MAX(id) FROM listing_label_events").fetchone()[0]
+        )
+        current_evaluation_id = _append_test_evaluation(connection, "bad")
+        item = next(row for row in repository.list_candidates() if row.listing_id == "target")
+        assert item.can_label and item.can_confirm_previous_rating
+        assert item.human_label_event_id == previous_event_id
+        assert item.label is ListingLabel.POTENTIAL and item.reason is LabelReason.HARDWARE
+
+        repository.confirm_previous_rating("target", current_evaluation_id, previous_event_id)
+
+        assert connection.execute(
+            "SELECT id, label, reason_code, notes, deal_evaluation_id "
+            "FROM listing_label_events ORDER BY id"
+        ).fetchall() == [
+            (
+                previous_event_id,
+                "potential",
+                "hardware",
+                "Проверить состояние",
+                previous_evaluation_id,
+            ),
+            (
+                previous_event_id + 1,
+                "potential",
+                "hardware",
+                "Проверить состояние",
+                current_evaluation_id,
+            ),
+        ]
+        updated = next(row for row in repository.list_candidates() if row.listing_id == "target")
+        assert not updated.can_confirm_previous_rating
+    finally:
+        connection.close()
+
+
+def test_previous_rating_confirmation_fails_closed_after_snapshot_change(tmp_path: Path) -> None:
+    connection = initialize_database(tmp_path / "confirm-changed-source.sqlite3")
+    try:
+        previous_evaluation_id = _prepare(connection)
+        repository = SQLiteRatingFeedbackRepository(connection)
+        repository.record("target", previous_evaluation_id, ListingLabel.BAD, LabelReason.PRICE)
+        previous_event_id = int(
+            connection.execute("SELECT MAX(id) FROM listing_label_events").fetchone()[0]
+        )
+        provenance = json.loads(
+            connection.execute(
+                "SELECT provenance_json FROM deal_evaluations WHERE id = ?",
+                (previous_evaluation_id,),
+            ).fetchone()[0]
+        )
+        snapshot_id = connection.execute(
+            """INSERT INTO listing_snapshots (
+                   listing_id, observed_at, content_hash, title, description, photo_urls_json
+               ) VALUES (
+                   'target', ?, 'changed-source', 'Changed title', 'Changed description', '[]'
+               )""",
+            (NOW.isoformat(),),
+        ).lastrowid
+        connection.execute(
+            "UPDATE advertisements SET title = 'Changed title', "
+            "description = 'Changed description', "
+            "current_snapshot_id = ? WHERE listing_id = 'target'",
+            (snapshot_id,),
+        )
+        connection.commit()
+        provenance["evaluation_evidence"]["candidate"]["snapshot_id"] = snapshot_id
+        provenance["evaluation_evidence"]["condition"]["analyzer_version"] = None
+        provenance["evaluation_evidence"]["condition"]["source_sha256"] = None
+        current_evaluation_id = _append_test_evaluation(
+            connection, "ordinary", provenance=json.dumps(provenance)
+        )
+        item = next(row for row in repository.list_candidates() if row.listing_id == "target")
+        assert item.deal_evaluation_id == current_evaluation_id
+        assert not item.can_confirm_previous_rating
+
+        with pytest.raises(ValueError, match="stale"):
+            repository.confirm_previous_rating("target", current_evaluation_id, previous_event_id)
+        assert connection.execute("SELECT COUNT(*) FROM listing_label_events").fetchone() == (1,)
+    finally:
+        connection.close()
+
+
+def test_material_fact_comparison_ignores_only_market_identity() -> None:
+    evidence = {
+        "evaluation_evidence": {
+          "schema_version": "1",
+          "candidate": {
+            "listing_id": "target", "snapshot_id": 5, "eligibility_status": "eligible",
+            "source_scope": "private_verified", "city_key": "ekibastuz",
+            "currency_code": "KZT", "asking_price_minor": 100_000, "hardware": {},
+            "summary_parser_version": "p1", "summary_catalog_version": "c1",
+            "summary_knowledge_version": "k1", "summary_evidence_quality": "detail",
+            "summary_title_sha256": "title", "market_run_id": "run-1",
+            "market_dependency_sha256": "market-1",
+          },
+          "condition": {"analyzer_version": "a1", "source_sha256": "condition"},
+          "seller": {}, "market_estimate": None,
+        }
+    }
+    current = json.loads(json.dumps(evidence))
+    current["evaluation_evidence"]["candidate"]["market_run_id"] = "run-2"
+    current["evaluation_evidence"]["candidate"]["market_dependency_sha256"] = "market-2"
+    assert same_material_listing_facts(json.dumps(evidence), json.dumps(current), "target")
+    current["evaluation_evidence"]["candidate"]["snapshot_id"] = 6
+    assert not same_material_listing_facts(json.dumps(evidence), json.dumps(current), "target")
+    current = json.loads(json.dumps(evidence))
+    current["evaluation_evidence"]["condition"]["source_sha256"] = "changed-condition"
+    assert not same_material_listing_facts(json.dumps(evidence), json.dumps(current), "target")
 
 
 def test_feedback_rejects_filtered_listing(tmp_path: Path) -> None:
@@ -813,6 +936,67 @@ def test_qt_unbindable_rows_disable_actions(tmp_path: Path) -> None:
         assert connection.execute("SELECT COUNT(*) FROM listing_label_events").fetchone() == (0,)
     finally:
         panel.close()
+        connection.close()
+
+
+def test_qt_previous_rating_confirmation_is_explicit_and_shows_prior_decision(
+    tmp_path: Path,
+) -> None:
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtWidgets import QApplication, QMessageBox
+
+    from ai_laptop_hunter.presentation.rating_feedback_panel import RatingFeedbackPanel
+
+    app = QApplication.instance() or QApplication([])
+    connection = initialize_database(tmp_path / "qt-confirm-previous.sqlite3")
+    try:
+        previous_evaluation_id = _prepare(connection)
+        repository = SQLiteRatingFeedbackRepository(connection)
+        repository.record(
+            "target", previous_evaluation_id, ListingLabel.POTENTIAL,
+            LabelReason.HARDWARE, "Проверить состояние", labelled_at=NOW,
+        )
+        previous_event_id = int(
+            connection.execute("SELECT MAX(id) FROM listing_label_events").fetchone()[0]
+        )
+        current_evaluation_id = _append_test_evaluation(connection, "bad")
+        panel = RatingFeedbackPanel(repository)
+        panel.resize(1400, 600)
+        panel.show()
+        target_row = next(
+            index for index, item in enumerate(panel._items) if item.listing_id == "target"
+        )
+        panel._table.selectRow(target_row)
+        app.processEvents()
+        assert panel._confirm_previous.isEnabled()
+
+        with patch(
+            "ai_laptop_hunter.presentation.rating_feedback_panel.QMessageBox.question",
+            return_value=QMessageBox.StandardButton.No,
+        ) as question:
+            panel._confirm_previous.click()
+            assert "Перспективное" in question.call_args.args[2]
+            assert "Характеристики" in question.call_args.args[2]
+            assert "Проверить состояние" in question.call_args.args[2]
+        assert connection.execute("SELECT COUNT(*) FROM listing_label_events").fetchone() == (1,)
+
+        with patch(
+            "ai_laptop_hunter.presentation.rating_feedback_panel.QMessageBox.question",
+            return_value=QMessageBox.StandardButton.Yes,
+        ):
+            panel._confirm_previous.click()
+        app.processEvents()
+        assert connection.execute(
+            "SELECT label, reason_code, notes, deal_evaluation_id "
+            "FROM listing_label_events WHERE id = ?",
+            (previous_event_id + 1,),
+        ).fetchone() == (
+            "potential", "hardware", "Проверить состояние", current_evaluation_id
+        )
+        assert not panel._confirm_previous.isEnabled()
+    finally:
+        if "panel" in locals():
+            panel.close()
         connection.close()
 
 

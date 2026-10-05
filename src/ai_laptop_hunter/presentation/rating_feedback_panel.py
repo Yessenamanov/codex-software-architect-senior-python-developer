@@ -114,10 +114,17 @@ class RatingFeedbackPanel(QWidget):
         self._open = QPushButton("Открыть объявление")
         self._open.clicked.connect(self._open_selected)
         actions.addWidget(self._open)
+        self._confirm_previous = QPushButton("Подтвердить прежнюю оценку")
+        self._confirm_previous.setObjectName("confirmPreviousRating")
+        self._confirm_previous.clicked.connect(self._confirm_previous_rating)
         refresh = QPushButton("Обновить")
         refresh.clicked.connect(self.refresh)
         actions.addWidget(refresh)
         layout.addLayout(actions)
+        confirmation = QHBoxLayout()
+        confirmation.addStretch()
+        confirmation.addWidget(self._confirm_previous)
+        layout.addLayout(confirmation)
         self.refresh()
 
     def evaluations_refreshed(self) -> None:
@@ -150,6 +157,8 @@ class RatingFeedbackPanel(QWidget):
                 (
                     "Обновляется…"
                     if not item.can_label
+                    else "Можно подтвердить прежнюю оценку"
+                    if item.can_confirm_previous_rating
                     else "Старая оценка — оцените заново"
                     if item.legacy_label
                     or (item.human_deal_evaluation_id is not None
@@ -192,8 +201,13 @@ class RatingFeedbackPanel(QWidget):
         self._open.setEnabled(
             item is not None and QUrl(item.source_url).scheme().lower() in {"http", "https"}
         )
+        self._confirm_previous.setEnabled(
+            item is not None and item.can_confirm_previous_rating
+        )
         self._binding_text.setText(
-            "Ваша оценка будет сохранена по текущим данным объявления."
+            "Подтверждение добавит новое событие с прежней оценкой для текущей оценки системы."
+            if item is not None and item.can_confirm_previous_rating
+            else "Ваша оценка будет сохранена по текущим данным объявления."
             if item is not None and item.can_label
             else "Оценка обновляется… Список обновится автоматически после новой оценки системы."
             if item is not None
@@ -224,6 +238,43 @@ class RatingFeedbackPanel(QWidget):
         except (ApplicationError, ValueError) as error:
             self.refresh()
             QMessageBox.warning(self, "Оценка не сохранена", user_message(str(error)))
+            return
+        self.refresh()
+
+    def _confirm_previous_rating(self) -> None:
+        item = self._selected()
+        if (
+            item is None
+            or not item.can_confirm_previous_rating
+            or item.deal_evaluation_id is None
+            or item.human_label_event_id is None
+            or item.label is None
+        ):
+            return
+        details = (
+            f"Прежняя оценка: {deal_band_label(item.label)}\n"
+            f"Причина: {_reason(item.reason)}\n"
+            f"Пояснение: {item.notes or '—'}\n\n"
+            "Будет добавлено новое событие, привязанное к текущей оценке системы."
+        )
+        answer = QMessageBox.question(
+            self,
+            "Подтвердить прежнюю оценку?",
+            details,
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            self._repository.confirm_previous_rating(
+                item.listing_id,
+                item.deal_evaluation_id,
+                item.human_label_event_id,
+            )
+        except (ApplicationError, ValueError) as error:
+            self.refresh()
+            QMessageBox.warning(self, "Оценка не подтверждена", user_message(str(error)))
             return
         self.refresh()
 

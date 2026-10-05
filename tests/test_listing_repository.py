@@ -1,13 +1,20 @@
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
+from test_deal_evaluation_persistence import NOW, _service, _setup
 
 from ai_laptop_hunter.domain.errors import PersistenceError
 from ai_laptop_hunter.domain.observations import ListingObservation
 from ai_laptop_hunter.infrastructure.repositories.listings import (
     ListingListItem,
     SQLiteListingRepository,
+)
+from ai_laptop_hunter.infrastructure.repositories.rating_feedback import (
+    LabelReason,
+    ListingLabel,
+    SQLiteRatingFeedbackRepository,
 )
 from ai_laptop_hunter.infrastructure.sqlite import initialize_database
 from ai_laptop_hunter.presentation.table_models import PagedTableModel
@@ -35,6 +42,198 @@ def test_repository_deduplicates_snapshots_and_records_price_history(tmp_path: P
     assert price_change_result.price_changed is True
     assert snapshot_count == 2
     assert price_history == [(600_000, 540_000)]
+
+
+def test_archive_hides_unavailable_listing_reversibly_and_age_cutoff_is_explicit(
+    tmp_path: Path,
+) -> None:
+    connection = initialize_database(tmp_path / "listing-archive.sqlite3")
+    repository = SQLiteListingRepository(connection)
+    repository.record_observation(_observation(100_000, "removed-old"))
+    repository.record_observation(_observation(120_000, "unknown-new"))
+    repository.record_observation(_observation(130_000, "active-old"))
+    connection.execute(
+        "UPDATE advertisements SET status = 'removed', last_seen_at = ? "
+        "WHERE listing_id = 'removed-old'",
+        ("2026-01-01T00:00:00+00:00",),
+    )
+    connection.execute(
+        "UPDATE advertisements SET status = 'unknown', last_seen_at = ? "
+        "WHERE listing_id = 'unknown-new'",
+        ("2026-09-01T00:00:00+00:00",),
+    )
+    connection.execute(
+        "UPDATE advertisements SET last_seen_at = ? WHERE listing_id = 'active-old'",
+        ("2026-01-01T00:00:00+00:00",),
+    )
+    connection.commit()
+
+    assert repository.count_archive_candidates(
+        datetime(2026, 6, 1, tzinfo=UTC)
+    ) == 1
+    assert repository.archive_selected_unavailable(("removed-old", "active-old")) == 1
+    cutoff = datetime(2026, 6, 1, tzinfo=UTC)
+    assert repository.archive_unavailable_older_than(
+        cutoff, repository.archive_candidate_ids(cutoff)
+    ) == 0
+    cutoff = datetime(2026, 10, 1, tzinfo=UTC)
+    assert repository.archive_unavailable_older_than(
+        cutoff, repository.archive_candidate_ids(cutoff)
+    ) == 1
+
+    assert {item.listing_id for item in repository.list_current("all")} == {"active-old"}
+    assert {item.listing_id for item in repository.list_current("archived")} == {
+        "removed-old", "unknown-new",
+    }
+    assert repository.restore_archived(("removed-old",)) == 1
+    assert {item.listing_id for item in repository.list_current("all")} == {
+        "removed-old", "active-old",
+    }
+    assert connection.execute("SELECT COUNT(*) FROM listing_snapshots").fetchone() == (3,)
+    assert connection.execute(
+        "SELECT status FROM advertisements WHERE listing_id = 'active-old'"
+    ).fetchone() == (
+        "active",
+    )
+    assert connection.execute("SELECT COUNT(*) FROM listing_archives").fetchone() == (1,)
+    connection.close()
+
+
+def test_observation_reactivates_archived_listing_and_preserves_history(
+    tmp_path: Path,
+) -> None:
+    connection = initialize_database(tmp_path / "archive-reactivation.sqlite3")
+    _setup(connection)
+    _service(connection).execute(enabled_cities=("Экибастуз",), as_of=NOW)
+    evaluation_id = int(
+        connection.execute(
+            "SELECT id FROM deal_evaluations WHERE listing_id = 'target'"
+        ).fetchone()[0]
+    )
+    SQLiteRatingFeedbackRepository(connection).record(
+        "target",
+        evaluation_id,
+        ListingLabel.POTENTIAL,
+        LabelReason.HARDWARE,
+        "Сохранить HUMAN историю",
+        labelled_at=NOW,
+    )
+    repository = SQLiteListingRepository(connection)
+    repository.record_observation(
+        replace(
+            _observation(120_000, "target"),
+            observed_at=datetime(2026, 10, 1, tzinfo=UTC),
+        )
+    )
+    connection.execute(
+        "UPDATE advertisements SET status = 'removed' WHERE listing_id = 'target'"
+    )
+    connection.commit()
+    assert repository.archive_selected_unavailable(("target",)) == 1
+
+    original_label_events = connection.execute(
+        "SELECT id, label, reason_code, notes, deal_evaluation_id "
+        "FROM listing_label_events WHERE listing_id = 'target' ORDER BY id"
+    ).fetchall()
+    original_evaluations = connection.execute(
+        "SELECT id, snapshot_id, provenance_json FROM deal_evaluations "
+        "WHERE listing_id = 'target' ORDER BY id"
+    ).fetchall()
+    original_snapshots = connection.execute(
+        "SELECT id, observed_at, content_hash, title FROM listing_snapshots "
+        "WHERE listing_id = 'target' ORDER BY id"
+    ).fetchall()
+    original_prices = connection.execute(
+        "SELECT id, observed_at, previous_price_minor, new_price_minor "
+        "FROM price_history WHERE listing_id = 'target' ORDER BY id"
+    ).fetchall()
+
+    repository.record_observation(
+        replace(
+            _observation(110_000, "target"),
+            observed_at=datetime(2026, 10, 2, tzinfo=UTC),
+        )
+    )
+
+    assert connection.execute(
+        "SELECT COUNT(*) FROM listing_archives WHERE listing_id = 'target'"
+    ).fetchone() == (0,)
+    assert connection.execute(
+        "SELECT status FROM advertisements WHERE listing_id = 'target'"
+    ).fetchone() == ("active",)
+    assert "target" in {item.listing_id for item in repository.list_current("all")}
+    assert connection.execute(
+        "SELECT id, label, reason_code, notes, deal_evaluation_id "
+        "FROM listing_label_events WHERE listing_id = 'target' ORDER BY id"
+    ).fetchall() == original_label_events
+    assert connection.execute(
+        "SELECT id, snapshot_id, provenance_json FROM deal_evaluations "
+        "WHERE listing_id = 'target' ORDER BY id"
+    ).fetchall() == original_evaluations
+    snapshot_placeholders = ",".join("?" for _ in original_snapshots)
+    assert original_snapshots == connection.execute(
+        f"SELECT id, observed_at, content_hash, title FROM listing_snapshots "
+        f"WHERE listing_id = 'target' AND id IN ({snapshot_placeholders}) ORDER BY id",
+        tuple(row[0] for row in original_snapshots),
+    ).fetchall()
+    price_placeholders = ",".join("?" for _ in original_prices)
+    assert original_prices == connection.execute(
+        f"SELECT id, observed_at, previous_price_minor, new_price_minor "
+        f"FROM price_history WHERE listing_id = 'target' "
+        f"AND id IN ({price_placeholders}) ORDER BY id",
+        tuple(row[0] for row in original_prices),
+    ).fetchall()
+    connection.close()
+
+
+def test_failed_partial_observation_does_not_unarchive_listing(tmp_path: Path) -> None:
+    connection = initialize_database(tmp_path / "archive-failed-observation.sqlite3")
+    repository = SQLiteListingRepository(connection)
+    repository.record_observation(_observation(100_000, "target"))
+    connection.execute(
+        "UPDATE advertisements SET status = 'unknown' WHERE listing_id = 'target'"
+    )
+    connection.commit()
+    assert repository.archive_selected_unavailable(("target",)) == 1
+    connection.execute(
+        """CREATE TRIGGER reject_target_snapshot BEFORE INSERT ON listing_snapshots
+           WHEN NEW.listing_id = 'target'
+           BEGIN SELECT RAISE(ABORT, 'simulated snapshot failure'); END"""
+    )
+    connection.commit()
+
+    with pytest.raises(PersistenceError, match="Unable to persist listing observation"):
+        repository.record_observation(_observation(90_000, "target"))
+
+    assert connection.execute(
+        "SELECT status FROM advertisements WHERE listing_id = 'target'"
+    ).fetchone() == ("unknown",)
+    assert connection.execute(
+        "SELECT COUNT(*) FROM listing_archives WHERE listing_id = 'target'"
+    ).fetchone() == (1,)
+    assert repository.list_current("all") == []
+    connection.close()
+
+
+def test_price_history_count_matches_page_when_archived_rows_exist(tmp_path: Path) -> None:
+    connection = initialize_database(tmp_path / "archive-price-history.sqlite3")
+    repository = SQLiteListingRepository(connection)
+    for listing_id, start_price, lower_price in (
+        ("archived", 100_000, 90_000),
+        ("visible", 120_000, 110_000),
+    ):
+        repository.record_observation(_observation(start_price, listing_id))
+        repository.record_observation(_observation(lower_price, listing_id))
+    connection.execute(
+        "UPDATE advertisements SET status = 'unknown' WHERE listing_id = 'archived'"
+    )
+    connection.commit()
+    assert repository.archive_selected_unavailable(("archived",)) == 1
+
+    visible_rows = repository.page_price_history(limit=10)
+    assert repository.count_price_history() == len(visible_rows) == 1
+    assert [row.listing_id for row in visible_rows] == ["visible"]
+    connection.close()
 
 
 def test_current_listing_projection_can_separate_filtered_records(tmp_path: Path) -> None:

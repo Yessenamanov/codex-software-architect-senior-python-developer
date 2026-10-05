@@ -2,6 +2,8 @@ import sqlite3
 from importlib.resources import files
 from pathlib import Path
 
+import pytest
+
 from ai_laptop_hunter.infrastructure.migrations.runner import apply_migrations
 from ai_laptop_hunter.infrastructure.sqlite import initialize_database
 
@@ -47,6 +49,7 @@ def test_initial_migration_creates_core_tables(tmp_path: Path) -> None:
         ("0014_current_listing_snapshot.sql",),
         ("0015_shadow_predictions.sql",),
         ("0016_private_market_provenance.sql",),
+        ("0017_listing_archive.sql",),
     ]
 
 
@@ -62,7 +65,81 @@ def test_migrations_are_idempotent(tmp_path: Path) -> None:
     finally:
         second_connection.close()
 
-    assert migration_count == 16
+    assert migration_count == 17
+
+
+def test_listing_archive_migration_contract(tmp_path: Path) -> None:
+    connection = initialize_database(tmp_path / "listing-archive-contract.sqlite3")
+    try:
+        assert connection.execute("PRAGMA foreign_keys").fetchone() == (1,)
+        assert connection.execute(
+            "SELECT version FROM schema_migrations ORDER BY version DESC LIMIT 1"
+        ).fetchone() == ("0017_listing_archive.sql",)
+
+        columns = {
+            row[1]: row
+            for row in connection.execute("PRAGMA table_info(listing_archives)")
+        }
+        assert set(columns) == {"listing_id", "archived_at", "reason"}
+        assert columns["listing_id"][5] == 1
+
+        indexes = connection.execute("PRAGMA index_list(listing_archives)").fetchall()
+        assert len(indexes) == 1
+        assert indexes[0][2] == 1 and indexes[0][3] == "pk"
+        assert connection.execute(
+            f"PRAGMA index_info('{indexes[0][1]}')"
+        ).fetchone()[2] == "listing_id"
+
+        foreign_keys = connection.execute(
+            "PRAGMA foreign_key_list(listing_archives)"
+        ).fetchall()
+        assert len(foreign_keys) == 1
+        assert (
+            foreign_keys[0][2],
+            foreign_keys[0][3],
+            foreign_keys[0][4],
+            foreign_keys[0][6],
+        ) == ("advertisements", "listing_id", "listing_id", "RESTRICT")
+        assert connection.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'trigger' "
+            "AND tbl_name = 'listing_archives'"
+        ).fetchall() == []
+
+        for listing_id in ("selected", "age", "invalid"):
+            connection.execute(
+                """INSERT INTO advertisements (
+                       listing_id, source_url, title, first_seen_at, last_seen_at, status
+                   ) VALUES (?, ?, ?, '2026-10-01T00:00:00+00:00',
+                             '2026-10-01T00:00:00+00:00', 'active')""",
+                (listing_id, f"https://example.invalid/{listing_id}", listing_id),
+            )
+        connection.commit()
+        connection.executemany(
+            "INSERT INTO listing_archives(listing_id, archived_at, reason) VALUES (?, ?, ?)",
+            (
+                ("selected", "2026-10-02T00:00:00+00:00", "selected"),
+                ("age", "2026-10-02T00:00:00+00:00", "age_threshold"),
+            ),
+        )
+        connection.commit()
+        assert connection.execute(
+            "SELECT listing_id, reason FROM listing_archives ORDER BY listing_id"
+        ).fetchall() == [("age", "age_threshold"), ("selected", "selected")]
+
+        with pytest.raises(sqlite3.IntegrityError):
+            connection.execute(
+                "INSERT INTO listing_archives(listing_id, archived_at, reason) "
+                "VALUES ('invalid', '2026-10-02T00:00:00+00:00', 'other')"
+            )
+        with pytest.raises(sqlite3.IntegrityError):
+            connection.execute("DELETE FROM advertisements WHERE listing_id = 'selected'")
+
+        apply_migrations(connection)
+        assert connection.execute(
+            "SELECT COUNT(*) FROM schema_migrations"
+        ).fetchone() == (17,)
+    finally:
+        connection.close()
 
 
 def test_market_summary_upgrade_from_0009_preserves_existing_data(tmp_path: Path) -> None:
@@ -99,7 +176,7 @@ def test_market_summary_upgrade_from_0009_preserves_existing_data(tmp_path: Path
         assert connection.execute("PRAGMA integrity_check").fetchone() == ("ok",)
         assert connection.execute(
             "SELECT version FROM schema_migrations ORDER BY version DESC LIMIT 1"
-        ).fetchone() == ("0016_private_market_provenance.sql",)
+        ).fetchone() == ("0017_listing_archive.sql",)
     finally:
         connection.close()
 
@@ -182,7 +259,7 @@ def test_deal_evaluation_upgrade_from_0010_preserves_existing_data(tmp_path: Pat
         assert connection.execute("PRAGMA integrity_check").fetchone() == ("ok",)
         assert connection.execute(
             "SELECT version FROM schema_migrations ORDER BY version DESC LIMIT 1"
-        ).fetchone() == ("0016_private_market_provenance.sql",)
+        ).fetchone() == ("0017_listing_archive.sql",)
     finally:
         connection.close()
 
