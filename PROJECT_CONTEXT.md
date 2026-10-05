@@ -49,7 +49,7 @@ Never publish an inference, hypothesis, stale memory, or historical document as 
 
 ## 2. Repository and current Git state
 
-**FACT — current accepted Cookie Fresh 0.2.3 product source**
+**FACT — current accepted and live-verified Cookie Fresh 0.2.4 product source**
 
 Repository:
 
@@ -59,32 +59,31 @@ Active development branch:
 
 `fix/live-chrome-pairing-2026-09-15`
 
-Accepted/committed/pushed Cookie Fresh 0.2.3 product source:
+Accepted/committed/pushed Cookie Fresh 0.2.4 product source:
 
-`4168d8a0f598a63fbba086d0c2e2d9e4e57309af`
+`53da9b2ac7a36dec8d32dd70056c2ba9256057a7`
 
 Parent:
 
-`51fcb501081c3e112cb85fb57d05df73ff9741eb`
+`29f5a3952e1945fe52b538562cdc77510b1ad1be`
 
 Accepted source commit message:
 
-`feat: add private-only scalable collector for Cookie Fresh 0.2.3`
+`feat: finalize Cookie Fresh 0.2.4 product pass`
 
-The accepted source commit contains the reviewed 106-file 0.2.3 corrective. Later documentation-only
-continuation commits may advance the branch HEAD without changing the accepted application source.
-Do not build/release a new application merely because documentation moved.
+The accepted source commit contains the reviewed Phase B product pass and A2.1 currentness corrective.
+Phase C release and installed/live acceptance for this exact source are complete as recorded below.
 
 Current application identities:
-- desktop `0.2.3`;
-- Chrome extension/client `0.2.4`;
+- desktop `0.2.4`;
+- Chrome extension/client `0.2.5`;
 - protocol `2.1`;
 - contract `summary-detail-plan-v2`;
-- collector build `cookie-fresh-collector-0.2.4-plan-v2`;
+- collector build `cookie-fresh-collector-0.2.5-plan-v2`;
 - parser `olx.kz-2026-10-03.1`.
 
 Stages 1–10 and personalization Stages 7–9 remain historically accepted/closed as documented below.
-The current release outcome is Cookie Fresh 0.2.3, not a reopening of those stages.
+Phase A1, A2, A2.1, B and C are CLOSED; Cookie Fresh 0.2.4 is LIVE VERIFIED / RELEASED.
 
 Before every Codex task:
 - verify repository, branch and actual HEAD;
@@ -110,13 +109,13 @@ Do not delete or recreate it merely because historical docs mention it.
 
 ## 3. CI / package evidence
 
-**FACT — Cookie Fresh 0.2.3 final Windows release gate succeeded**
+**FACT — Cookie Fresh 0.2.4 final Windows release gate succeeded**
 
 Manual release workflow:
 
 - workflow: `Build Windows Installer to Release`;
-- run ID: `37122216720`;
-- exact head SHA: `4168d8a0f598a63fbba086d0c2e2d9e4e57309af`;
+- run ID: `37278604994`;
+- exact head SHA: `53da9b2ac7a36dec8d32dd70056c2ba9256057a7`;
 - event: `workflow_dispatch`;
 - final conclusion: `success`.
 
@@ -126,19 +125,24 @@ Required jobs all completed successfully:
 - `Build verified Windows installer`.
 
 Published prerelease:
-`windows-test-4168d8a0f598a63fbba086d0c2e2d9e4e57309af`
+`windows-test-53da9b2ac7a36dec8d32dd70056c2ba9256057a7`
 
 Installer:
-`cookie-fresh-setup-0.2.3-windows-x64.exe`
+`cookie-fresh-setup-0.2.4-windows-x64.exe`
 
 Installer SHA-256:
-`4fe94ac39e5fed8e68cac8b383d13366ac39d23cc96910b387b2e7d7cf5f1560`
+`f0d01e78baa19b7679dfb5208e4f8842a48f3511947d87719393a0f17a90dd72`
 
-The release gate proves remote quality/Chrome/build/installer lifecycle checks for the exact accepted
-product-source SHA. It does **not** prove installed/live 0.2.3 behavior on the next computer.
+Conclusion: `success`. Jobs `quality / Windows / Python 3.12`,
+`chrome-extension / Chrome extension / Node 22`, and `Build verified Windows installer` all succeeded.
+The owner separately completed upgrade, restart, Chrome pairing, OLX collection, ratings and Telegram
+acceptance for the installed 0.2.4 release, as recorded in the Phase C closeout below.
 
-Prior accepted 0.2.2 release gate `37109864592` succeeded and was installed on the previous work PC.
-That historical installed state must not be assumed to exist on another computer.
+Historical: the 0.2.3 final release gate was run `37122216720` on source
+`4168d8a0f598a63fbba086d0c2e2d9e4e57309af`, with installer SHA-256
+`4fe94ac39e5fed8e68cac8b383d13366ac39d23cc96910b387b2e7d7cf5f1560`. The prior 0.2.2 release
+gate `37109864592` also succeeded. These are historical releases, superseded as current product state
+by 0.2.4 above.
 
 Development-branch automatic Actions remain disabled/limited as previously accepted. Do not dispatch
 extra workflows without a concrete release/verification reason.
@@ -430,7 +434,7 @@ Current protection:
 - stale client/build `0.2.0` / `hunter-collector-0.2.0-plan-v1` must be rejected before `connected=True`;
 - old active-tab client/build `0.2.1` / `hunter-collector-0.2.1-plan-v1` is also rejected;
 - pre-rebrand client/build `0.2.2` / `hunter-collector-0.2.2-plan-v1` is rejected;
-- required current identity is `0.2.3` / `cookie-fresh-collector-0.2.3-plan-v1`;
+- required current identity is `0.2.5` / `cookie-fresh-collector-0.2.5-plan-v2`;
 - pairing token is preserved;
 - manifest key / extension ID are preserved.
 
@@ -994,42 +998,12 @@ Do not infer these from repository defaults or old screenshots.
 
 ---
 
-## 22. One next outcome
+## 22. Current project status
 
-**WIP = 1 — finish Cookie Fresh 0.2.3 release and installed/live acceptance.**
-
-Current durable state:
-- source review: `ACCEPTED`;
-- source commit/push: `4168d8a0f598a63fbba086d0c2e2d9e4e57309af`;
-- final Windows release workflow: run `37122216720` on that exact SHA — `SUCCESS`;
-- published prerelease tag: `windows-test-4168d8a0f598a63fbba086d0c2e2d9e4e57309af`;
-- installer SHA-256: `4fe94ac39e5fed8e68cac8b383d13366ac39d23cc96910b387b2e7d7cf5f1560`;
-- installed 0.2.3 acceptance: `PENDING` until performed on the machine actually used next;
-- live OLX private-only 0.2.3 collection: `PENDING`;
-- live real Hot -> Telegram delivery: `PENDING`.
-
-Do not reopen the accepted 0.2.3 architecture while finishing this outcome unless new runtime evidence
-shows a blocker/regression. If the release gate is green, use the published installer from the exact
-accepted source SHA, install/upgrade, pair/load the packaged Chrome extension, and perform bounded
-acceptance of the changed user paths.
-
-Minimum post-install acceptance focus:
-- Cookie Fresh reports desktop 0.2.3 and packaged Chrome client 0.2.4;
-- existing data is preserved when an authorized prior data root/backup is present;
-- collection opens verified `Частные / Жеке` only and does not steal active-tab focus;
-- supported city routing works, especially Алматы -> `alma-ata` and Аксу -> `aksu_5689`;
-- multi-page collection can move past known unchanged summaries and report processed target truthfully;
-- Listings seller presentation no longer exposes automatic seller-gate noise;
-- Мои оценки enables only exact current labelable evaluations and refreshes correctly;
-- Telegram settings show the truthful connected/retry/reconnect state; do not fabricate a Hot event merely
-  to force a live notification if no genuine qualifying listing exists;
-- no destructive runtime reset.
-
-Deferred and explicitly outside this WIP unless separately authorized:
-- transient Paddle/PaddleOCR console flashes caused by `where nvcc` / `where ccache`;
-- future decision-card UI;
-- broad personalization redesign;
-- nationwide city catalog.
+Phase A1, A2, A2.1, B and C are `CLOSED`; Cookie Fresh 0.2.4 is `LIVE VERIFIED / RELEASED`.
+The accepted source is commit `53da9b2ac7a36dec8d32dd70056c2ba9256057a7` on
+`fix/live-chrome-pairing-2026-09-15`. The final release workflow and owner/live acceptance are
+recorded in section 3 and the Phase C closeout below. No active release or acceptance task remains.
 
 ### Historical Stage 10 and collector corrective evidence
 
@@ -1197,7 +1171,7 @@ dependencies independently introduced by OCR. No active/shadow/live model influe
 Stage 7D disk artifacts and explicit lifecycle selection are accepted and reused by Stage 8A.
 
 
-## 2026-10-03 — Cookie Fresh 0.2.3 private collector corrective (current implementation)
+## 2026-10-03 — Historical: Cookie Fresh 0.2.3 private collector corrective
 
 **FACT — source accepted, committed and pushed; release/installed acceptance tracked separately.**
 This section supersedes earlier candidate versions and mixed collector semantics.
@@ -1436,5 +1410,42 @@ Verification: final full Python suite passed (1131 tests); the focused currentne
 typecheck/build, Chrome suite (110/110), `git diff --check`, and focused icon/extension identity
 checks passed. Five deterministic review screenshots are in `B-ui-review/`, captured from a
 disposable fixture database. CTO source and visual review passed.
-Phase C package/release/installer and installed/live acceptance remain pending; no Phase C work was
-started. Phase B is committed locally; no push was made.
+Phase B source commit is `53da9b2ac7a36dec8d32dd70056c2ba9256057a7`. Phase C release and
+installed/live acceptance are closed below.
+
+## 2026-10-05 — Phase C final release and installed/live closeout
+
+**FINAL STATUS: Phase A1 `CLOSED`; Phase A2 `CLOSED`; Phase A2.1 `CLOSED`; Phase B `CLOSED / ACCEPTED`; Phase C `CLOSED`. Cookie Fresh 0.2.4 is `LIVE VERIFIED / RELEASED`.**
+
+Product/release identity is desktop `0.2.4`, Chrome extension/client `0.2.5`, protocol `2.1`,
+contract `summary-detail-plan-v2`, collector build `cookie-fresh-collector-0.2.5-plan-v2`, parser
+`olx.kz-2026-10-03.1`.
+
+Accepted product source is commit `53da9b2ac7a36dec8d32dd70056c2ba9256057a7`
+(`feat: finalize Cookie Fresh 0.2.4 product pass`) on
+`fix/live-chrome-pairing-2026-09-15`.
+
+Final release gate:
+- workflow: `Build Windows Installer to Release`;
+- run ID: `37278604994`; event: `workflow_dispatch`;
+- exact head SHA: `53da9b2ac7a36dec8d32dd70056c2ba9256057a7`; conclusion: `success`;
+- `quality / Windows / Python 3.12`: `success`;
+- `chrome-extension / Chrome extension / Node 22`: `success`;
+- `Build verified Windows installer`: `success`;
+- release tag: `windows-test-53da9b2ac7a36dec8d32dd70056c2ba9256057a7`;
+- installer: `cookie-fresh-setup-0.2.4-windows-x64.exe`;
+- installer SHA-256: `f0d01e78baa19b7679dfb5208e4f8842a48f3511947d87719393a0f17a90dd72`.
+
+Owner installed/live acceptance:
+- Cookie Fresh 0.2.4 upgraded over the prior installation; existing local data and listings survived.
+- Chrome extension 0.2.5 loaded and worked; pairing succeeded. After full application exit and restart,
+  data remained present and Chrome reconnected correctly.
+- One real OLX collection completed with 10 listings processed; background collection did not take
+  browser/window focus, and no CMD/OCR console flashes were observed.
+- New/current listings accepted human ratings; old or unproven stale ratings remained non-labelable
+  and showed `Обновляется…` as required by currentness rules.
+- Telegram test message was delivered successfully. The owner reviewed the installed UI and reported
+  it working normally.
+
+This closeout supersedes the dated 0.2.3 release and the then-pending A1/A2/A2.1 installed-acceptance
+notes above; those entries remain historical evidence. No further Phase C work is pending.
