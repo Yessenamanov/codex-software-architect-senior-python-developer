@@ -28,7 +28,7 @@ def test_release_scripts_hard_fail_on_build_identity_mismatch() -> None:
 
 
 def test_cookie_fresh_identity_and_icon_flow_through_local_packaging() -> None:
-    assert __version__ == "0.2.3"
+    assert __version__ == "0.2.4"
     spec = Path("packaging/cookie_fresh.spec").read_text(encoding="utf-8")
     installer = Path("packaging/cookie_fresh.iss").read_text(encoding="utf-8")
     project = Path("pyproject.toml").read_text(encoding="utf-8")

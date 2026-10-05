@@ -23,8 +23,8 @@ from ai_laptop_hunter.infrastructure.olx.image_urls import validated_olx_photo_u
 
 PROTOCOL_VERSION: Literal["2.1"] = "2.1"
 COLLECTOR_CONTRACT_VERSION: Literal["summary-detail-plan-v2"] = "summary-detail-plan-v2"
-COLLECTOR_BUILD_ID: Literal["cookie-fresh-collector-0.2.4-plan-v2"] = (
-    "cookie-fresh-collector-0.2.4-plan-v2"
+COLLECTOR_BUILD_ID: Literal["cookie-fresh-collector-0.2.5-plan-v2"] = (
+    "cookie-fresh-collector-0.2.5-plan-v2"
 )
 REQUIRED_CAPABILITIES = frozenset({
     "summary_phase", "ordered_detail_plan", "multi_page_discovery", "skippable_detail",
@@ -77,9 +77,9 @@ class _RunMessage(_Message):
 class HelloMessage(_Message):
     type: Literal["hello"]
     extension_id: str = Field(pattern=r"^[a-p]{32}$")
-    client_version: Literal["0.2.4"]
+    client_version: Literal["0.2.5"]
     collector_contract_version: Literal["summary-detail-plan-v2"]
-    client_build_id: Literal["cookie-fresh-collector-0.2.4-plan-v2"]
+    client_build_id: Literal["cookie-fresh-collector-0.2.5-plan-v2"]
     capabilities: tuple[str, ...]
     token: SecretStr = Field(min_length=32, max_length=256)
 

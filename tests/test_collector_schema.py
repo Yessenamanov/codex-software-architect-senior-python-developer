@@ -110,7 +110,7 @@ def test_current_collector_identities_match_every_shipped_contract() -> None:
     assert contract_version is not None
     assert build_id is not None
     assert parser_version is not None
-    assert package["version"] == manifest["version"] == client_version.group(1) == "0.2.4"
+    assert package["version"] == manifest["version"] == client_version.group(1) == "0.2.5"
     assert _literal_value(HelloMessage, "client_version") == hello["client_version"]["const"]
     assert _literal_value(HelloMessage, "client_version") == client_version.group(1)
     assert (
@@ -125,13 +125,13 @@ def test_current_collector_identities_match_every_shipped_contract() -> None:
         == hello["client_build_id"]["const"]
         == COLLECTOR_BUILD_ID
         == build_id.group(1)
-        == "cookie-fresh-collector-0.2.4-plan-v2"
+        == "cookie-fresh-collector-0.2.5-plan-v2"
     )
     assert parser_version.group(1) == OLX_PARSER_CONTRACT_VERSION == "olx.kz-2026-10-03.1"
     assert PROTOCOL_VERSION == hello["protocol_version"]["const"] == "2.1"
     assert (root / "src/ai_laptop_hunter/__about__.py").read_text(
         encoding="utf-8"
-    ).split("__version__ = ", 1)[1].splitlines()[0] == '"0.2.3"'
+    ).split("__version__ = ", 1)[1].splitlines()[0] == '"0.2.4"'
 
 
 def _literal_value(model: type[BaseModel], field_name: str) -> str:

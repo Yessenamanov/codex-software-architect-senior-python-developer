@@ -55,9 +55,9 @@ async def _authenticate(websocket: Any, extension_id: str, token: str) -> None:
         "protocol_version": "2.1",
         "request_id": "one",
         "extension_id": extension_id,
-        "client_version": "0.2.4",
+        "client_version": "0.2.5",
         "collector_contract_version": "summary-detail-plan-v2",
-        "client_build_id": "cookie-fresh-collector-0.2.4-plan-v2",
+        "client_build_id": "cookie-fresh-collector-0.2.5-plan-v2",
         "capabilities": ["summary_phase", "ordered_detail_plan", "multi_page_discovery",
                          "skippable_detail", "private_scope_verified", "separate_budgets"],
         "token": token,
@@ -101,9 +101,9 @@ async def _exercise_contract_reconnect(tmp_path: Path, port: int) -> None:
             async with connect(url, origin=origin) as websocket:
                 hello = {
                     "type": "hello", "protocol_version": "2.1", "request_id": "hello",
-                    "extension_id": extension_id, "client_version": "0.2.4",
+                    "extension_id": extension_id, "client_version": "0.2.5",
                     "collector_contract_version": "summary-detail-plan-v2",
-                    "client_build_id": "cookie-fresh-collector-0.2.4-plan-v2",
+                    "client_build_id": "cookie-fresh-collector-0.2.5-plan-v2",
                     "capabilities": ["summary_phase", "ordered_detail_plan", "multi_page_discovery",
                          "skippable_detail", "private_scope_verified", "separate_budgets"],
                     "token": token,

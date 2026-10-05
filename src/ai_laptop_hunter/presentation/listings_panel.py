@@ -21,6 +21,10 @@ from PySide6.QtWidgets import (
 
 from ai_laptop_hunter.domain.errors import ConfigurationError
 from ai_laptop_hunter.domain.geography import resolve_marketplace_city
+from ai_laptop_hunter.infrastructure.repositories.deal_evaluations import (
+    OpportunityItem,
+    SQLiteDealEvaluationRepository,
+)
 from ai_laptop_hunter.infrastructure.repositories.listings import (
     ListingFilters,
     ListingListItem,
@@ -29,7 +33,6 @@ from ai_laptop_hunter.infrastructure.repositories.listings import (
 from ai_laptop_hunter.presentation.display import (
     DEAL_BAND_LABELS,
     deal_band_label,
-    format_datetime,
 )
 from ai_laptop_hunter.presentation.table_models import PagedTableModel
 
@@ -37,9 +40,14 @@ _PAGE_SIZE = 100
 
 
 class ListingsPanel(QWidget):
-    def __init__(self, repository: SQLiteListingRepository) -> None:
+    def __init__(
+        self,
+        repository: SQLiteListingRepository,
+        evaluations: SQLiteDealEvaluationRepository | None = None,
+    ) -> None:
         super().__init__()
         self._repository = repository
+        self._evaluations = evaluations
         self._page = 0
         layout = QVBoxLayout(self)
         controls = QHBoxLayout()
@@ -105,8 +113,8 @@ class ListingsPanel(QWidget):
                 "Цена",
                 "Город",
                 "Оценка системы",
+                "Характеристики",
                 "Продавец",
-                "Последняя проверка",
             ),
             _render_listing,
         )
@@ -120,10 +128,17 @@ class ListingsPanel(QWidget):
         header.setMinimumSectionSize(90)
         header.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
         header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        header.setSectionResizeMode(4, QHeaderView.ResizeMode.Interactive)
-        self._table.setColumnWidth(4, 150)
+        header.setSectionResizeMode(5, QHeaderView.ResizeMode.Interactive)
+        self._table.setColumnWidth(5, 150)
+        self._table.setColumnWidth(4, 160)
         self._table.selectionModel().selectionChanged.connect(self._selection_changed)
         layout.addWidget(self._table)
+        self._decision = QLabel("Выберите объявление, чтобы увидеть его текущую оценку.")
+        self._decision.setObjectName("listingDecisionCard")
+        self._decision.setWordWrap(True)
+        self._decision.setMinimumHeight(84)
+        self._decision.setProperty("decisionBand", "unavailable")
+        layout.addWidget(self._decision)
         paging = QHBoxLayout()
         self._previous = QPushButton("Назад")
         self._previous.clicked.connect(self._previous_page)
@@ -209,6 +224,16 @@ class ListingsPanel(QWidget):
         indexes = self._table.selectionModel().selectedRows()
         item = self._model.item_at(indexes[0].row()) if indexes else None
         self._open_source.setEnabled(item is not None)
+        evaluation = (
+            None if item is None or self._evaluations is None
+            else self._evaluations.current_decision(item.listing_id)
+        )
+        self._decision.setProperty(
+            "decisionBand", "unavailable" if evaluation is None else evaluation.band
+        )
+        self._decision.style().unpolish(self._decision)
+        self._decision.style().polish(self._decision)
+        self._decision.setText(_decision_text(item, evaluation))
 
     def _reset_and_refresh(self) -> None:
         self._page = 0
@@ -237,9 +262,69 @@ def _render_listing(item: ListingListItem) -> tuple[str, ...]:
         _money(item.current_price_minor, item.currency_code),
         _city_name(item.location_text) if item.location_text else "—",
         deal_band_label(item.system_band),
+        " · ".join(value for value in (item.manufacturer, item.model, item.cpu) if value) or "—",
         item.seller_display_name or "—",
-        format_datetime(item.last_seen_at),
     )
+
+
+def _decision_text(
+    listing: ListingListItem | None, evaluation: OpportunityItem | None,
+) -> str:
+    if listing is None:
+        return "Выберите объявление, чтобы увидеть его текущую оценку."
+    if evaluation is None:
+        return (
+            f"{listing.title}\nОценка обновляется или пока недоступна. "
+            "Дождитесь новой оценки системы."
+        )
+    quick_sale = _range(
+        evaluation.quick_sale_low_minor,
+        evaluation.quick_sale_base_minor,
+        evaluation.quick_sale_high_minor,
+    )
+    margin = _range(
+        evaluation.margin_low_minor, evaluation.margin_base_minor, evaluation.margin_high_minor
+    )
+    confidence = {
+        "high": "высокая",
+        "medium": "средняя",
+        "low": "низкая",
+    }.get(evaluation.final_confidence or "", "неизвестна")
+    reasons = evaluation.condition_reason_codes or evaluation.reserve_reasons
+    reason = _reason_label(reasons[0]) if reasons else None
+    details = [
+        f"Оценка системы: {deal_band_label(evaluation.band)}",
+        f"Цена объявления: {_money(evaluation.asking_price_minor, listing.currency_code)}",
+        f"Быстрая продажа: {quick_sale}",
+        f"Ожидаемая маржа: {margin}",
+        f"Уверенность оценки: {confidence}",
+    ]
+    if reason:
+        details.append(f"Условие или риск: {reason}")
+    return "\n".join((listing.title, *details))
+
+
+def _range(low: int | None, base: int | None, high: int | None) -> str:
+    if low is None or base is None or high is None:
+        return "—"
+    return " / ".join(_money(value, "KZT") for value in (low, base, high))
+
+
+def _reason_label(code: str) -> str:
+    return {
+        "cracked_display": "повреждён экран",
+        "liquid_damage": "возможен контакт с жидкостью",
+        "no_boot": "не запускается",
+        "no_display": "нет изображения",
+        "parts_only": "продаётся на запчасти",
+        "missing_keyboard_key": "отсутствует клавиша",
+        "structural_hinge_or_case_damage": "повреждены корпус или петля",
+        "weak_battery": "слабый аккумулятор",
+        "missing_charger": "нет зарядного устройства",
+        "cosmetic_wear": "есть следы износа",
+        "quick_sale_estimate_unknown": "недостаточно данных для оценки продажи",
+        "asking_price_unknown": "цена не указана",
+    }.get(code, "есть условие, требующее проверки")
 
 
 def _money(value: int | None, currency: str | None) -> str:

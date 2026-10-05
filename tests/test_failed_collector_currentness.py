@@ -34,7 +34,10 @@ from ai_laptop_hunter.infrastructure.knowledge_base.json_file import load_knowle
 from ai_laptop_hunter.infrastructure.repositories.deal_evaluations import (
     SQLiteDealEvaluationRepository,
 )
-from ai_laptop_hunter.infrastructure.repositories.listings import SQLiteListingRepository
+from ai_laptop_hunter.infrastructure.repositories.listings import (
+    ListingFilters,
+    SQLiteListingRepository,
+)
 from ai_laptop_hunter.infrastructure.repositories.market_summaries import (
     SQLiteMarketSummaryRepository,
 )
@@ -201,6 +204,11 @@ def test_failed_cross_listing_market_change_gates_consumers_and_recovers(
             "WHERE listing_id='target' ORDER BY id DESC LIMIT 1"
         ).fetchone()
         assert band == "hot" and old_base == before.quick_sale_base
+        assert [item.listing_id for item in listings.page_current(
+            filters=ListingFilters(system_band="hot")
+        )] == ["target"]
+        assert listings.count_current(filters=ListingFilters(system_band="hot")) == 1
+        assert evaluations.current_decision("target") is not None
         assert evaluations.reconcile_hot_notifications(NOW)
         queue = SQLiteNotificationRepository(connection)
         ratings = SQLiteRatingFeedbackRepository(connection)
@@ -244,6 +252,12 @@ def test_failed_cross_listing_market_change_gates_consumers_and_recovers(
             bool(evaluations.page_opportunities("hot")),
             bool(queue.list_pending_windows()), bool(queue.list_pending_telegram()), item.can_label,
         ) == (False, False, False, False)
+        assert listings.page_current(filters=ListingFilters(system_band="hot")) == []
+        assert listings.count_current(filters=ListingFilters(system_band="hot")) == 0
+        assert next(i for i in listings.page_current(
+            filters=ListingFilters(query="target")
+        ) if i.listing_id == "target").system_band is None
+        assert evaluations.current_decision("target") is None
         with pytest.raises(ValueError, match="stale"):
             ratings.record("target", old_id, ListingLabel.HOT, LabelReason.PRICE)
         assert connection.execute("SELECT COUNT(*) FROM listing_label_events").fetchone() == (0,)
@@ -282,6 +296,10 @@ def test_failed_cross_listing_market_change_gates_consumers_and_recovers(
         assert new_id > old_id and new_base == after.quick_sale_base
         recovered = next(i for i in ratings.list_candidates() if i.listing_id == "target")
         assert recovered.can_label and recovered.deal_evaluation_id == new_id
+        assert listings.page_current(
+            filters=ListingFilters(system_band="hot")
+        )[0].system_band == "hot"
+        assert evaluations.current_decision("target") is not None
         ratings.record("target", new_id, ListingLabel.HOT, LabelReason.PRICE)
         assert evaluations.page_opportunities("hot")[0].quick_sale_base_minor == new_base
         evaluations.reconcile_hot_notifications(NOW)
@@ -296,6 +314,89 @@ def test_failed_cross_listing_market_change_gates_consumers_and_recovers(
         assert telegram_payloads[0].quick_sale_base_minor == new_base
         assert WindowsNotificationDispatcher(queue, send_windows).deliver_pending().delivered == 1
         assert len(sent) == 1
+    finally:
+        connection.close()
+
+
+def test_listings_share_a2_currentness_across_batches_and_owner_controls(
+    tmp_path: Path,
+) -> None:
+    connection = initialize_database(tmp_path / "listings-currentness.sqlite3")
+    try:
+        _setup(connection)
+        seller_id = _link_seller(connection, "target")
+        listings = SQLiteListingRepository(connection)
+        evaluations = SQLiteDealEvaluationRepository(connection)
+        assert _service(connection).execute(enabled_cities=("Экибастуз",), as_of=NOW)
+        current = evaluations.current_decision("target")
+        assert current is not None
+        assert next(i for i in listings.page_current(
+            filters=ListingFilters(system_band=current.band)
+        ) if i.listing_id == "target").system_band == current.band
+
+        # A run ID is audit provenance and an unrelated empty batch cannot stale A.
+        connection.execute(
+            "UPDATE market_summaries SET last_run_id='run-id-only' WHERE listing_id='target'"
+        )
+        connection.execute(
+            """INSERT INTO deal_evaluation_batches (
+                evaluated_at, evaluator_version, policy_schema_version, policy_sha256,
+                hardware_catalog_schema_version, hardware_catalog_sha256, scope_json, input_sha256
+            ) VALUES (?, 'test-empty', '1', 'p', '1', 'c', '{}', 'empty')""",
+            (NOW.isoformat(),),
+        )
+        connection.commit()
+        assert next(i for i in listings.page_current(
+            filters=ListingFilters(system_band=current.band)
+        ) if i.listing_id == "target").system_band == current.band
+        assert evaluations.current_decision("target") is not None
+
+        # An unrelated partial batch evaluates B but leaves A semantically current.
+        batch_id = connection.execute(
+            """INSERT INTO deal_evaluation_batches (
+                evaluated_at, evaluator_version, policy_schema_version, policy_sha256,
+                hardware_catalog_schema_version, hardware_catalog_sha256, scope_json, input_sha256
+            ) VALUES (?, 'test-partial', '1', 'p', '1', 'c', '{}', 'partial')""",
+            (NOW.isoformat(),),
+        ).lastrowid
+        connection.execute(
+            """INSERT INTO deal_evaluations (
+                batch_id, listing_id, snapshot_id, market_run_id, eligible, band,
+                liquidity, liquidity_source, condition_confidence, condition_risk,
+                seller_risk, hard_reject_reasons_json, reserve_reasons_json,
+                unknown_reasons_json, provenance_json
+            ) SELECT ?, 'comparable-0', a.current_snapshot_id, m.last_run_id, 1, 'bad',
+                     'unknown', 'unknown', 'low', 'unknown', 'unknown', '[]', '[]', '[]', '{}'
+              FROM advertisements AS a JOIN market_summaries AS m USING (listing_id)
+              WHERE a.listing_id='comparable-0'""",
+            (batch_id,),
+        )
+        connection.commit()
+        assert next(i for i in listings.page_current(
+            filters=ListingFilters(system_band=current.band)
+        ) if i.listing_id == "target").system_band == current.band
+        assert evaluations.current_decision("target") is not None
+
+        # Explicit blacklist removes the verdict; whitelist restores its allowed scope.
+        connection.execute(
+            "UPDATE sellers SET blacklist_status=1 WHERE internal_id=?", (seller_id,)
+        )
+        connection.commit()
+        assert listings.page_current(filters=ListingFilters(system_band=current.band)) == []
+        assert evaluations.current_decision("target") is None
+        connection.execute(
+            "UPDATE sellers SET whitelist_status=1 WHERE internal_id=?", (seller_id,)
+        )
+        connection.commit()
+        assert evaluations.current_decision("target") is not None
+        assert listings.page_current(filters=ListingFilters(system_band=current.band))
+
+        connection.execute(
+            "UPDATE market_summaries SET source_scope='legacy_unverified' WHERE listing_id='target'"
+        )
+        connection.commit()
+        assert listings.page_current(filters=ListingFilters(system_band=current.band)) == []
+        assert evaluations.current_decision("target") is None
     finally:
         connection.close()
 

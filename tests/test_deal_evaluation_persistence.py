@@ -497,6 +497,10 @@ def test_band_queries_and_ui_refresh_are_read_only(tmp_path: Path) -> None:
         repository = SQLiteDealEvaluationRepository(connection)
         assert repository.count_opportunities("hot") == 0  # Legacy rating is 99.
         assert repository.count_opportunities("potential") == 2
+        current_decision = repository.current_decision("target")
+        assert current_decision is not None
+        assert current_decision.band == "potential"
+        assert current_decision.asking_price_minor is not None
         assert [item.listing_id for item in repository.page_opportunities("potential")] == [
             "target-two",
             "target",
@@ -595,6 +599,22 @@ def test_band_queries_and_ui_refresh_are_read_only(tmp_path: Path) -> None:
         )
         connection.commit()
         assert repository.count_opportunities("hot") == 0
+        _service(connection).execute(enabled_cities=("Астана",), as_of=NOW)
+        from ai_laptop_hunter.infrastructure.repositories.listings import (
+            ListingFilters,
+            SQLiteListingRepository,
+        )
+
+        listings = SQLiteListingRepository(connection)
+        listing = next(
+            item for item in listings.page_current()
+            if item.listing_id == "target"
+        )
+        # Adding another private market observation changed A2.1's city fingerprint;
+        # the frozen target verdict is no longer current even though it was not reevaluated.
+        assert listing.system_band is None
+        assert listings.count_current(filters=ListingFilters(system_band="potential")) == 0
+        assert repository.current_decision("target") is None
         panel.close()
     finally:
         connection.close()

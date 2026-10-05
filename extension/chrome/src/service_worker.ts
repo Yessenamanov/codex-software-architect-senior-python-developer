@@ -56,7 +56,6 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         runStatus === undefined || runStatus.phase === "idle"
           ? detail
           : `${detail}. ${runStatusText(runStatus)}`,
-      extensionId: chrome.runtime.id,
     });
     return;
   }

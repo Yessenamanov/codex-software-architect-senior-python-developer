@@ -106,10 +106,10 @@ def test_upgrade_preserves_exact_legacy_data_and_projection(tmp_path: Path) -> N
                 headers.append(header.text())
             assert headers == [
                 "Объявление", "Цена объявления", "Город", "Оценка системы",
-                "Моя оценка", "Причина", "Дата оценки", "Актуальность оценки",
+                "Моя оценка", "Причина", "Состояние оценки",
             ]
             human_column = headers.index("Моя оценка")
-            freshness_column = headers.index("Актуальность оценки")
+            freshness_column = headers.index("Состояние оценки")
             assert panel._table.rowCount() == 2
             for row, item in enumerate(panel._items):
                 human = panel._table.item(row, human_column)
@@ -117,7 +117,7 @@ def test_upgrade_preserves_exact_legacy_data_and_projection(tmp_path: Path) -> N
                 assert human is not None and freshness is not None
                 assert item.legacy_label
                 assert human.text() == deal_band_label(items[item.listing_id].label)
-                assert freshness.text() == "Оценка обновляется…"
+                assert freshness.text() == "Обновляется…"
                 panel._table.selectRow(row)
                 assert all(not button.isEnabled() for button in panel._label_buttons)
             assert "Старых оценок: 2" in panel._progress_text.text()

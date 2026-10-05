@@ -43,8 +43,10 @@ class SettingsPanel(QWidget):
         root = QVBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
         scroll = QScrollArea()
+        scroll.setObjectName("settingsScroll")
         scroll.setWidgetResizable(True)
         page = QWidget()
+        page.setObjectName("settingsContent")
         layout = QVBoxLayout(page)
         scroll.setWidget(page)
         root.addWidget(scroll)
@@ -147,14 +149,24 @@ class SettingsPanel(QWidget):
             except ConfigurationError as error:
                 self._telegram_status.setText(user_message(str(error)))
             else:
-                self._telegram_status.setText(
-                    "Telegram подключён\nУведомления будут приходить, когда объявление "
-                    "впервые становится «Выгодным»." if configured else "Telegram не подключён"
-                )
+                if not configured:
+                    self._telegram_status.setText(
+                        "Telegram не подключён. Настройте бота для уведомлений."
+                    )
+                elif state == "reconnect_required":
+                    self._telegram_status.setText(
+                        "Telegram требует переподключения. Уведомления отправляются при "
+                        "переходе объявления в состояние «Выгодное»."
+                    )
+                else:
+                    self._telegram_status.setText(
+                        "Telegram подключён. Уведомления отправляются при переходе объявления "
+                        "в состояние «Выгодное»."
+                    )
         label = {
-            "ready": "Работает",
-            "retrying": "Telegram временно недоступен — повторим автоматически",
-            "reconnect_required": "Нужно переподключить Telegram",
+            "ready": "Подключение работает",
+            "retrying": "Telegram временно недоступен. Доставку повторим автоматически.",
+            "reconnect_required": "Telegram не принимает сообщения. Переподключите бота.",
             "failed": "Доставка недоступна — перезапустите приложение",
             "starting": "Проверяем подключение…",
             "stopped": "Доставка остановлена",

@@ -83,9 +83,9 @@ async def _exercise_three_runs(tmp_path: Path, port: int) -> None:
                         "protocol_version": "2.1",
                         "request_id": "hello-one",
                         "extension_id": extension_id,
-                        "client_version": "0.2.4",
+                        "client_version": "0.2.5",
                         "collector_contract_version": "summary-detail-plan-v2",
-                        "client_build_id": "cookie-fresh-collector-0.2.4-plan-v2",
+                        "client_build_id": "cookie-fresh-collector-0.2.5-plan-v2",
                         "capabilities": [
                             "summary_phase", "ordered_detail_plan", "multi_page_discovery",
                          "skippable_detail", "private_scope_verified", "separate_budgets"],

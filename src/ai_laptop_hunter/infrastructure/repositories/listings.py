@@ -12,22 +12,28 @@ from datetime import UTC, datetime, timedelta
 from ai_laptop_hunter.domain.errors import PersistenceError
 from ai_laptop_hunter.domain.geography import normalize_city
 from ai_laptop_hunter.domain.observations import ListingObservation, ObservationResult
+from ai_laptop_hunter.infrastructure.repositories.evaluation_currentness import (
+    CURRENT_EVALUATION_SQL,
+    CURRENT_SOURCE_JOINS,
+    register_currentness_function,
+)
 from ai_laptop_hunter.infrastructure.repositories.private_scope import (
     CURRENT_SELLER_ALLOWED_SQL,
 )
 
 _MAX_PAGE_SIZE = 500
 
-# The same current global evaluation scope as the deterministic opportunity views.
-_CURRENT_LISTING_FROM = """
+_CURRENT_LISTING_FROM = f"""
     FROM advertisements AS a
     LEFT JOIN market_summaries AS m ON m.listing_id = a.listing_id
-    LEFT JOIN sellers AS s ON s.internal_id = a.seller_id
+    {CURRENT_SOURCE_JOINS}
     LEFT JOIN deal_evaluations AS e
-      ON e.listing_id = a.listing_id
-     AND e.batch_id = (SELECT MAX(id) FROM deal_evaluation_batches)
+     ON e.listing_id = a.listing_id
+      AND e.id = (SELECT MAX(id) FROM deal_evaluations WHERE listing_id = a.listing_id)
      AND m.source_scope = 'private_verified' AND json_extract(e.provenance_json,
           '$.evaluation_evidence.candidate.source_scope') = 'private_verified'
+     AND e.eligible = 1 AND {CURRENT_SELLER_ALLOWED_SQL}
+     AND {CURRENT_EVALUATION_SQL}
 """
 _CITY = "NULLIF(hunter_city(COALESCE(NULLIF(m.city_key, ''), a.location_text)), '')"
 
@@ -98,6 +104,7 @@ class SQLiteListingRepository:
 
     def __init__(self, connection: sqlite3.Connection) -> None:
         self._connection = connection
+        register_currentness_function(connection)
         connection.create_function("hunter_casefold", 1, str.casefold, deterministic=True)
         connection.create_function("hunter_city", 1, normalize_city, deterministic=True)
 

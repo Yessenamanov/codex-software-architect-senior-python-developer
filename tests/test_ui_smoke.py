@@ -121,7 +121,7 @@ def test_dashboard_constructs_all_tabs_offscreen(tmp_path: Path) -> None:
         assert collector_page.findChild(QWidget, "collectorContent") is not None
         assert "QWidget#collectorContent" in application.styleSheet()
         assert tabs.tabText(12) == "Конфиденциальность"
-        assert window.windowTitle() == "Cookie Fresh 0.2.3"
+        assert window.windowTitle() == "Cookie Fresh 0.2.4"
         visible_labels = "\n".join(label.text() for label in window.findChildren(QLabel))
         for forbidden in ("AI Laptop Hunter", "HUMAN", "Безопасный режим сбора OLX"):
             assert forbidden not in visible_labels

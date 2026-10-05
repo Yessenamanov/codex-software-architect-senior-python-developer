@@ -482,6 +482,37 @@ class SQLiteDealEvaluationRepository:
         )
         return [_opportunity_item(row) for row in cursor]
 
+    def current_decision(self, listing_id: str) -> OpportunityItem | None:
+        """Return only this listing's exact, semantically current private evaluation."""
+        projection = f"""
+            SELECT e.listing_id, a.source_url, a.title, a.location_text, a.last_seen_at,
+                   b.evaluated_at, e.band, e.asking_price_minor,
+                   e.quick_sale_low_minor, e.quick_sale_base_minor, e.quick_sale_high_minor,
+                   e.baseline_reserve_minor, e.unit_repair_reserve_minor,
+                   e.charger_accessory_reserve_minor, e.known_extra_costs_minor,
+                   e.all_in_cost_minor, e.margin_low_minor, e.margin_base_minor,
+                   e.margin_high_minor, e.liquidity, e.liquidity_source,
+                   e.market_confidence, e.evidence_confidence, e.condition_confidence,
+                   e.final_confidence, e.condition_risk, e.seller_risk,
+                   e.hard_reject_reasons_json, e.reserve_reasons_json,
+                   e.unknown_reasons_json, e.provenance_json
+            FROM deal_evaluations AS e
+            JOIN deal_evaluation_batches AS b ON b.id = e.batch_id
+            JOIN advertisements AS a ON a.listing_id = e.listing_id
+            JOIN market_summaries AS m ON m.listing_id = a.listing_id
+            {CURRENT_SOURCE_JOINS}
+            WHERE e.listing_id = ?
+              AND e.id = (SELECT MAX(id) FROM deal_evaluations WHERE listing_id = a.listing_id)
+              AND e.band IN ('hot', 'potential', 'ordinary', 'bad') AND e.eligible = 1
+              AND a.status = 'active' AND m.source_scope = 'private_verified'
+              AND json_extract(e.provenance_json,
+                  '$.evaluation_evidence.candidate.source_scope') = 'private_verified'
+              AND {PRIVATE_SELLER_ALLOWED_SQL}
+              AND {CURRENT_EVALUATION_SQL}
+        """
+        row = self._connection.execute(projection, (listing_id,)).fetchone()
+        return None if row is None else _opportunity_item(row)
+
     def _ranking_artifact_id(self) -> str | None:
         if not self._personalized_ranking_enabled or self._personalization_store is None:
             return None

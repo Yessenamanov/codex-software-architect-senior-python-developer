@@ -1,6 +1,6 @@
 # Cookie Fresh
 
-Current development candidate: **0.2.2**. The package, desktop window, diagnostics, executable, and installer read this version from one source file. Cookie Fresh Collector is **0.2.3** (`cookie-fresh-collector-0.2.3-plan-v1`); protocol **2.0** and contract `summary-detail-plan-v1` are unchanged. The rebrand candidate is not yet installed/live accepted.
+Current source candidate: Desktop **0.2.4**; Chrome extension/client **0.2.5** (`cookie-fresh-collector-0.2.5-plan-v2`); protocol **2.1**, contract `summary-detail-plan-v2`, parser `olx.kz-2026-10-03.1`. Package, installed-app and live acceptance remain pending CTO review.
 
 The Python package `ai_laptop_hunter`, database filename `ai_laptop_hunter.sqlite3`, and existing credential/data/install identifiers remain internal compatibility details. Fresh data uses Cookie Fresh naming; an existing legacy data root is reused rather than migrating or overwriting it. See [the canonical context](PROJECT_CONTEXT.md) for owner decisions and the current scope.
 

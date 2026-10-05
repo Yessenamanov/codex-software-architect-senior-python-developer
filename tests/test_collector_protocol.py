@@ -20,9 +20,9 @@ def test_parses_strict_hello_without_exposing_token() -> None:
                 "protocol_version": "2.1",
                 "request_id": "request-1",
                 "extension_id": "a" * 32,
-                "client_version": "0.2.4",
+                "client_version": "0.2.5",
                 "collector_contract_version": "summary-detail-plan-v2",
-                "client_build_id": "cookie-fresh-collector-0.2.4-plan-v2",
+                "client_build_id": "cookie-fresh-collector-0.2.5-plan-v2",
                 "capabilities": ["summary_phase", "ordered_detail_plan", "multi_page_discovery",
                          "skippable_detail", "private_scope_verified", "separate_budgets"],
                 "token": "secret-value-which-is-long-enough-123456",
@@ -58,9 +58,9 @@ def test_parses_strict_hello_without_exposing_token() -> None:
 def test_rejects_stale_or_incomplete_hello(field: str, value: object) -> None:
     payload: dict[str, object] = {
         "type": "hello", "protocol_version": "2.1", "request_id": "hello",
-        "extension_id": "a" * 32, "client_version": "0.2.4",
+        "extension_id": "a" * 32, "client_version": "0.2.5",
         "collector_contract_version": "summary-detail-plan-v2",
-        "client_build_id": "cookie-fresh-collector-0.2.4-plan-v2",
+        "client_build_id": "cookie-fresh-collector-0.2.5-plan-v2",
         "capabilities": ["summary_phase", "ordered_detail_plan", "multi_page_discovery",
                          "skippable_detail", "private_scope_verified", "separate_budgets"],
         "token": "x" * 32,

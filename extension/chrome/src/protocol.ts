@@ -1,9 +1,9 @@
 import type { ListingDetailRecord, ListingSummaryRecord } from "./olx_extractor.js";
 
 export const PROTOCOL_VERSION = "2.1" as const;
-export const CLIENT_VERSION = "0.2.4" as const;
+export const CLIENT_VERSION = "0.2.5" as const;
 export const COLLECTOR_CONTRACT_VERSION = "summary-detail-plan-v2" as const;
-export const COLLECTOR_BUILD_ID = "cookie-fresh-collector-0.2.4-plan-v2" as const;
+export const COLLECTOR_BUILD_ID = "cookie-fresh-collector-0.2.5-plan-v2" as const;
 export const COLLECTOR_CAPABILITIES = ["summary_phase", "ordered_detail_plan", "multi_page_discovery", "skippable_detail", "private_scope_verified", "separate_budgets"] as const;
 export const SERVER_URL = "ws://127.0.0.1:17654" as const;
 

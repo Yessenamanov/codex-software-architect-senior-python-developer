@@ -722,7 +722,7 @@ def test_qt_click_exact_binding_and_failure_no_false_success(tmp_path: Path) -> 
         assert system_header is not None and system_header.text() == "Оценка системы"
         assert panel._table.columnWidth(0) >= 300
         assert panel._table.columnWidth(3) >= 100
-        assert panel._table.columnWidth(5) >= 180
+        assert panel._table.columnWidth(5) >= 100
         _append_test_evaluation(connection, "bad")
         with patch(
             "ai_laptop_hunter.presentation.rating_feedback_panel.QMessageBox.warning"

@@ -3,13 +3,11 @@ import { popupError } from "./popup_copy.js";
 interface CollectorStatus {
   status: string;
   detail: string;
-  extensionId: string;
 }
 
 export {};
 
 const statusElement = requiredElement<HTMLParagraphElement>("status");
-const extensionIdElement = requiredElement<HTMLElement>("extension-id");
 const tokenElement = requiredElement<HTMLInputElement>("token");
 const saveElement = requiredElement<HTMLButtonElement>("save");
 
@@ -44,7 +42,6 @@ async function refresh(): Promise<void> {
       return;
     }
     statusElement.textContent = response.detail;
-    extensionIdElement.textContent = response.extensionId;
   } catch (error) {
     statusElement.textContent = popupError(error);
   }

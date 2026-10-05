@@ -338,7 +338,7 @@
           "type": "string"
         },
         "client_version": {
-          "const": "0.2.4",
+          "const": "0.2.5",
           "title": "Client Version",
           "type": "string"
         },
@@ -348,7 +348,7 @@
           "type": "string"
         },
         "client_build_id": {
-          "const": "cookie-fresh-collector-0.2.4-plan-v2",
+          "const": "cookie-fresh-collector-0.2.5-plan-v2",
           "title": "Client Build Id",
           "type": "string"
         },

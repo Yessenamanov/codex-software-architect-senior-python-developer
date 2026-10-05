@@ -6,11 +6,11 @@ import { OLX_PARSER_CONTRACT_VERSION } from "../dist/olx_extractor.js";
 import { CLIENT_VERSION, PROTOCOL_VERSION, buildHello, parseServerMessage } from "../dist/protocol.js";
 
 test("buildHello creates a versioned strict envelope", () => {
-  const message = buildHello("a".repeat(32), "0.2.4", "x".repeat(32), "request-one");
+  const message = buildHello("a".repeat(32), "0.2.5", "x".repeat(32), "request-one");
   assert.equal(message.type, "hello");
   assert.equal(message.protocol_version, "2.1");
   assert.equal(message.collector_contract_version, "summary-detail-plan-v2");
-  assert.equal(message.client_build_id, "cookie-fresh-collector-0.2.4-plan-v2");
+  assert.equal(message.client_build_id, "cookie-fresh-collector-0.2.5-plan-v2");
   assert.deepEqual(message.capabilities, ["summary_phase", "ordered_detail_plan", "multi_page_discovery", "skippable_detail", "private_scope_verified", "separate_budgets"]);
   assert.equal(message.request_id, "request-one");
 });

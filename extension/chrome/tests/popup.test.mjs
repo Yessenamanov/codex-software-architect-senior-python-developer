@@ -4,7 +4,7 @@ import test from "node:test";
 const unavailable = "Расширение недоступно. Перезагрузите расширение в Chrome и повторите попытку.";
 
 async function openPopup(sendMessage, lastError) {
-  const elements = new Map(["status", "extension-id", "token", "save"].map((id) => [id, {
+  const elements = new Map(["status", "token", "save"].map((id) => [id, {
     textContent: "", value: "", disabled: false,
     addEventListener(_event, handler) { this.click = handler; },
   }]));
@@ -47,7 +47,7 @@ test("undefined status translates Chrome lastError", async () => {
 test("pairing failure preserves user guidance and enables retry", async () => {
   const elements = await openPopup(async ({ command }) => command === "pair"
     ? { ok: false, error: "Код сопряжения слишком короткий" }
-    : { detail: "Подключено к Cookie Fresh", extensionId: "extension-id" });
+    : { detail: "Подключено к Cookie Fresh" });
   try {
     elements.get("token").value = "short";
     await elements.get("save").click();

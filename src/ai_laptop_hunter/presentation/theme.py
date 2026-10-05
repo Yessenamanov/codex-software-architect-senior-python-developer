@@ -84,8 +84,9 @@ QFrame#contentArea {
     border: none;
 }
 
-QScrollArea#collectorScroll, QWidget#collectorContent,
-QScrollArea#collectorScroll > QWidget > QWidget {
+QScrollArea#collectorScroll, QWidget#collectorContent, QScrollArea#settingsScroll,
+QWidget#settingsContent, QScrollArea#collectorScroll > QWidget > QWidget,
+QScrollArea#settingsScroll > QWidget > QWidget {
     background: #f3f6fa;
 }
 
@@ -114,6 +115,20 @@ QFrame#statCard, QFrame#infoBanner {
     border: 1px solid #dfe6ef;
     border-radius: 9px;
 }
+
+QLabel#listingDecisionCard {
+    background: #ffffff;
+    border: 1px solid #dfe6ef;
+    border-left: 4px solid #8a97a8;
+    border-radius: 8px;
+    padding: 12px;
+    font-weight: 500;
+}
+
+QLabel#listingDecisionCard[decisionBand="hot"] { border-left-color: #16855b; }
+QLabel#listingDecisionCard[decisionBand="potential"] { border-left-color: #2477c7; }
+QLabel#listingDecisionCard[decisionBand="ordinary"] { border-left-color: #78869a; }
+QLabel#listingDecisionCard[decisionBand="bad"] { border-left-color: #bd5260; }
 
 QLabel#statTitle {
     color: #66758d;

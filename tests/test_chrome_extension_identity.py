@@ -24,7 +24,7 @@ def test_rebrand_preserves_extension_security_and_packages_approved_icons() -> N
     root = Path("extension/chrome/static")
     manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
     assert manifest["name"] == "Cookie Fresh — сбор OLX"
-    assert manifest["version"] == "0.2.4"
+    assert manifest["version"] == "0.2.5"
     assert manifest["action"]["default_title"] == manifest["name"]
     assert manifest["permissions"] == ["alarms", "storage", "tabs"]
     assert manifest["host_permissions"] == ["https://www.olx.kz/*"]

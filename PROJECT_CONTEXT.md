@@ -1397,3 +1397,44 @@ source files; Chrome build and TypeScript typecheck passed; the full Chrome suit
 in both channel readers, and the run-ID-only fingerprint regression reproduced red before correction.
 Installed/live A1/A2 acceptance remains **NOT verified**. No commit, push, Actions, release, installer,
 live OLX or live Telegram work is part of this corrective.
+
+## 2026-10-05 — Phase B unified UI and source identity pass (ACCEPTED)
+
+Phase B starts from `29f5a3952e1945fe52b538562cdc77510b1ad1be` on
+`fix/live-chrome-pairing-2026-09-15`. Owner-facing desktop navigation keeps `Мои оценки`
+visible and leaves standalone Personalization and Deal Calculator hidden. Overview now has four
+compact operating metrics with direct links to Listings, ratings and Settings. The selected Listings
+decision card reads only the exact current, semantically bound private evaluation using A2.1
+currentness; absent/stale evidence shows `Оценка обновляется…`. No evaluation or economics is
+recomputed for presentation. Listings show title, price, city, current system band, concise hardware,
+and optional seller display name; missing display names are `—`.
+
+`Мои оценки` uses a narrower seven-column table, Russian verdict labels and neutral `Обновляется…`
+for stale evaluations; labelability and exact evaluation-ID write rules remain unchanged. Collector
+presentation names successful new/changed processing, detail attempts and result pages separately;
+internal offline-acceptance controls were removed from the owner page. Telegram connected, retry and
+reconnect states explain the Hot transition contract. Chrome popup no longer exposes the extension
+ID, including in its status response. The accepted cookie/radar assets and their desktop, window,
+Chrome and packaging references were verified without asset changes.
+
+Phase B source identities are desktop `0.2.4`, Chrome extension/client `0.2.5`, protocol `2.1`,
+contract `summary-detail-plan-v2`, build `cookie-fresh-collector-0.2.5-plan-v2`, and parser
+`olx.kz-2026-10-03.1`. The existing manifest public key and extension ID are unchanged.
+
+CTO source and visual review passed. All five deterministic screenshots (Overview, Listings with
+decision card, `Мои оценки`, `Сбор OLX`, and Settings / Telegram connected) were accepted with no
+visual release blocker.
+
+Owner-facing Listings verdicts and system-band filters use the same shared A2.1 semantic-currentness
+predicate as the selected decision card. Staleness removes the old verdict from both the row and
+filters; unrelated empty/partial batches and run-ID-only changes do not stale a semantically current
+evaluation. Manual seller controls and verified-private scope remain enforced. Phase B is accepted;
+CTO source and visual review passed.
+
+Verification: final full Python suite passed (1131 tests); the focused currentness/filter/UI set passed
+(58 tests); UTF-8 check, Ruff over `src` and `tests`, strict mypy (246 source files), Chrome
+typecheck/build, Chrome suite (110/110), `git diff --check`, and focused icon/extension identity
+checks passed. Five deterministic review screenshots are in `B-ui-review/`, captured from a
+disposable fixture database. CTO source and visual review passed.
+Phase C package/release/installer and installed/live acceptance remain pending; no Phase C work was
+started. Phase B is committed locally; no push was made.

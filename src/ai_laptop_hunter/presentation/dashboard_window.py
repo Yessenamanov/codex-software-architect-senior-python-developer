@@ -103,7 +103,7 @@ class DashboardWindow(QMainWindow):
         self._first_run.navigate_requested.connect(self._navigate_to_title)
         self._sellers = SellerPanel(seller_repository, on_seller_eligibility_changed)
         self._deals = DealsPanel(deal_repository, seed_deal_importer)
-        self._listings = ListingsPanel(listing_repository)
+        self._listings = ListingsPanel(listing_repository, deal_evaluation_repository)
         self._rating_feedback = RatingFeedbackPanel(rating_feedback_repository)
         self._hot = OpportunitiesPanel(
             deal_evaluation_repository,
@@ -193,20 +193,24 @@ class DashboardWindow(QMainWindow):
         self._listing_value, self._listing_hint = self._add_stat_card(cards, 0, 0, "Объявления")
         self._deal_value, self._deal_hint = self._add_stat_card(cards, 0, 1, "Сделки")
         self._profit_value, self._profit_hint = self._add_stat_card(
-            cards, 0, 2, "Подтверждённая прибыль", positive=True
+            cards, 1, 0, "Подтверждённая прибыль", positive=True
         )
         self._notification_value, self._notification_hint = self._add_stat_card(
-            cards, 1, 0, "Ожидают уведомления"
+            cards, 1, 1, "Ожидают уведомления"
         )
-        self._seller_value, self._seller_hint = self._add_stat_card(cards, 1, 1, "Продавцы")
-        self._filter_value, self._filter_hint = self._add_stat_card(cards, 1, 2, "Фильтрация")
-        for column in range(3):
+        for column in range(2):
             cards.setColumnStretch(column, 1)
         layout.addLayout(cards)
+        actions = QHBoxLayout()
+        for title in ("Объявления", "Мои оценки", "Настройки"):
+            action = QPushButton(title)
+            action.clicked.connect(
+                lambda _checked=False, target=title: self._navigate_to_title(target)
+            )
+            actions.addWidget(action)
         refresh = QPushButton("Обновить показатели")
         refresh.setProperty("primary", True)
         refresh.clicked.connect(self.refresh_overview)
-        actions = QHBoxLayout()
         actions.addWidget(refresh)
         actions.addStretch()
         layout.addLayout(actions)
@@ -298,12 +302,6 @@ class DashboardWindow(QMainWindow):
         self._profit_hint.setText("По завершённым сделкам")
         self._notification_value.setText(str(stats.pending_notifications))
         self._notification_hint.setText("Будут доставлены без повторов")
-        self._seller_value.setText(str(stats.sellers_total))
-        self._seller_hint.setText(
-            f"Заблокировано: {stats.sellers_blacklisted} · Разрешено: {stats.sellers_whitelisted}"
-        )
-        self._filter_value.setText(str(stats.listings_filtered))
-        self._filter_hint.setText(f"Вероятно коммерческих: {stats.sellers_likely_commercial}")
 
     def _navigate(self, index: int) -> None:
         if 0 <= index < self._tabs.count():
@@ -367,7 +365,7 @@ _PAGE_SUBTITLES = {
     "Выгодные": "Объявления с привлекательной ценой и ожидаемой прибылью",
     "Перспективные": "Варианты, требующие дополнительной проверки",
     "Объявления": "Собранные объявления и текущие оценки системы",
-    "Мои оценки": "Ваши решения для персонализации объявлений",
+    "Мои оценки": "Оценивайте объявления своими решениями. Обучение запускается вручную.",
     "Персонализация": "Выбор персональной модели и проверка её качества",
     "История цен": "Проверенные изменения цены без перезаписи истории",
     "Оценка сделки": "Расчёт безопасной цены покупки, расходов и прибыли",

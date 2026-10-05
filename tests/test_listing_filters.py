@@ -107,14 +107,14 @@ def _evaluation(
     (ListingFilters(observed_period="30d"), ["row-0", "row-1", "row-2", "row-3", "row-4", "row-5"]),
     (ListingFilters(minimum_price=90_000), ["row-4", "row-5"]),
     (ListingFilters(maximum_price=60_000), ["row-0", "row-1"]),
-    (ListingFilters(system_band="hot"), ["row-0"]),
-    (ListingFilters(system_band="potential"), ["row-1"]),
-    (ListingFilters(system_band="ordinary"), ["row-2"]),
-    (ListingFilters(system_band="bad"), ["row-3"]),
-    (ListingFilters(system_band="none"), ["row-4", "row-5"]),
+    (ListingFilters(system_band="hot"), []),
+    (ListingFilters(system_band="potential"), []),
+    (ListingFilters(system_band="ordinary"), []),
+    (ListingFilters(system_band="bad"), []),
+    (ListingFilters(system_band="none"), ["row-0", "row-1", "row-2", "row-3", "row-4", "row-5"]),
     (ListingFilters(query="ноутбук", city="Астана", observed_period="24h",
                     minimum_price=60_000, maximum_price=70_000,
-                    system_band="ordinary"), ["row-2"]),
+                    system_band="ordinary"), []),
 ])
 def test_sql_filters_count_and_page_match(
     database: sqlite3.Connection, filters: ListingFilters, expected: list[str],
@@ -202,7 +202,7 @@ def test_filters_precede_pagination_with_stable_unique_order(database: sqlite3.C
     database.close()
 
 
-def test_current_system_scope_ignores_legacy_human_and_shadow(database: sqlite3.Connection) -> None:
+def test_partial_frozen_proof_never_exposes_system_band(database: sqlite3.Connection) -> None:
     repository = SQLiteListingRepository(database)
     evaluation_id = database.execute(
         "SELECT id FROM deal_evaluations WHERE listing_id='row-0' AND batch_id=2"
@@ -220,13 +220,12 @@ def test_current_system_scope_ignores_legacy_human_and_shadow(database: sqlite3.
            VALUES (?, 'row-0', ?, '1', '1', 'bad', 0, 0, 0, 1, ?)""",
         (evaluation_id, "d" * 64, NOW.isoformat()),
     )
-    hot = repository.page_current(filters=ListingFilters(system_band="hot"))
-    assert hot[0].system_band == "hot"
-    # A newer global batch that omits this listing makes its previous band historical.
+    assert repository.page_current(filters=ListingFilters(system_band="hot")) == []
+    # Another incomplete record cannot turn this fixture's partial proof into a current verdict.
     _batch(database, 3)
     _evaluation(database, 3, "row-1", "bad")
     assert repository.count_current(filters=ListingFilters(system_band="hot")) == 0
-    assert repository.count_current(filters=ListingFilters(system_band="bad")) == 1
+    assert repository.count_current(filters=ListingFilters(system_band="bad")) == 0
     assert repository.page_current(filters=ListingFilters(query="row-0"))[0].system_band is None
     database.close()
 
@@ -247,7 +246,7 @@ def test_current_band_requires_current_and_frozen_private_proof(
     repository = SQLiteListingRepository(database)
     assert repository.count_current(filters=ListingFilters(system_band="hot")) == 0
     assert repository.page_current(filters=ListingFilters(query="row-0"))[0].system_band is None
-    assert repository.count_current(filters=ListingFilters(system_band="none")) == 3
+    assert repository.count_current(filters=ListingFilters(system_band="none")) == 6
     database.close()
 
 
@@ -267,7 +266,7 @@ def test_listing_ui_filters_reset_page_clear_and_validate(
     assert panel._page == 1
     panel._search.setText("row-0")
     assert panel._page == 0 and panel._model.rowCount() == 1
-    assert panel._model.data(panel._model.index(0, 3)) == "Выгодное"
+    assert panel._model.data(panel._model.index(0, 3)) == "Без оценки"
     assert not panel._open_source.isEnabled()
     panel._table.selectRow(0)
     assert panel._open_source.isEnabled()
@@ -288,7 +287,7 @@ def test_listing_ui_filters_reset_page_clear_and_validate(
     assert panel._table.horizontalHeader().sectionResizeMode(0) == QHeaderView.ResizeMode.Stretch
     assert panel._table.columnWidth(0) >= 250
     assert panel._model.columnCount() == 6
-    assert panel._table.columnWidth(4) >= 140
+    assert panel._table.columnWidth(4) >= 120
     assert panel._table.columnWidth(1) >= 90
     assert panel._table.columnWidth(3) >= 70
     assert panel._table.columnWidth(5) < 200

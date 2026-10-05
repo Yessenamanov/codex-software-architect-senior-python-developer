@@ -1,7 +1,7 @@
 # Cookie Fresh Collector
 
-Current extension/client version: **0.2.4**; build identity
-`cookie-fresh-collector-0.2.4-plan-v2`; protocol **2.1**, contract
+Current extension/client version: **0.2.5**; build identity
+`cookie-fresh-collector-0.2.5-plan-v2`; protocol **2.1**, contract
 `summary-detail-plan-v2`. Manifest key, permissions, pairing model and stable extension
 ID are preserved. Reload after upgrade; the desktop rejects the previous packaged worker.
 

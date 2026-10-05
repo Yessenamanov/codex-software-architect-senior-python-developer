@@ -75,9 +75,9 @@ def test_telegram_setup_runs_in_background_and_clears_token(tmp_path: Path) -> N
 
 
 @pytest.mark.parametrize(("state", "copy"), [
-    ("ready", "Работает"),
-    ("retrying", "Telegram временно недоступен — повторим автоматически"),
-    ("reconnect_required", "Нужно переподключить Telegram"),
+    ("ready", "Подключение работает"),
+    ("retrying", "Telegram временно недоступен. Доставку повторим автоматически."),
+    ("reconnect_required", "Telegram не принимает сообщения. Переподключите бота."),
 ])
 def test_configured_telegram_maps_delivery_state_and_hides_onboarding(
     tmp_path: Path, state: str, copy: str,

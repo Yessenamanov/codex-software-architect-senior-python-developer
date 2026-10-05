@@ -12,7 +12,6 @@ import pytest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtTest import QTest
 from PySide6.QtWidgets import (
     QApplication,
     QLabel,
@@ -62,9 +61,9 @@ def test_authenticated_chrome_enables_check_now_and_reconnects_after_runtime_res
         ) as websocket:
             await websocket.send(json.dumps({
                 "type": "hello", "protocol_version": "2.1", "request_id": "panel-hello",
-                "extension_id": "a" * 32, "client_version": "0.2.4",
+                "extension_id": "a" * 32, "client_version": "0.2.5",
                 "collector_contract_version": "summary-detail-plan-v2",
-                "client_build_id": "cookie-fresh-collector-0.2.4-plan-v2",
+                "client_build_id": "cookie-fresh-collector-0.2.5-plan-v2",
                 "capabilities": ["summary_phase", "ordered_detail_plan", "multi_page_discovery",
                                  "skippable_detail", "private_scope_verified", "separate_budgets"],
                 "token": token,
@@ -78,7 +77,7 @@ def test_authenticated_chrome_enables_check_now_and_reconnects_after_runtime_res
             application.processEvents()
             panel.refresh()
             assert panel._run.isEnabled()
-            assert "Chrome подключён" in panel._status.text()
+            assert "Сбор OLX включён" in panel._status.text()
 
         deadline = time.monotonic() + 5
         while runtime.snapshot().connected and time.monotonic() < deadline:
@@ -163,7 +162,8 @@ def test_collector_panel_final_success_distinguishes_read_and_changed(
         result = panel.findChild(QLabel, "collectorRunResult")
         assert result is not None
         assert result.text() == (
-            f"Обработано новых/изменённых: {changed} из 10 · Сбор завершён: цель достигнута"
+            f"Успешно обработано новых/изменённых: {changed} из 10 · "
+            "Сбор завершён: цель достигнута"
         )
         application.processEvents()
     finally:
@@ -203,9 +203,31 @@ def test_collector_panel_preserves_partial_reads_and_terminal_outcome(
         assert panel._progress.maximum() == 10
         assert panel._progress.format() == "Обработано новых/изменённых: 1 из 10"
         assert panel._pages_scanned.text() == "Просмотрено страниц выдачи: 4"
-        assert "Обработано новых/изменённых: 1 из 10" in panel._run_result.text()
+        assert "Успешно обработано новых/изменённых: 1 из 10" in panel._run_result.text()
         assert outcome in panel._run_result.text()
         application.processEvents()
+    finally:
+        panel.close()
+
+
+@pytest.mark.parametrize(
+    ("state", "paused", "expected"),
+    [
+        ("ready", False, "Сбор OLX включён"),
+        ("running", False, "Идёт проверка OLX"),
+        ("failed", False, "Ошибка сбора"),
+        ("cancelled", False, "Проверка отменена"),
+        ("paused", True, "Сбор OLX приостановлен"),
+    ],
+)
+def test_collector_panel_status_preserves_terminal_and_active_state(
+    tmp_path: Path, state: str, paused: bool, expected: str,
+) -> None:
+    runtime = ChromeCollectorRuntime(load_settings(Path("config/default.toml")), tmp_path)
+    runtime._replace_snapshot(state=state, paused=paused)
+    panel = CollectorPanel(runtime)
+    try:
+        assert panel._status.text() == f"Статус: {expected}"
     finally:
         panel.close()
 
@@ -230,7 +252,9 @@ def test_collector_panel_read_progress_keeps_semantics_across_phases(tmp_path: P
             assert panel._progress.value() == read - 1
             expected = f"Обработано новых/изменённых: {read - 1} из 10"
             assert panel._progress.format() == expected
-            assert panel._run_result.text() == expected
+            assert panel._run_result.text() == expected.replace(
+                "Обработано", "Успешно обработано", 1
+            )
         application.processEvents()
     finally:
         panel.close()
@@ -275,7 +299,7 @@ def test_collector_panel_exposes_guided_extension_setup(tmp_path: Path) -> None:
         assert open_chrome is not None
         assert open_folder is not None
         assert status is not None
-        assert panel.findChild(QPushButton, "offlineAutomationCheckButton") is not None
+        assert panel.findChild(QPushButton, "offlineAutomationCheckButton") is None
 
         open_chrome.click()
         open_folder.click()
@@ -290,26 +314,13 @@ def test_collector_panel_exposes_guided_extension_setup(tmp_path: Path) -> None:
         panel.close()
 
 
-def test_collector_panel_runs_safe_offline_acceptance(tmp_path: Path) -> None:
-    application = QApplication.instance() or QApplication([])
+def test_collector_panel_hides_internal_offline_acceptance_controls(tmp_path: Path) -> None:
+    QApplication.instance() or QApplication([])
     runtime = ChromeCollectorRuntime(load_settings(Path("config/default.toml")), tmp_path)
     panel = CollectorPanel(runtime)
     try:
-        button = panel.findChild(QPushButton, "offlineAutomationCheckButton")
-        progress = panel.findChild(QProgressBar, "offlineAutomationProgress")
-        assert button is not None
-        assert progress is not None
-
-        button.click()
-        for _ in range(1_000):
-            application.processEvents()
-            if button.isEnabled():
-                break
-            QTest.qWait(5)
-
-        assert button.isEnabled(), progress.format()
-        assert progress.value() == 100
-        assert "102 цикла" in progress.format()
+        assert panel.findChild(QPushButton, "offlineAutomationCheckButton") is None
+        assert panel.findChild(QProgressBar, "offlineAutomationProgress") is None
     finally:
         panel.shutdown()
         panel.close()

@@ -27,7 +27,7 @@ from ai_laptop_hunter.infrastructure.repositories.rating_feedback import (
     RatingFeedbackItem,
     SQLiteRatingFeedbackRepository,
 )
-from ai_laptop_hunter.presentation.display import deal_band_label, format_datetime, user_message
+from ai_laptop_hunter.presentation.display import deal_band_label, user_message
 
 _TARGET = 300
 
@@ -42,13 +42,6 @@ class RatingFeedbackPanel(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(10)
 
-        help_text = QLabel(
-            "Оценивайте объявления своими решениями. Эти оценки используются для персонализации. "
-            "Обучение запускается вручную.\n"
-            "50–100 оценок — начальная персонализация; около 300 — более надёжная персонализация."
-        )
-        help_text.setWordWrap(True)
-        layout.addWidget(help_text)
         self._progress_text = QLabel()
         self._progress_text.setWordWrap(True)
         self._progress_text.setObjectName("ratingFeedbackProgress")
@@ -57,7 +50,7 @@ class RatingFeedbackPanel(QWidget):
         self._progress.setRange(0, _TARGET)
         layout.addWidget(self._progress)
 
-        self._table = QTableWidget(0, 8)
+        self._table = QTableWidget(0, 7)
         self._table.setObjectName("ratingFeedbackTable")
         self._table.setHorizontalHeaderLabels(
             [
@@ -67,8 +60,7 @@ class RatingFeedbackPanel(QWidget):
                 "Оценка системы",
                 "Моя оценка",
                 "Причина",
-                "Дата оценки",
-                "Актуальность оценки",
+                "Состояние оценки",
             ]
         )
         self._table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
@@ -77,7 +69,7 @@ class RatingFeedbackPanel(QWidget):
         header = self._table.horizontalHeader()
         header.setMinimumSectionSize(100)
         header.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
-        for column, width in enumerate((320, 160, 100, 155, 135, 180, 145, 180)):
+        for column, width in enumerate((320, 135, 90, 135, 115, 120, 150)):
             self._table.setColumnWidth(column, width)
         header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         self._table.itemSelectionChanged.connect(self._selection_changed)
@@ -152,12 +144,11 @@ class RatingFeedbackPanel(QWidget):
                 item.title,
                 _money(item.asking_price_minor, item.currency_code),
                 _city_display(item.location_text),
-                deal_band_label(item.system_band),
+                deal_band_label(item.system_band) if item.can_label else "Обновляется…",
                 _label(item.label),
                 _reason(item.reason),
-                format_datetime(item.evaluated_at),
                 (
-                    "Оценка обновляется…"
+                    "Обновляется…"
                     if not item.can_label
                     else "Старая оценка — оцените заново"
                     if item.legacy_label

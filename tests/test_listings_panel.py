@@ -36,8 +36,8 @@ def test_listings_display_optional_name_without_seller_gating_internals(tmp_path
         items = repository.page_current()
         named = next(item for item in items if item.listing_id == "named")
         unnamed = next(item for item in items if item.listing_id == "unnamed")
-        assert _render_listing(named)[4] == "Тестовый продавец"
-        assert _render_listing(unnamed)[4] == "—"
+        assert _render_listing(named)[5] == "Тестовый продавец"
+        assert _render_listing(unnamed)[5] == "—"
         assert _render_listing(replace(named, location_text="almaty"))[2] == "Алматы"
         visible = " ".join(value for item in items for value in _render_listing(item))
         assert "Продавец не определён" not in visible

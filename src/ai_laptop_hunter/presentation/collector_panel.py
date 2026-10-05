@@ -21,10 +21,6 @@ from PySide6.QtWidgets import (
 )
 
 from ai_laptop_hunter.__about__ import PRODUCT_NAME
-from ai_laptop_hunter.application.automation_acceptance import (
-    AutomationAcceptanceReport,
-    OfflineAutomationAcceptanceService,
-)
 from ai_laptop_hunter.application.chrome_extension_setup import ChromeExtensionSetup
 from ai_laptop_hunter.application.collector_runtime import ChromeCollectorRuntime
 from ai_laptop_hunter.application.local_settings import (
@@ -33,11 +29,6 @@ from ai_laptop_hunter.application.local_settings import (
     LocalSettingsService,
 )
 from ai_laptop_hunter.domain.errors import ConfigurationError, ExternalServiceError
-from ai_laptop_hunter.presentation.background_tasks import (
-    BackgroundTaskRunner,
-    TaskContext,
-    TaskHandle,
-)
 from ai_laptop_hunter.presentation.display import format_datetime, user_message
 
 
@@ -53,9 +44,6 @@ class CollectorPanel(QWidget):
         self._extension_setup = extension_setup
         self._settings_service = settings_service
         self._automation_state: AutomationState | None = None
-        self._acceptance = OfflineAutomationAcceptanceService()
-        self._acceptance_runner = BackgroundTaskRunner(self)
-        self._acceptance_task: TaskHandle | None = None
         root = QVBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
         scroll = QScrollArea(self)
@@ -91,6 +79,9 @@ class CollectorPanel(QWidget):
         self._run_result.setObjectName("collectorRunResult")
         self._run_result.setWordWrap(True)
         layout.addWidget(self._run_result)
+        self._attempts = QLabel()
+        self._attempts.setObjectName("collectorDetailAttempts")
+        layout.addWidget(self._attempts)
         self._pages_scanned = QLabel()
         self._pages_scanned.setObjectName("collectorSearchPagesScanned")
         layout.addWidget(self._pages_scanned)
@@ -106,22 +97,6 @@ class CollectorPanel(QWidget):
         collector_actions.addWidget(self._cancel)
         collector_actions.addWidget(self._pause)
         layout.addLayout(collector_actions)
-        self._acceptance_run = QPushButton("Проверить автоматику без OLX")
-        self._acceptance_run.setObjectName("offlineAutomationCheckButton")
-        self._acceptance_run.clicked.connect(self._start_offline_acceptance)
-        self._acceptance_cancel = QPushButton("Отменить безопасную проверку")
-        self._acceptance_cancel.setEnabled(False)
-        self._acceptance_cancel.clicked.connect(self._cancel_offline_acceptance)
-        acceptance_actions = QHBoxLayout()
-        acceptance_actions.addWidget(self._acceptance_run)
-        acceptance_actions.addWidget(self._acceptance_cancel)
-        layout.addLayout(acceptance_actions)
-        self._acceptance_progress = QProgressBar()
-        self._acceptance_progress.setObjectName("offlineAutomationProgress")
-        self._acceptance_progress.setRange(0, 100)
-        self._acceptance_progress.setValue(0)
-        self._acceptance_progress.setFormat("Безопасная проверка ещё не запускалась")
-        layout.addWidget(self._acceptance_progress)
         automation_title = QLabel("Параметры автоматического сбора")
         automation_title.setStyleSheet("font-size: 18px; font-weight: 600; margin-top: 8px;")
         layout.addWidget(automation_title)
@@ -167,9 +142,8 @@ class CollectorPanel(QWidget):
         pairing.clicked.connect(self._copy_pairing_code)
         layout.addWidget(pairing)
         note = QLabel(
-            f"Вставьте код один раз в расширение {PRODUCT_NAME}. Вкладки "
-            "открываются последовательно и закрываются после чтения. Безопасная проверка "
-            "работает только во временной базе и не открывает OLX."
+            f"Вставьте код сопряжения один раз в расширение {PRODUCT_NAME}. "
+            "Объявления проверяются последовательно."
         )
         note.setWordWrap(True)
         layout.addWidget(note)
@@ -182,21 +156,25 @@ class CollectorPanel(QWidget):
         self.refresh()
 
     def shutdown(self) -> None:
-        self._acceptance_runner.shutdown()
+        pass
 
     def refresh(self) -> None:
         snapshot = self._runtime.snapshot()
         state = {
-            "disabled": "Отключён",
+            "disabled": "Сбор OLX выключен",
             "starting": "Запускается",
             "waiting": "Ожидает Chrome",
             "ready": "Chrome подключён",
-            "running": "Идёт проверка",
+            "running": "Идёт проверка OLX",
             "succeeded": "Последняя проверка завершена",
             "failed": "Ошибка сбора",
             "cancelled": "Проверка отменена",
-            "paused": "Приостановлен",
+            "paused": "Сбор OLX приостановлен",
         }.get(snapshot.state, "Состояние недоступно")
+        if snapshot.enabled and not snapshot.paused and snapshot.state in {
+            "idle", "ready", "succeeded"
+        }:
+            state = "Сбор OLX включён"
         self._status.setText(f"Статус: {state}")
         last_success = _last_success(snapshot.last_success_at)
         self._last_success.setText(f"Последний успешный сбор: {last_success}")
@@ -227,7 +205,7 @@ class CollectorPanel(QWidget):
             "cancelled": "Сбор отменён",
         }.get(snapshot.state)
         self._run_result.setText(
-            f"Обработано новых/изменённых: {snapshot.processed_count} "
+            f"Успешно обработано новых/изменённых: {snapshot.processed_count} "
             f"из {snapshot.target_processed_count}"
             + (f" · {result}" if result is not None else "")
             if snapshot.phase is not None or result is not None
@@ -235,6 +213,10 @@ class CollectorPanel(QWidget):
         )
         self._pages_scanned.setText(
             f"Просмотрено страниц выдачи: {snapshot.search_pages_scanned}"
+            if snapshot.phase is not None or result is not None else ""
+        )
+        self._attempts.setText(
+            f"Попытки открыть карточки: {snapshot.detail_attempt_count}"
             if snapshot.phase is not None or result is not None else ""
         )
         self._pause.setEnabled(snapshot.enabled)
@@ -260,54 +242,6 @@ class CollectorPanel(QWidget):
         else:
             self._runtime.pause()
         self.refresh()
-
-    def _start_offline_acceptance(self) -> None:
-        if self._acceptance_task is not None:
-            return
-        self._acceptance_run.setEnabled(False)
-        self._acceptance_cancel.setEnabled(True)
-        self._acceptance_progress.setValue(0)
-        self._acceptance_progress.setFormat("Подготовка изолированной проверки…")
-        self._acceptance_task = self._acceptance_runner.start(
-            self._run_offline_acceptance,
-            on_progress=self._show_acceptance_progress,
-            on_succeeded=self._show_acceptance_result,
-            on_failed=self._show_acceptance_error,
-            on_cancelled=lambda: self._acceptance_progress.setFormat("Проверка отменена"),
-            on_finished=self._finish_offline_acceptance,
-        )
-
-    def _cancel_offline_acceptance(self) -> None:
-        if self._acceptance_task is not None:
-            self._acceptance_task.cancel()
-            self._acceptance_cancel.setEnabled(False)
-
-    def _run_offline_acceptance(self, context: TaskContext) -> object:
-        return self._acceptance.run(
-            progress_callback=context.report_progress,
-            cancellation_requested=context.cancellation_requested,
-        )
-
-    def _show_acceptance_progress(self, percent: int, message: str) -> None:
-        self._acceptance_progress.setValue(percent)
-        self._acceptance_progress.setFormat(user_message(message))
-
-    def _show_acceptance_result(self, result: object) -> None:
-        if not isinstance(result, AutomationAcceptanceReport):
-            self._show_acceptance_error("неизвестный результат")
-            return
-        self._acceptance_progress.setValue(100)
-        self._acceptance_progress.setFormat(
-            f"Готово: {result.runs_completed} цикла, без дублей, изменение цены сохранено"
-        )
-
-    def _show_acceptance_error(self, details: str) -> None:
-        self._acceptance_progress.setFormat(f"Ошибка проверки: {user_message(details)}")
-
-    def _finish_offline_acceptance(self) -> None:
-        self._acceptance_task = None
-        self._acceptance_run.setEnabled(True)
-        self._acceptance_cancel.setEnabled(False)
 
     def _refresh_automation_settings(self) -> None:
         service = self._settings_service
